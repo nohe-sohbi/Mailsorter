@@ -1,24 +1,61 @@
 package ai
 
 import (
+	"errors"
 	"fmt"
 	"log"
-	"sort"
+	"net/http"
 	"strings"
 	"sync"
+	"time"
 
+	"github.com/nohe-sohbi/mailsorter/backend/internal/egress"
 	"github.com/nohe-sohbi/mailsorter/backend/internal/models"
 )
 
 // ProviderConfig describes how to reach one AI backend.
 type ProviderConfig struct {
-	Name       string `json:"name" bson:"name"`             // "mistral", "openai", "anthropic", "ollama", "openai-compatible"
-	APIKey     string `json:"apiKey" bson:"apiKey"`         // encrypted at rest when stored in DB
-	Model      string `json:"model" bson:"model"`           // e.g. "gpt-6-luna"
-	BaseURL    string `json:"baseUrl" bson:"baseUrl"`       // custom endpoint (Ollama, Azure, etc.)
+	Name       string `json:"name" bson:"name"`           // "mistral", "openai", "anthropic", "ollama", "openai-compatible"
+	APIKey     string `json:"apiKey" bson:"apiKey"`        // encrypted at rest when stored in DB
+	Model      string `json:"model" bson:"model"`          // e.g. "gpt-4o-mini"
+	BaseURL    string `json:"baseUrl" bson:"baseUrl"`      // custom endpoint (Ollama, Azure, etc.)
 	MaxRetries int    `json:"maxRetries" bson:"maxRetries"` // extra attempts on transient failures
-	Priority   int    `json:"priority" bson:"priority"`     // lower = tried first
+	Priority   int    `json:"priority" bson:"priority"`    // lower = tried first
 	Enabled    bool   `json:"enabled" bson:"enabled"`
+
+	// UserSupplied marks a provider a USER configured (bring your own key), as
+	// opposed to one the operator set through env vars. The operator's base URL
+	// is a constant they chose and may well be internal (an Ollama on the
+	// Docker network). A user's is not: anyone with an account picks it, so it
+	// goes through internal/egress like every other URL a stranger chooses,
+	// at save time and again at every connection. Never stored.
+	UserSupplied bool `json:"-" bson:"-"`
+}
+
+// userHTTPTimeout bounds one call to a user's own provider, as the operator's
+// clients are bounded (60 s), with the slack a self-hosted model needs.
+const userHTTPTimeout = 120 * time.Second
+
+// ErrBaseURLRequired is a user-supplied Ollama with no address. The operator's
+// Ollama defaults to localhost, which is the server itself: a user must say
+// where theirs is.
+var ErrBaseURLRequired = errors.New("ai: this provider needs the address of your server")
+
+// checkUserSupplied refuses, before any client exists, a user's provider the
+// server must not call: a base URL egress rejects, or an Ollama with none.
+func checkUserSupplied(cfg ProviderConfig) error {
+	if !cfg.UserSupplied {
+		return nil
+	}
+	if cfg.Name == "ollama" && cfg.BaseURL == "" {
+		return ErrBaseURLRequired
+	}
+	if cfg.BaseURL != "" {
+		if _, err := egress.Parse(cfg.BaseURL); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Registry holds an ordered list of AI providers and handles automatic
@@ -34,16 +71,12 @@ type providerEntry struct {
 	analyzer Analyzer
 }
 
-// NewRegistry builds a registry from provider configs, tried in ascending
-// Priority (ties keep their given order). Each config is turned into a
-// concrete Analyzer via newAnalyzer. A config with Enabled=false is skipped;
-// one that cannot be built (missing key, unknown name) is skipped with a log
-// line.
+// NewRegistry builds a registry from provider configs. Each config is turned
+// into a concrete Analyzer via newAnalyzer. Configs with Enabled=false or
+// missing credentials are silently skipped.
 func NewRegistry(configs []ProviderConfig) *Registry {
-	ordered := append([]ProviderConfig(nil), configs...)
-	sort.SliceStable(ordered, func(i, j int) bool { return ordered[i].Priority < ordered[j].Priority })
 	r := &Registry{}
-	for _, cfg := range ordered {
+	for _, cfg := range configs {
 		if !cfg.Enabled {
 			continue
 		}
@@ -57,6 +90,7 @@ func NewRegistry(configs []ProviderConfig) *Registry {
 	return r
 }
 
+// Available reports whether at least one provider is configured.
 // WithUserOverride returns a new Registry that prioritizes the user's custom
 // provider configuration (BYOK), falling back to the instance providers if
 // transient errors occur.
@@ -82,11 +116,20 @@ func (r *Registry) WithUserOverride(userCfg ProviderConfig) *Registry {
 	}
 }
 
-// Available reports whether at least one provider is configured.
 func (r *Registry) Available() bool {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	return len(r.providers) > 0
+}
+
+// Primary returns the highest-priority analyzer, or nil.
+func (r *Registry) Primary() Analyzer {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if len(r.providers) == 0 {
+		return nil
+	}
+	return r.providers[0].analyzer
 }
 
 // ProviderNames returns the names of all active providers, in priority order.
@@ -104,7 +147,7 @@ func (r *Registry) ProviderNames() []string {
 
 // AnalyzeEmail tries each provider in priority order, falling back on transient
 // errors. Permanent errors (auth, bad request) fail immediately.
-func (r *Registry) AnalyzeEmail(email models.Email) (*EmailAnalysis, error) {
+func (r *Registry) AnalyzeEmail(email models.Email, existingLabels []string) (*EmailAnalysis, error) {
 	r.mu.RLock()
 	providers := r.providers
 	r.mu.RUnlock()
@@ -115,7 +158,7 @@ func (r *Registry) AnalyzeEmail(email models.Email) (*EmailAnalysis, error) {
 
 	var lastErr error
 	for _, p := range providers {
-		result, err := p.analyzer.AnalyzeEmail(email)
+		result, err := p.analyzer.AnalyzeEmail(email, existingLabels)
 		if err == nil {
 			return result, nil
 		}
@@ -129,7 +172,7 @@ func (r *Registry) AnalyzeEmail(email models.Email) (*EmailAnalysis, error) {
 }
 
 // AnalyzeBatch tries each provider in priority order with fallback.
-func (r *Registry) AnalyzeBatch(emails []models.Email) ([]EmailAnalysis, error) {
+func (r *Registry) AnalyzeBatch(emails []models.Email, existingLabels []string) ([]EmailAnalysis, error) {
 	r.mu.RLock()
 	providers := r.providers
 	r.mu.RUnlock()
@@ -140,7 +183,7 @@ func (r *Registry) AnalyzeBatch(emails []models.Email) ([]EmailAnalysis, error) 
 
 	var lastErr error
 	for _, p := range providers {
-		result, err := p.analyzer.AnalyzeBatch(emails)
+		result, err := p.analyzer.AnalyzeBatch(emails, existingLabels)
 		if err == nil {
 			return result, nil
 		}
@@ -154,7 +197,7 @@ func (r *Registry) AnalyzeBatch(emails []models.Email) ([]EmailAnalysis, error) 
 }
 
 // AnalyzeSender tries each provider in priority order with fallback.
-func (r *Registry) AnalyzeSender(senderEmail string, emails []models.Email) (*SenderAnalysis, error) {
+func (r *Registry) AnalyzeSender(senderEmail string, emails []models.Email, existingLabels []string) (*SenderAnalysis, error) {
 	r.mu.RLock()
 	providers := r.providers
 	r.mu.RUnlock()
@@ -165,7 +208,7 @@ func (r *Registry) AnalyzeSender(senderEmail string, emails []models.Email) (*Se
 
 	var lastErr error
 	for _, p := range providers {
-		result, err := p.analyzer.AnalyzeSender(senderEmail, emails)
+		result, err := p.analyzer.AnalyzeSender(senderEmail, emails, existingLabels)
 		if err == nil {
 			return result, nil
 		}
@@ -191,6 +234,17 @@ func (r *Registry) ProviderName() string {
 
 // newAnalyzer creates the right Analyzer for a ProviderConfig.
 func newAnalyzer(cfg ProviderConfig) (Analyzer, error) {
+	if err := checkUserSupplied(cfg); err != nil {
+		return nil, err
+	}
+	// A user's provider connects only where egress allows, judged on the
+	// address actually dialled and on every redirect: the base URL was checked
+	// above, but a name can resolve somewhere else by the time it is called.
+	var guarded *http.Client
+	if cfg.UserSupplied {
+		guarded = egress.NewClient(userHTTPTimeout, 3)
+	}
+
 	switch cfg.Name {
 	case "mistral":
 		if cfg.APIKey == "" {
@@ -202,6 +256,9 @@ func newAnalyzer(cfg ProviderConfig) (Analyzer, error) {
 		}
 		if cfg.BaseURL != "" {
 			c.baseURL = cfg.BaseURL
+		}
+		if guarded != nil {
+			c.httpClient = guarded
 		}
 		return c, nil
 
@@ -215,11 +272,14 @@ func newAnalyzer(cfg ProviderConfig) (Analyzer, error) {
 		}
 		model := cfg.Model
 		if model == "" {
-			model = "gpt-6-luna"
+			model = "gpt-4o-mini"
 		}
 		c := NewOpenAIClient(cfg.APIKey, model, baseURL)
 		if cfg.MaxRetries > 0 {
 			c.SetMaxRetries(cfg.MaxRetries)
+		}
+		if guarded != nil {
+			c.httpClient = guarded
 		}
 		return c, nil
 
@@ -229,11 +289,14 @@ func newAnalyzer(cfg ProviderConfig) (Analyzer, error) {
 		}
 		model := cfg.Model
 		if model == "" {
-			model = "claude-haiku-5-5"
+			model = "claude-sonnet-4-20250514"
 		}
 		c := NewAnthropicClient(cfg.APIKey, model)
 		if cfg.MaxRetries > 0 {
 			c.SetMaxRetries(cfg.MaxRetries)
+		}
+		if guarded != nil {
+			c.httpClient = guarded
 		}
 		return c, nil
 
@@ -244,9 +307,12 @@ func newAnalyzer(cfg ProviderConfig) (Analyzer, error) {
 		}
 		model := cfg.Model
 		if model == "" {
-			model = "qwen3.5:9b"
+			model = "llama3"
 		}
 		c := NewOllamaClient(model, baseURL)
+		if guarded != nil {
+			c.httpClient = guarded
+		}
 		return c, nil
 
 	default:
