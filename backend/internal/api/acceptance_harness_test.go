@@ -131,7 +131,9 @@ func TestMain(m *testing.M) {
 	// the system roots once, so a CA trusted later is never seen and every
 	// IMAP scenario fails to reach its server.
 	cleanup := trustIMAPTestCertificate()
+	stopIntranet := intranetSetup()
 	code := m.Run()
+	stopIntranet()
 	cleanup()
 	if path := os.Getenv("SCENARIO_REPORT"); path != "" {
 		if err := writeScenarioReport(path); err != nil {
@@ -1345,5 +1347,94 @@ func (a *testApp) expectTooManyAttempts(what string, got answer) {
 	a.t.Helper()
 	if got.code != http.StatusTooManyRequests || got.said() != tooManyAttempts {
 		a.failf("%s devrait être refusé avec %q, le serveur a répondu %s", what, tooManyAttempts, got)
+	}
+}
+
+// --- helpers added by the personal-AI-key scenarios (kept from the branch) ---
+func (a *testApp) callRaw(method, path string, body interface{}) (int, string) {
+	a.t.Helper()
+	var reader io.Reader
+	if body != nil {
+		raw, err := json.Marshal(body)
+		if err != nil {
+			a.fatalf("encodage de la requête %s %s : %v", method, path, err)
+		}
+		reader = bytes.NewReader(raw)
+	}
+	req, err := http.NewRequest(method, a.server.URL+path, reader)
+	if err != nil {
+		a.fatalf("requête %s %s : %v", method, path, err)
+	}
+	req.Header.Set("Authorization", "Bearer "+a.token)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		a.fatalf("appel %s %s : %v", method, path, err)
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		a.fatalf("lecture de la réponse à %s %s : %v", method, path, err)
+	}
+	return resp.StatusCode, string(raw)
+}
+
+// mustCall is call with an expected status; any other status fails the
+// scenario with the response body, which usually says why.
+
+type ownAIKey struct {
+	Provider string `json:"provider"`
+	APIKey   string `json:"apiKey"`
+	Model    string `json:"model"`
+	BaseURL  string `json:"baseUrl"`
+}
+
+// testOwnAIKey is "Tester la connexion" on that card. It returns the status and
+// the body exactly as received: the card shows the "error" field of a refusal
+// as is, so a sentence about what that message contains reads the whole body.
+func (a *testApp) testOwnAIKey(key ownAIKey) (int, string) {
+	a.t.Helper()
+	return a.callRaw(http.MethodPost, "/api/ai/settings/test", key)
+}
+
+// saveOwnAIKey is "Enregistrer" on that card. It returns the status and the
+// decoded body, whatever they are: a sentence about a refusal checks them.
+func (a *testApp) saveOwnAIKey(key ownAIKey) (int, map[string]interface{}) {
+	a.t.Helper()
+	return a.call(http.MethodPut, "/api/ai/settings", key)
+}
+
+// ownAIKeyShown is what the card shows after a reload: GET /api/ai/settings.
+func (a *testApp) ownAIKeyShown() map[string]interface{} {
+	a.t.Helper()
+	return a.mustCall(http.MethodGet, "/api/ai/settings", nil, http.StatusOK)
+}
+
+// ownAIKeyAlreadySaved stores a personal AI key the way "Enregistrer" leaves it
+// (the key sealed, the rest as typed), straight in the datastore. A sentence
+// about a key ALREADY saved must not depend on the save accepting that address
+// today: the address a name leads to can change after it was saved, so what
+// matters is what the app does with the key it holds.
+func (a *testApp) ownAIKeyAlreadySaved(key ownAIKey) {
+	a.t.Helper()
+	sealed, err := a.h.encryptor.Encrypt(key.APIKey)
+	if err != nil {
+		a.fatalf("chiffrement de la clé IA personnelle : %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	now := time.Now()
+	if _, err := a.h.db.AISettings().InsertOne(ctx, models.AIProviderSettings{
+		UserID:    scenarioUser,
+		Provider:  key.Provider,
+		APIKey:    sealed,
+		Model:     key.Model,
+		BaseURL:   key.BaseURL,
+		CreatedAt: now,
+		UpdatedAt: now,
+	}); err != nil {
+		a.fatalf("enregistrement de la clé IA personnelle : %v", err)
 	}
 }
