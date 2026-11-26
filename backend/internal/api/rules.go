@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/gorilla/mux"
 	"github.com/nohe-sohbi/mailsorter/backend/internal/gmail"
@@ -73,7 +72,7 @@ func (h *Handler) GetRules(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for i := range ruleset {
-		ruleset[i].NameShown = shownRuleName(ruleset[i].Name)
+		ruleset[i].NameShown = shownRuleName(ruleset[i])
 		for j := range ruleset[i].Conditions {
 			ruleset[i].Conditions[j].ValueShown = shownConditionValue(ruleset[i].Conditions[j].Value)
 		}
@@ -93,35 +92,50 @@ type ruleHitsView struct {
 	RuleNameShown string `json:"ruleNameShown"`
 }
 
-// shownHits is the preview's counts by rule, each name in its shown form.
-func shownHits(hits []rules.RuleHits) []ruleHitsView {
+// shownHits is the preview's counts by rule, each name in its shown form,
+// deduced from the rule of that name in the ruleset run.
+func shownHits(hits []rules.RuleHits, ruleset []models.SortingRule) []ruleHitsView {
+	byName := make(map[string]models.SortingRule, len(ruleset))
+	for _, r := range ruleset {
+		if _, seen := byName[r.Name]; !seen {
+			byName[r.Name] = r
+		}
+	}
 	out := make([]ruleHitsView, 0, len(hits))
 	for _, h := range hits {
-		out = append(out, ruleHitsView{RuleHits: h, RuleNameShown: shownRuleName(h.RuleName)})
+		rule, ok := byName[h.RuleName]
+		if !ok {
+			rule = models.SortingRule{Name: h.RuleName}
+		}
+		out = append(out, ruleHitsView{RuleHits: h, RuleNameShown: shownRuleName(rule)})
 	}
 	return out
 }
 
-// shownRuleName is a rule's name as the screen shows it: a sender rule's
-// address (the first word after senderRulePrefix) in the one form addresses
-// are shown in (a rule saved before names were written so holds it as
-// written), and everything else (what follows it, " (copie)" or a word the
-// user typed; any other name) with what would hide or reorder made visible.
-// The address alone goes to ShownAddress: with what follows it, it made one
-// domain of "café.fr (copie)", which IDNA refuses.
-func shownRuleName(name string) string {
-	rest, ok := strings.CutPrefix(name, senderRulePrefix)
+// shownRuleName is a rule's name as the screen shows it, deduced from the
+// rule, never read out of the name's text. A name that is exactly
+// senderRulePrefix and the raw value of one of the rule's conditions on the
+// sender (as ruleForSender writes it, the address as the sender wrote it),
+// then anything (" (copie)", a word the user typed), shows that value as an
+// address (protect.ShownAddress) and the rest as text; any other name shows
+// as text (protect.ShownText). Reading the address out of the name cut
+// `"a b"@pаypal.com` at its space, and showed the rest as paypal.com.
+func shownRuleName(rule models.SortingRule) string {
+	rest, ok := strings.CutPrefix(rule.Name, senderRulePrefix)
 	if !ok {
-		return protect.ShownText(name)
+		return protect.ShownText(rule.Name)
 	}
-	address, tail := rest, ""
-	if i := strings.IndexFunc(rest, unicode.IsSpace); i >= 0 {
-		address, tail = rest[:i], rest[i:]
+	value := ""
+	for _, c := range rule.Conditions {
+		// The longest such value: one may begin another.
+		if c.Field == rules.FieldFrom && c.Value != "" && strings.HasPrefix(rest, c.Value) && len(c.Value) > len(value) {
+			value = c.Value
+		}
 	}
-	if !strings.Contains(address, "@") {
-		return protect.ShownText(name)
+	if value == "" {
+		return protect.ShownText(rule.Name)
 	}
-	return senderRulePrefix + protect.ShownAddress(address) + protect.ShownText(tail)
+	return senderRulePrefix + protect.ShownAddress(value) + protect.ShownText(rest[len(value):])
 }
 
 // shownConditionValue is a rule's condition value as the screen shows it: an
@@ -399,7 +413,7 @@ func (h *Handler) PreviewRules(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"scanned":   len(emails),
 		"willApply": len(items),
-		"byRule":    shownHits(hits),
+		"byRule":    shownHits(hits, enabled),
 		"samples":   samples,
 	})
 }

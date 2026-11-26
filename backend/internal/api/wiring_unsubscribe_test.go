@@ -1753,7 +1753,25 @@ func TestAcceptance_AFromWithNoSenderIsShownUnreadableEverywhere(t *testing.T) {
 	if code != http.StatusUnprocessableEntity || out["error"] != unreadableSenderActionMessage {
 		app.failf("l'auto-pilote d'un expéditeur illisible devrait être refusé (422), il a répondu %d : %v", code, out)
 	}
+
+	// An auto-pilot on for the From of the mail still in the inbox, as one
+	// saved before senders were read so: the analysis never applies it to a
+	// From that names no sender.
+	code, out = app.call(http.MethodGet, "/api/emails/"+ids[2], nil)
+	stored, _ := out["from"].(string)
+	if code != http.StatusOK || stored == "" {
+		app.fatalf("le lecteur du mail %s a répondu %d : %v", ids[2], code, out)
+	}
+	if _, err := app.h.db.SenderPreferences().InsertOne(ctx, models.SenderPreference{
+		UserID: scenarioUser, SenderEmail: stored, AutoApply: true, DefaultAction: "archive", CreatedAt: time.Now(), UpdatedAt: time.Now(),
+	}); err != nil {
+		app.fatalf("auto-pilote posé sur l'expéditeur illisible : %v", err)
+	}
+	app.analyze(ids[2])
 	app.expectInInbox(ids[2])
+	if n, err := app.h.db.ActionLog().CountDocuments(ctx, bson.M{"userId": scenarioUser, "source": SourceAIAuto}); err != nil || n != 0 {
+		app.failf("l'auto-pilote ne devrait rien avoir fait pour un expéditeur illisible, l'historique en compte %d (%v)", n, err)
+	}
 }
 
 // A sender rule saved before names were written in their shown form holds the
@@ -1796,5 +1814,12 @@ func TestAcceptance_ALegacySenderRuleNameIsShownEverywhere(t *testing.T) {
 	code, out = app.call(http.MethodPost, "/api/rules/"+id+"/duplicate", nil)
 	if code != http.StatusCreated || out["nameShown"] != shownName+" (copie)" {
 		app.failf("« Dupliquer » devrait nommer la copie %q, il répond %d : %v", shownName+" (copie)", code, out)
+	}
+	conds, _ := out["conditions"].([]interface{})
+	if len(conds) == 0 {
+		app.fatalf("la copie n'a pas de condition : %v", out)
+	}
+	if c, _ := conds[0].(map[string]interface{}); c["valueShown"] != "y@xn--pypal-4ve.com" {
+		app.failf("la condition de la copie devrait se montrer y@xn--pypal-4ve.com, elle se montre %v", c["valueShown"])
 	}
 }

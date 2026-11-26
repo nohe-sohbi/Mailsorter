@@ -155,7 +155,7 @@ func (h *Handler) DuplicateRule(w http.ResponseWriter, r *http.Request) {
 	}
 	// What the screen shows of it, as GET /api/rules gives it: a sender
 	// rule's name holds an address.
-	copyOf.NameShown = shownRuleName(copyOf.Name)
+	copyOf.NameShown = shownRuleName(copyOf)
 	for i := range copyOf.Conditions {
 		copyOf.Conditions[i].ValueShown = shownConditionValue(copyOf.Conditions[i].Value)
 	}

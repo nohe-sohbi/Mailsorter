@@ -157,22 +157,42 @@ func TestRuleForSender(t *testing.T) {
 }
 
 // A sender rule's name shows its address in the one form addresses are
-// shown in, also for a rule saved before names were written so; any other
-// name only has what hides made visible.
+// shown in, deduced from the rule (the name is senderRulePrefix and the raw
+// value of a condition on the sender, then anything), also for a rule saved
+// before names were written so; any other name only has what hides made
+// visible. Nothing is read out of the name's text: an address with a space
+// in its quoted local part is whole.
 func TestShownRuleName(t *testing.T) {
-	cases := map[string]string{
-		"Expéditeur : y@pаypal.com":                   "Expéditeur : y@xn--pypal-4ve.com",
-		"Expéditeur : x@pay‮pal.com":                  "Expéditeur : x@pay�pal.com",
-		"Factures ‮etc":                               "Factures �etc",
-		"Expéditeur : sans adresse":                   "Expéditeur : sans adresse",
-		"Expéditeur : jean@x.fr, règle été":           "Expéditeur : jean@x.fr, règle été",
-		"Expéditeur : x@caf\u00e9.fr (copie)":         "Expéditeur : x@caf\u00e9.fr (copie)",
-		"Expéditeur : y@p\u0430ypal.com (copie 2)":    "Expéditeur : y@xn--pypal-4ve.com (copie 2)",
-		"Expéditeur : x@pay\u202Epal.com \u202Ecopie": "Expéditeur : x@pay\uFFFDpal.com \uFFFDcopie",
+	sender := func(value, suffix string) models.SortingRule {
+		return models.SortingRule{
+			Name:       senderRulePrefix + value + suffix,
+			Conditions: []models.RuleCondition{{Field: rules.FieldFrom, Operator: rules.OpContains, Value: value}},
+		}
 	}
-	for name, want := range cases {
-		if got := shownRuleName(name); got != want {
-			t.Errorf("shownRuleName(%q) = %q, want %q", name, got, want)
+	cases := []struct {
+		rule models.SortingRule
+		want string
+	}{
+		{sender("\"a b\"@p\u0430ypal.com", ""), "Expéditeur : \"a b\"@xn--pypal-4ve.com"},
+		{sender("\"a b\"@p\u0430ypal.com", " (copie)"), "Expéditeur : \"a b\"@xn--pypal-4ve.com (copie)"},
+		{sender("\"\u0455upport team\"@paypal.com", ""), "Expéditeur : \"\uFFFDupport team\"@paypal.com"},
+		{sender("y@p\u0430ypal.com", ""), "Expéditeur : y@xn--pypal-4ve.com"},
+		{sender("y@p\u0430ypal.com", " (copie 2)"), "Expéditeur : y@xn--pypal-4ve.com (copie 2)"},
+		{sender("x@pay\u202Epal.com", ""), "Expéditeur : x@pay\uFFFDpal.com"},
+		{sender("x@pay\u202Epal.com", " \u202Ecopie"), "Expéditeur : x@pay\uFFFDpal.com \uFFFDcopie"},
+		{sender("jean@x.fr", ", règle été"), "Expéditeur : jean@x.fr, règle été"},
+		{sender("x@caf\u00e9.fr", " (copie)"), "Expéditeur : x@caf\u00e9.fr (copie)"},
+		// A name that no condition on the sender begins: text, as typed.
+		{models.SortingRule{Name: "Expéditeur : sans adresse"}, "Expéditeur : sans adresse"},
+		{models.SortingRule{Name: "Factures \u202Eetc"}, "Factures \uFFFDetc"},
+		{models.SortingRule{
+			Name:       "Expéditeur : y@p\u0430ypal.com",
+			Conditions: []models.RuleCondition{{Field: rules.FieldSubject, Operator: rules.OpContains, Value: "y@p\u0430ypal.com"}},
+		}, "Expéditeur : y@p\u0430ypal.com"},
+	}
+	for _, c := range cases {
+		if got := shownRuleName(c.rule); got != c.want {
+			t.Errorf("shownRuleName(%q) = %q, want %q", c.rule.Name, got, c.want)
 		}
 	}
 }
