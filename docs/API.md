@@ -2329,6 +2329,11 @@ afterwards with the user's, as `POST /api/ai/analyze` does.
 { "analysis": { "...": "AI verdict" }, "emailCount": 12, "preference": { "...": "SenderPreference" } }
 ```
 
+**Error Responses:**
+- `422 Unprocessable Entity`: A `senderEmail` that names no sender (the card "Expéditeur illisible",
+`senderUnreadable`) answers `422` "Cet expéditeur est illisible : aucune action
+ne peut viser tous ses mails."
+
 ### Apply one suggestion
 
 #### POST /api/ai/apply
@@ -2642,6 +2647,12 @@ is required when `action` is `label`.
 **Response:** `201 Created`, the created `SortingRule` (see the Sorting Rules
 section for its shape).
 
+**Error Responses:**
+- `422 Unprocessable Entity`: A `senderEmail` that names no sender (the card "Expéditeur illisible",
+`senderUnreadable`) answers `422` "Cet expéditeur est illisible : aucune action
+ne peut viser tous ses mails." (it answered `400` "Adresse
+  d'expéditeur requise" before)
+
 ### Update a sender preference
 
 #### PUT /api/senders/{id}/preferences
@@ -2652,6 +2663,13 @@ section for its shape).
 ```
 
 **Response:** `200 OK` -> `{ "status": "updated" }`
+
+**Error Responses:**
+- `404 Not Found`: Preference not found
+- `422 Unprocessable Entity`: `autoApply` turned on for a preference whose
+  `senderEmail` names no sender (one saved before senders were read so): "Cet
+  expéditeur est illisible : aucune action ne peut viser tous ses mails.". The
+  auto-pilot never acts for such a From anyway.
 
 ---
 
@@ -2728,11 +2746,13 @@ A rule has the shape:
 ```
 
 - **`matchAll`** : `true` ANDs every condition, `false` ORs them.
-- **`nameShown`** (`GET /api/rules` only, never stored): the name as the
-  screen shows it: a sender rule's "Expéditeur : " and its address in the one
-  form addresses are shown in (a rule saved before names were written so
-  holds it as written), any other name with each hidden or reordering
-  character as U+FFFD. The editor shows a condition's `valueShown`
+- **`nameShown`** (`GET /api/rules`, and the answer of a duplication; never
+  stored): the name as the screen shows it, deduced from the rule, never read
+  out of the name's text. A name that is "Expéditeur : " and the raw value of
+  one of the rule's conditions on the sender (`from`), then anything ("
+  (copie)", a word typed), shows that value in the one form addresses are
+  shown in and the rest with each hidden or reordering character as U+FFFD; any
+  other name is shown that second way. `"a b"@pаypal.com` stays one address. The editor shows a condition's `valueShown`
   under its field when it differs from `value`.
 - **Condition `valueShown`** (`GET /api/rules` only, never stored): the value
   as the screen shows it, an address in the one form addresses are shown in
