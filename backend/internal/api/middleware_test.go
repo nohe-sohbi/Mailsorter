@@ -1,8 +1,10 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 
 	"github.com/nohe-sohbi/mailsorter/backend/internal/auth"
@@ -112,6 +114,65 @@ func TestRateLimiterIsolatesClients(t *testing.T) {
 	}
 	if rl.allow("a") {
 		t.Fatal("client a should be exhausted after its single token")
+	}
+}
+
+// The bucket map has a hard ceiling: a caller rotating its key (one fresh
+// unverified bearer per request) must not grow it without bound between
+// sweeps. With the cap lowered for the test, 500 distinct keys leave at most
+// maxBuckets entries behind.
+func TestRateLimiterCapsBucketMap(t *testing.T) {
+	rl := newRateLimiter(0.0001, 1)
+	rl.maxBuckets = 50
+	for i := 0; i < 500; i++ {
+		rl.allow(fmt.Sprintf("attacker-key-%d", i))
+	}
+	rl.mu.Lock()
+	n := len(rl.buckets)
+	rl.mu.Unlock()
+	if n > 50 {
+		t.Fatalf("bucket map grew to %d entries with maxBuckets=50: no hard cap", n)
+	}
+}
+
+// The original repro of the issue, at the router level: N requests carrying N
+// different made-up bearer tokens, all from the same address, must share one
+// bucket and end in 429 — before the fix each token bought a fresh full bucket
+// and none was ever limited.
+func TestRotatingUnverifiedBearersHitTheSameBucket(t *testing.T) {
+	srv := newRoutedTestServer(t)
+
+	allowed, limited := 0, 0
+	for i := 0; i < 100; i++ {
+		req, err := http.NewRequest(http.MethodGet, srv.URL+"/api/providers", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Loopback peer, so X-Real-IP is trusted: every request claims the
+		// same visitor address, whatever bearer it carries.
+		req.Header.Set("X-Real-IP", "203.0.113.7")
+		req.Header.Set("Authorization", "Bearer made-up-token-"+strconv.Itoa(i))
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		switch res.StatusCode {
+		case http.StatusOK:
+			allowed++
+		case http.StatusTooManyRequests:
+			limited++
+		default:
+			t.Fatalf("request %d: status = %d, want 200 or 429", i, res.StatusCode)
+		}
+	}
+	// Burst is 40 with ~20 r/s refill; the loop runs in well under a second, so
+	// anything past ~45 requests must be limited.
+	if limited == 0 {
+		t.Fatalf("100 requests with 100 different unverified bearers: none was limited (allowed=%d) — the limiter is keyed on the unverified token", allowed)
+	}
+	if allowed > 45 {
+		t.Fatalf("allowed = %d, want <= ~45 (burst 40 + a little refill)", allowed)
 	}
 }
 
