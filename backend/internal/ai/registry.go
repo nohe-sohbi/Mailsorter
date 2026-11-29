@@ -71,11 +71,7 @@ func (r *Registry) WithUserOverride(userCfg ProviderConfig) *Registry {
 	defer r.mu.RUnlock()
 
 	userEntry := providerEntry{config: userCfg, analyzer: userAnalyzer}
-	newProviders := []providerEntry{userEntry}
-
-	for _, p := range r.providers {
-		newProviders = append(newProviders, p)
-	}
+	newProviders := append([]providerEntry{userEntry}, r.providers...)
 
 	return &Registry{
 		providers: newProviders,
