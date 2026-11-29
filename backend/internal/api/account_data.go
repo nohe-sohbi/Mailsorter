@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"time"
 
@@ -82,31 +83,52 @@ func (h *Handler) ExportAccount(w http.ResponseWriter, r *http.Request) {
 		if coll == nil {
 			continue
 		}
-		rows := h.dumpUserRows(ctx, coll, userEmail, account.SecretFields(ds)...)
+		rows, err := h.dumpUserRows(ctx, coll, userEmail, account.SecretFields(ds)...)
+		if err != nil {
+			// A partial export is worse than none: it looks complete while
+			// whole datasets are missing. Fail the entire request instead.
+			log.Printf("export: dataset %q of %s could not be read: %v", string(ds), userEmail, err)
+			writeError(w, http.StatusInternalServerError, "L'export a échoué : certaines données n'ont pas pu être lues, aucun fichier partiel n'est produit. Réessayez.")
+			return
+		}
 		export[string(ds)] = rows
+	}
+
+	// Encode before writing any header: an encoding failure must still be a
+	// clean 500, not a 200 with a truncated body.
+	payload, err := json.MarshalIndent(export, "", "  ")
+	if err != nil {
+		log.Printf("export: could not encode the export of %s: %v", userEmail, err)
+		writeError(w, http.StatusInternalServerError, "L'export a échoué. Réessayez.")
+		return
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"mailsorter-export-%s.json\"", time.Now().UTC().Format("2006-01-02")))
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
-	enc.Encode(export)
+	w.WriteHeader(http.StatusOK)
+	if _, err := w.Write(payload); err != nil {
+		log.Printf("export: could not write the response for %s: %v", userEmail, err)
+	}
 }
 
 // dumpUserRows reads every document a user owns in a collection as raw bson, so
 // the export is faithful regardless of the struct shape. Secrets only live on
 // the user record (handled separately via RedactUser) and on the collections that
 // name a field in account.SecretFields, stripped below. Returns an empty slice
-// (not nil) so the JSON shows [] not null.
-func (h *Handler) dumpUserRows(ctx context.Context, coll *mongo.Collection, userEmail string, secret ...string) []bson.M {
+// (not nil) so the JSON shows [] not null. A read failure is an error, never
+// an empty slice: "you have nothing" and "we could not read" must not be
+// indistinguishable in an export.
+func (h *Handler) dumpUserRows(ctx context.Context, coll *mongo.Collection, userEmail string, secret ...string) ([]bson.M, error) {
 	rows := make([]bson.M, 0)
 	cursor, err := coll.Find(ctx, bson.M{"userId": userEmail})
 	if err != nil {
-		return rows
+		return nil, err
 	}
 	defer cursor.Close(ctx)
-	_ = cursor.All(ctx, &rows)
-	return redactRows(rows, secret...)
+	if err := cursor.All(ctx, &rows); err != nil {
+		return nil, err
+	}
+	return redactRows(rows, secret...), nil
 }
 
 // redactRows strips the named BSON fields from every row, in place. Its own
@@ -148,20 +170,41 @@ func (h *Handler) DeleteAccount(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	deleted := map[string]int64{}
+	failed := map[string]string{}
 	for _, ds := range account.Datasets() {
 		coll := h.datasetCollection(ds)
 		if coll == nil {
 			continue
 		}
 		res, err := coll.DeleteMany(ctx, bson.M{"userId": userEmail})
-		if err == nil && res != nil {
+		if err != nil {
+			// A dataset whose deletion failed stays in the database: the
+			// answer must say so, never report a clean "deleted" over it.
+			log.Printf("delete account: dataset %q of %s could not be erased: %v", string(ds), userEmail, err)
+			failed[string(ds)] = err.Error()
+			continue
+		}
+		if res != nil {
 			deleted[string(ds)] = res.DeletedCount
 		}
 	}
 
 	// Finally remove the account record itself (keyed by email, not userId).
-	if res, err := h.db.Users().DeleteMany(ctx, bson.M{"email": userEmail}); err == nil && res != nil {
+	if res, err := h.db.Users().DeleteMany(ctx, bson.M{"email": userEmail}); err != nil {
+		log.Printf("delete account: account record of %s could not be erased: %v", userEmail, err)
+		failed["account"] = err.Error()
+	} else if res != nil {
 		deleted["account"] = res.DeletedCount
+	}
+
+	if len(failed) > 0 {
+		writeJSON(w, http.StatusInternalServerError, map[string]interface{}{
+			"status":  "error",
+			"error":   "Certaines données n'ont pas pu être effacées : elles figurent dans errors et sont toujours en place.",
+			"errors":  failed,
+			"deleted": deleted,
+		})
+		return
 	}
 
 	writeJSON(w, http.StatusOK, map[string]interface{}{
