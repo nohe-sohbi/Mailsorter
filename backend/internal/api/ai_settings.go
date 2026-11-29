@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"errors"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -74,13 +76,17 @@ func (h *Handler) GetAISettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Mask the API key before returning
+	// Mask the API key before returning. A key that no longer decrypts is
+	// reported as unreadable, never shown: the masked value comes from the
+	// plaintext or from nothing.
 	maskedKey := ""
 	if settings.APIKey != "" {
 		decrypted, err := h.encryptor.Decrypt(settings.APIKey)
-		if err == nil && len(decrypted) > 8 {
+		if err != nil {
+			log.Printf("ai_settings: stored BYOK key of %s does not decrypt: %v", userEmail, err)
+		} else if len(decrypted) > 8 {
 			maskedKey = decrypted[:4] + "..." + decrypted[len(decrypted)-4:]
-		} else if err == nil {
+		} else {
 			maskedKey = "****"
 		}
 	}
@@ -306,14 +312,36 @@ func (h *Handler) resolveAnalyzer(ctx context.Context, userEmail string) *ai.Reg
 		return h.aiRegistry
 	}
 
-	apiKey := settings.APIKey
-	if apiKey != "" && h.encryptor != nil {
-		if decrypted, err := h.encryptor.Decrypt(apiKey); err == nil {
-			apiKey = decrypted
-		}
+	userCfg, err := h.userAnalyzerConfig(settings)
+	if err != nil {
+		// A stored key that no longer decrypts (rotated ENCRYPTION_KEY,
+		// corrupted value) must never be sent to the provider as the
+		// ciphertext: fall back to the instance-wide providers and say so.
+		log.Printf("ai_settings: cannot use stored BYOK key for %s, falling back to instance providers: %v", userEmail, err)
+		return h.aiRegistry
 	}
 
-	userCfg := ai.ProviderConfig{
+	return h.aiRegistry.WithUserOverride(userCfg)
+}
+
+// userAnalyzerConfig builds the BYOK provider config from stored settings,
+// decrypting the API key. An undecryptable stored value is an error, never a
+// pass-through: the sealed blob would otherwise leave for the provider inside
+// an Authorization header, where it both leaks key-derived material and fails
+// silently (the provider rejects it, nothing in the log says why).
+func (h *Handler) userAnalyzerConfig(settings models.AIProviderSettings) (ai.ProviderConfig, error) {
+	apiKey := settings.APIKey
+	if apiKey != "" {
+		if h.encryptor == nil {
+			return ai.ProviderConfig{}, errors.New("ai_settings: no encryptor configured, cannot open the stored BYOK key")
+		}
+		decrypted, err := h.encryptor.Decrypt(apiKey)
+		if err != nil {
+			return ai.ProviderConfig{}, err
+		}
+		apiKey = decrypted
+	}
+	return ai.ProviderConfig{
 		Name:       settings.Provider,
 		APIKey:     apiKey,
 		Model:      settings.Model,
@@ -321,7 +349,5 @@ func (h *Handler) resolveAnalyzer(ctx context.Context, userEmail string) *ai.Reg
 		MaxRetries: 2,
 		Priority:   0,
 		Enabled:    true,
-	}
-
-	return h.aiRegistry.WithUserOverride(userCfg)
+	}, nil
 }

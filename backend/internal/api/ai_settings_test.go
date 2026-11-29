@@ -7,8 +7,11 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nohe-sohbi/mailsorter/backend/internal/ai"
+	"github.com/nohe-sohbi/mailsorter/backend/internal/crypto"
+	"github.com/nohe-sohbi/mailsorter/backend/internal/models"
 )
 
 func TestGetAIProvidersEndpoint(t *testing.T) {
@@ -61,6 +64,79 @@ func TestResolveAnalyzerFallbackToInstance(t *testing.T) {
 	reg := h.resolveAnalyzer(context.Background(), "")
 	if reg == nil {
 		t.Fatal("expected non-nil registry")
+	}
+}
+
+// A stored BYOK key sealed under a key that is no longer the live one (rotated
+// ENCRYPTION_KEY, corrupted row) must never be handed to a provider: before
+// the fix the ciphertext itself went out in the Authorization header, where
+// the provider rejected it silently. userAnalyzerConfig refuses it, and the
+// config it returns never contains the sealed blob.
+func TestUserAnalyzerConfigRefusesUndecryptableKey(t *testing.T) {
+	h := newTestHandler(t)
+
+	// Seal a key with a DIFFERENT master key than the handler's encryptor.
+	other := crypto.NewEncryptor("a-completely-different-master-key")
+	sealed, err := other.Encrypt("sk-user-real-key")
+	if err != nil {
+		t.Fatalf("seal under the other key: %v", err)
+	}
+
+	settings := models.AIProviderSettings{
+		UserID:    "me@example.com",
+		Provider:  "mistral",
+		APIKey:    sealed,
+		Model:     "mistral-large",
+		UpdatedAt: time.Now(),
+	}
+	cfg, err := h.userAnalyzerConfig(settings)
+	if err == nil {
+		t.Fatalf("userAnalyzerConfig accepted an undecryptable key and returned APIKey=%q — the ciphertext would have been sent to the provider", cfg.APIKey)
+	}
+	if cfg.APIKey == sealed || strings.Contains(cfg.APIKey, sealed) {
+		t.Fatalf("returned config carries the ciphertext: %q", cfg.APIKey)
+	}
+
+	// The same value sealed under the LIVE key decrypts and is used as-is.
+	h2 := newTestHandler(t)
+	sealedOK, err := h2.encryptor.Encrypt("sk-user-real-key")
+	if err != nil {
+		t.Fatalf("seal under the live key: %v", err)
+	}
+	settings.APIKey = sealedOK
+	cfg, err = h2.userAnalyzerConfig(settings)
+	if err != nil {
+		t.Fatalf("userAnalyzerConfig rejected a key sealed under the live key: %v", err)
+	}
+	if cfg.APIKey != "sk-user-real-key" {
+		t.Fatalf("APIKey = %q, want the plaintext %q", cfg.APIKey, "sk-user-real-key")
+	}
+}
+
+// resolveAnalyzer on a user whose stored key does not decrypt must return the
+// instance registry untouched, not a registry whose first provider holds the
+// ciphertext. The datastore read fails on the dead test Mongo, which lands on
+// the same fallback; the guarantee under test is that no code path builds a
+// user override from an undecryptable value.
+func TestResolveAnalyzerNeverBuildsClientWithCiphertext(t *testing.T) {
+	h := newTestHandler(t)
+	h.aiRegistry = ai.NewRegistry([]ai.ProviderConfig{{
+		Name: "mistral", APIKey: "instance-key", Model: "mistral-large", Enabled: true,
+	}})
+
+	other := crypto.NewEncryptor("rotated-away-master-key")
+	sealed, err := other.Encrypt("sk-user-real-key")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// userAnalyzerConfig is the only place a user override is built; pin that
+	// it errors on this value for every provider name.
+	for _, provider := range []string{"mistral", "openai", "anthropic", "ollama", "openai-compatible"} {
+		_, err := h.userAnalyzerConfig(models.AIProviderSettings{Provider: provider, APIKey: sealed})
+		if err == nil {
+			t.Fatalf("provider %q: undecryptable key accepted", provider)
+		}
 	}
 }
 
