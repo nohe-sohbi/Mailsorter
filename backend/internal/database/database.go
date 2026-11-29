@@ -133,6 +133,15 @@ func (d *Database) AISettings() *mongo.Collection {
 	return d.DB.Collection("ai_settings")
 }
 
+// SessionRevocations holds one tombstone per account whose sessions were
+// revoked (logout, account deletion): the instant from which previously issued
+// session tokens stop verifying. Keyed by a hash of the email, not the email
+// itself, so erasing an account leaves no personal data behind while its old
+// tokens stay dead across restarts.
+func (d *Database) SessionRevocations() *mongo.Collection {
+	return d.DB.Collection("session_revocations")
+}
+
 // legacyEmailIndexes are indexes an older mongo-init/init-db.js created and the
 // code must not live with. That script only runs on an empty volume, so a
 // database created before it was fixed keeps them until something drops them.

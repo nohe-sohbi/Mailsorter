@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/nohe-sohbi/mailsorter/backend/internal/auth"
 )
 
 // ctxKey is a private type for request-scoped context values.
@@ -73,10 +75,17 @@ func (h *Handler) authMiddleware(next http.Handler) http.Handler {
 			return
 		}
 
-		email, err := h.auth.VerifySession(token)
+		email, issuedAt, err := h.auth.VerifySessionClaims(token)
+		if err == nil && h.sessions().revokedEmail(email, issuedAt) {
+			// The signature and the expiry are fine, but the account was
+			// revoked after this token was issued (logout, deletion): the
+			// token is dead, exactly like an expired one.
+			err = auth.ErrRevoked
+		}
 		if err != nil {
 			if public {
-				// An expired token must not lock someone out of a public route.
+				// An expired or revoked token must not lock someone out of a
+				// public route.
 				next.ServeHTTP(w, r)
 				return
 			}

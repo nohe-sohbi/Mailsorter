@@ -24,6 +24,10 @@ func (h *Handler) SetupRoutes() http.Handler {
 	// Auth routes
 	r.HandleFunc("/api/auth/register", h.Register).Methods("POST")
 	r.HandleFunc("/api/auth/login", h.Login).Methods("POST")
+	// Logout revokes the session server-side (the token stops verifying at
+	// once, not at its natural expiry). Public prefix, the handler checks the
+	// token itself.
+	r.HandleFunc("/api/auth/logout", h.Logout).Methods("POST")
 	r.HandleFunc("/api/auth/url", h.GetAuthURL).Methods("GET")
 	r.HandleFunc("/api/auth/callback", h.HandleAuthCallback).Methods("GET")
 	// Signing in with a mailbox, which is also how an account is created. Public
