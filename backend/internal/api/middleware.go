@@ -162,14 +162,21 @@ func loggingMiddleware(next http.Handler) http.Handler {
 
 // --- Rate limiting -------------------------------------------------------
 
+// defaultMaxBuckets is the hard ceiling on the bucket map: between two sweeps,
+// a host rotating its apparent identity (a fresh unverified bearer per request,
+// or one forged X-Real-IP per request from a misconfigured proxy) must not be
+// able to grow the map without bound. 100k buckets is a few MB at most.
+const defaultMaxBuckets = 100000
+
 // rateLimiter is a small in-memory token-bucket limiter keyed per client. It
 // caps abuse (and runaway clients) without any external dependency. Buckets are
 // lazily created and periodically swept so memory stays bounded.
 type rateLimiter struct {
-	mu       sync.Mutex
-	buckets  map[string]*bucket
-	rate     float64 // tokens added per second
-	capacity float64 // max burst
+	mu         sync.Mutex
+	buckets    map[string]*bucket
+	rate       float64 // tokens added per second
+	capacity   float64 // max burst
+	maxBuckets int
 }
 
 type bucket struct {
@@ -179,9 +186,10 @@ type bucket struct {
 
 func newRateLimiter(ratePerSec, burst float64) *rateLimiter {
 	rl := &rateLimiter{
-		buckets:  make(map[string]*bucket),
-		rate:     ratePerSec,
-		capacity: burst,
+		buckets:    make(map[string]*bucket),
+		rate:       ratePerSec,
+		capacity:   burst,
+		maxBuckets: defaultMaxBuckets,
 	}
 	go rl.sweep()
 	return rl
@@ -195,6 +203,11 @@ func (rl *rateLimiter) allow(key string) bool {
 
 	b, ok := rl.buckets[key]
 	if !ok {
+		// Hard ceiling on the map: when it is full, drop the stalest bucket
+		// rather than let a rotating caller grow it forever.
+		if len(rl.buckets) >= rl.maxBuckets {
+			rl.evictStalest()
+		}
 		rl.buckets[key] = &bucket{tokens: rl.capacity - 1, last: now}
 		return true
 	}
@@ -211,6 +224,22 @@ func (rl *rateLimiter) allow(key string) bool {
 	}
 	b.tokens--
 	return true
+}
+
+// evictStalest removes the bucket that has been idle the longest. Only called
+// when the map is at its hard ceiling, so the O(n) walk stays rare.
+func (rl *rateLimiter) evictStalest() {
+	stalest := ""
+	var oldest time.Time
+	first := true
+	for k, b := range rl.buckets {
+		if first || b.last.Before(oldest) {
+			stalest, oldest, first = k, b.last, false
+		}
+	}
+	if !first {
+		delete(rl.buckets, stalest)
+	}
 }
 
 // sweep drops idle buckets so the map does not grow without bound.
@@ -248,6 +277,12 @@ func (rl *rateLimiter) middlewareBy(key func(*http.Request) string) func(http.Ha
 	}
 }
 
+// maxBearerLen bounds the token string we are willing to run the HMAC over as
+// a rate-limit key. A session token is ~100 chars; anything past this is not a
+// token, and hashing a megabyte of attacker-controlled header per request is
+// CPU we would rather not spend. Such a string simply fails verification.
+const maxBearerLen = 4096
+
 // rateKey names the caller for the global limiter: the account behind a VALID
 // session, otherwise the visitor's address.
 //
@@ -255,9 +290,11 @@ func (rl *rateLimiter) middlewareBy(key func(*http.Request) string) func(http.Ha
 // so a made-up token was a fresh bucket: a client sending a new one with each
 // request was never limited at all, and kept a map entry alive per request.
 // Keying on the verified account also gives one person's several sessions one
-// bucket, which is what "per client" meant.
+// bucket, which is what "per client" meant. An unverified (or absurdly long)
+// bearer is never used as a key: the caller falls back to its network address,
+// so N made-up tokens from one address share one bucket and hit 429.
 func (h *Handler) rateKey(r *http.Request) string {
-	if t := bearerToken(r); t != "" && h.auth != nil {
+	if t := bearerToken(r); t != "" && len(t) <= maxBearerLen && h.auth != nil {
 		if email, err := h.auth.VerifySession(t); err == nil {
 			return "user:" + email
 		}
