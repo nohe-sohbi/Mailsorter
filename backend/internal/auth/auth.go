@@ -30,6 +30,9 @@ var (
 	ErrMalformedToken = errors.New("auth: malformed token")
 	ErrBadSignature   = errors.New("auth: invalid signature")
 	ErrExpired        = errors.New("auth: token expired")
+	// ErrRevoked marks a well-formed, unexpired token the account revoked after
+	// it was issued (logout, account deletion, credential change).
+	ErrRevoked = errors.New("auth: token revoked")
 )
 
 // Manager signs and verifies tokens with a key derived from the server secret.
@@ -58,36 +61,59 @@ func deriveKey(masterSecret, label string) []byte {
 
 // IssueSession returns a signed token that authenticates the given email until
 // it expires. The token is safe to hand to the browser: it reveals the email
-// but cannot be forged without the server secret.
+// but cannot be forged without the server secret. The payload also carries the
+// issue time, so the server can refuse tokens issued before a revocation (see
+// VerifySessionClaims).
 func (m *Manager) IssueSession(email string) string {
-	exp := time.Now().Add(m.sessionTTL).Unix()
-	payload := email + "|" + strconv.FormatInt(exp, 10)
+	now := time.Now()
+	exp := now.Add(m.sessionTTL).Unix()
+	// iat is nanosecond-precision: a revocation and a re-issue inside the same
+	// second must stay distinguishable, or a fresh token would be refused
+	// alongside the revoked one.
+	payload := email + "|" + strconv.FormatInt(now.UnixNano(), 10) + "|" + strconv.FormatInt(exp, 10)
 	return sign(m.sessionKey, payload)
 }
 
 // VerifySession validates a session token and returns the email it carries.
 func (m *Manager) VerifySession(token string) (string, error) {
+	email, _, err := m.VerifySessionClaims(token)
+	return email, err
+}
+
+// VerifySessionClaims validates a session token and returns the email it
+// carries together with the instant it was issued. The issue time is what lets
+// a server-side revocation (logout, account deletion, credential change) refuse
+// tokens minted before it, even though they are not expired yet.
+func (m *Manager) VerifySessionClaims(token string) (email string, issuedAt time.Time, err error) {
 	payload, err := verify(m.sessionKey, token)
 	if err != nil {
-		return "", err
+		return "", time.Time{}, err
 	}
-	// payload = email|exp ; email cannot contain '|', so split on the last one.
+	// payload = email|iat|exp (legacy tokens are email|exp, with no iat).
+	// Email cannot contain '|', so the expiry is after the last one.
 	sep := strings.LastIndex(payload, "|")
 	if sep < 0 {
-		return "", ErrMalformedToken
+		return "", time.Time{}, ErrMalformedToken
 	}
-	email, expStr := payload[:sep], payload[sep+1:]
+	rest, expStr := payload[:sep], payload[sep+1:]
 	exp, err := strconv.ParseInt(expStr, 10, 64)
 	if err != nil {
-		return "", ErrMalformedToken
+		return "", time.Time{}, ErrMalformedToken
 	}
 	if time.Now().Unix() > exp {
-		return "", ErrExpired
+		return "", time.Time{}, ErrExpired
+	}
+	email = rest
+	if sep2 := strings.LastIndex(rest, "|"); sep2 >= 0 {
+		email, rest = rest[:sep2], rest[sep2+1:]
+		if iat, err := strconv.ParseInt(rest, 10, 64); err == nil {
+			issuedAt = time.Unix(0, iat)
+		}
 	}
 	if email == "" {
-		return "", ErrMalformedToken
+		return "", time.Time{}, ErrMalformedToken
 	}
-	return email, nil
+	return email, issuedAt, nil
 }
 
 // IssueState returns a single-use, expiring value to round-trip through Google's

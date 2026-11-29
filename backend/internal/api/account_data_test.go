@@ -22,9 +22,10 @@ var collectionAccessor = regexp.MustCompile(`\.DB\.Collection\("([^"]+)"\)`)
 // entry is the one failure no test can catch. (waitlist left this list: a signup
 // made while signed in carries the account's userId, so the catalog covers it.)
 var notUserScoped = map[string]string{
-	"users":          "keyed by email, erased separately as the account record itself",
-	"gmail_config":   "instance-wide legacy fallback, one document for every user",
-	"analysis_cache": "shared across all users on purpose, keyed by sender and subject",
+	"users":               "keyed by email, erased separately as the account record itself",
+	"gmail_config":        "instance-wide legacy fallback, one document for every user",
+	"analysis_cache":      "shared across all users on purpose, keyed by sender and subject",
+	"session_revocations": "keyed by a hash of the email, not userId: a revocation tombstone that must survive account erasure so old session tokens stay dead",
 }
 
 // The inverse of TestEveryDatasetHasABackingCollection, which walks Datasets() and

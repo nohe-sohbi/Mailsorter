@@ -147,6 +147,11 @@ func (h *Handler) DeleteAccount(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 
+	// Kill the session first: after an erasure the old token must not
+	// authenticate anymore, even while the deletions below are still running
+	// (or fail and leave data behind, which the answer then reports).
+	h.revokeSessions(ctx, userEmail)
+
 	deleted := map[string]int64{}
 	for _, ds := range account.Datasets() {
 		coll := h.datasetCollection(ds)
