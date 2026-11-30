@@ -35,22 +35,14 @@ func validateAISettingsInput(apiKey, model, baseURL string) string {
 	return ""
 }
 
-// baseURLProblem says, in the user's words, why a personal provider's address
-// cannot be used, or "" when it can. The shape is judged here, before anything
-// is stored or called; where the name leads is judged again at every
-// connection (ai.ProviderConfig.UserSupplied), because a name that resolves
-// publicly today may not tomorrow.
-func baseURLProblem(provider, rawURL string) string {
-	if provider == "ollama" && rawURL == "" {
-		return "Indiquez l'adresse de votre serveur Ollama."
-	}
+// isValidBaseURL reports whether rawURL is empty or a valid public HTTPS URL.
+// It uses egress.Parse to prevent SSRF targeting internal services or metadata endpoints.
+func isValidBaseURL(rawURL string) bool {
 	if rawURL == "" {
-		return ""
+		return true
 	}
-	if _, err := egress.Parse(rawURL); err != nil {
-		return "URL de base invalide : il faut une adresse publique en https://."
-	}
-	return ""
+	_, err := egress.Parse(rawURL)
+	return err == nil
 }
 
 // GetAIProviders returns the catalog of known AI providers with their
@@ -84,13 +76,17 @@ func (h *Handler) GetAISettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Mask the API key before returning
+	// Mask the API key before returning. A key that no longer decrypts is
+	// reported as unreadable, never shown: the masked value comes from the
+	// plaintext or from nothing.
 	maskedKey := ""
 	if settings.APIKey != "" {
 		decrypted, err := h.encryptor.Decrypt(settings.APIKey)
-		if err == nil && len(decrypted) > 8 {
+		if err != nil {
+			log.Printf("ai_settings: stored BYOK key of %s does not decrypt: %v", userEmail, err)
+		} else if len(decrypted) > 8 {
 			maskedKey = decrypted[:4] + "..." + decrypted[len(decrypted)-4:]
-		} else if err == nil {
+		} else {
 			maskedKey = "****"
 		}
 	}
@@ -142,8 +138,8 @@ func (h *Handler) UpdateAISettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if msg := baseURLProblem(req.Provider, req.BaseURL); msg != "" {
-		writeError(w, http.StatusBadRequest, msg)
+	if !isValidBaseURL(req.BaseURL) {
+		writeError(w, http.StatusBadRequest, "Adresse refusée : seule une adresse HTTPS publique est acceptée ici. Un modèle sur votre réseau se règle dans le .env de l'instance.")
 		return
 	}
 
@@ -161,28 +157,21 @@ func (h *Handler) UpdateAISettings(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 
-	// The fields are listed rather than $set with the whole struct: the struct
-	// carries createdAt too, and MongoDB refuses an update that writes the same
-	// path from $set and $setOnInsert. That conflict made every save answer 500,
-	// so no personal key could be stored at all.
-	now := time.Now()
+	settings := models.AIProviderSettings{
+		UserID:    userEmail,
+		Provider:  req.Provider,
+		APIKey:    encryptedKey,
+		Model:     req.Model,
+		BaseURL:   req.BaseURL,
+		UpdatedAt: time.Now(),
+	}
+
 	_, err := h.db.AISettings().UpdateOne(ctx,
 		bson.M{"userId": userEmail},
-		bson.M{
-			"$set": bson.M{
-				"userId":    userEmail,
-				"provider":  req.Provider,
-				"apiKey":    encryptedKey,
-				"model":     req.Model,
-				"baseUrl":   req.BaseURL,
-				"updatedAt": now,
-			},
-			"$setOnInsert": bson.M{"createdAt": now},
-		},
+		bson.M{"$set": settings, "$setOnInsert": bson.M{"createdAt": time.Now()}},
 		options.Update().SetUpsert(true),
 	)
 	if err != nil {
-		log.Printf("ai settings: save for %s failed: %v", userEmail, err)
 		writeError(w, http.StatusInternalServerError, "Failed to save AI settings")
 		return
 	}
@@ -227,19 +216,19 @@ func (h *Handler) TestAISettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if msg := baseURLProblem(req.Provider, req.BaseURL); msg != "" {
-		writeError(w, http.StatusBadRequest, msg)
+	if !isValidBaseURL(req.BaseURL) {
+		writeError(w, http.StatusBadRequest, "Adresse refusée : seule une adresse HTTPS publique est acceptée ici. Un modèle sur votre réseau se règle dans le .env de l'instance.")
 		return
 	}
+
 	// Build a one-off analyzer from the provided credentials
 	cfg := ai.ProviderConfig{
-		Name:         req.Provider,
-		APIKey:       req.APIKey,
-		Model:        req.Model,
-		BaseURL:      req.BaseURL,
-		MaxRetries:   0, // no retries for test
-		Enabled:      true,
-		UserSupplied: true,
+		Name:       req.Provider,
+		APIKey:     req.APIKey,
+		Model:      req.Model,
+		BaseURL:    req.BaseURL,
+		MaxRetries: 0, // no retries for test
+		Enabled:    true,
 	}
 	testRegistry := ai.NewRegistry([]ai.ProviderConfig{cfg})
 	if !testRegistry.Available() {
@@ -268,10 +257,6 @@ func (h *Handler) TestAISettings(w http.ResponseWriter, r *http.Request) {
 		}
 		if strings.Contains(errMsg, "status 403") {
 			writeError(w, http.StatusBadRequest, "Accès refusé : vérifiez votre clé API et ses permissions.")
-			return
-		}
-		if errors.Is(err, egress.ErrPrivateAddress) || strings.Contains(errMsg, "not publicly routable") {
-			writeError(w, http.StatusBadRequest, "Cette adresse mène au réseau interne du serveur : elle est refusée.")
 			return
 		}
 		if strings.Contains(errMsg, "connection refused") || strings.Contains(errMsg, "no such host") {
@@ -327,23 +312,42 @@ func (h *Handler) resolveAnalyzer(ctx context.Context, userEmail string) *ai.Reg
 		return h.aiRegistry
 	}
 
-	apiKey := settings.APIKey
-	if apiKey != "" && h.encryptor != nil {
-		if decrypted, err := h.encryptor.Decrypt(apiKey); err == nil {
-			apiKey = decrypted
-		}
-	}
-
-	userCfg := ai.ProviderConfig{
-		Name:         settings.Provider,
-		APIKey:       apiKey,
-		Model:        settings.Model,
-		BaseURL:      settings.BaseURL,
-		MaxRetries:   2,
-		Priority:     0,
-		Enabled:      true,
-		UserSupplied: true,
+	userCfg, err := h.userAnalyzerConfig(settings)
+	if err != nil {
+		// A stored key that no longer decrypts (rotated ENCRYPTION_KEY,
+		// corrupted value) must never be sent to the provider as the
+		// ciphertext: fall back to the instance-wide providers and say so.
+		log.Printf("ai_settings: cannot use stored BYOK key for %s, falling back to instance providers: %v", userEmail, err)
+		return h.aiRegistry
 	}
 
 	return h.aiRegistry.WithUserOverride(userCfg)
+}
+
+// userAnalyzerConfig builds the BYOK provider config from stored settings,
+// decrypting the API key. An undecryptable stored value is an error, never a
+// pass-through: the sealed blob would otherwise leave for the provider inside
+// an Authorization header, where it both leaks key-derived material and fails
+// silently (the provider rejects it, nothing in the log says why).
+func (h *Handler) userAnalyzerConfig(settings models.AIProviderSettings) (ai.ProviderConfig, error) {
+	apiKey := settings.APIKey
+	if apiKey != "" {
+		if h.encryptor == nil {
+			return ai.ProviderConfig{}, errors.New("ai_settings: no encryptor configured, cannot open the stored BYOK key")
+		}
+		decrypted, err := h.encryptor.Decrypt(apiKey)
+		if err != nil {
+			return ai.ProviderConfig{}, err
+		}
+		apiKey = decrypted
+	}
+	return ai.ProviderConfig{
+		Name:       settings.Provider,
+		APIKey:     apiKey,
+		Model:      settings.Model,
+		BaseURL:    settings.BaseURL,
+		MaxRetries: 2,
+		Priority:   0,
+		Enabled:    true,
+	}, nil
 }

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { accountService } from '../services/api';
+import { accountService, authService } from '../services/api';
 import { useToast } from '../ui/Toast';
 import { cn } from '../ui/cn';
 import { track } from '../lib/analytics';
@@ -65,6 +65,9 @@ function PrivacyData() {
     try {
       await accountService.deleteAccount();
       toast.success('Compte et données supprimés. À bientôt.');
+      // The server revoked the session during the deletion; this call is a
+      // no-op then, and the safety net if it was not.
+      authService.logout().catch(() => {});
       signOut();
       setTimeout(() => window.location.assign('/'), 800);
     } catch (err) {

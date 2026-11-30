@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { NavLink, useNavigate, useLocation, Link } from 'react-router-dom';
 import { useInstance } from '../contexts/InstanceContext';
+import { authService } from '../services/api';
 import { signOut } from '../lib/session';
 import { cn } from '../ui/cn';
 import { useTheme } from '../ui/theme';
@@ -110,6 +111,8 @@ function Header() {
   }, [mobileOpen]);
 
   const handleLogout = () => {
+    // Tell the server to revoke the token (fire and forget), then clear locally.
+    authService.logout().catch(() => {});
     signOut();
     navigate('/');
   };
