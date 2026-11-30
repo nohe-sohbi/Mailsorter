@@ -1,7 +1,25 @@
 ---
 subsystem: billing-quota
 description: Stripe checkout, portal and webhook, the free/pro plan split, the monthly AI usage counter that gates analysis, account profile and settings, the RGPD export and erasure, and the Pro waitlist.
-keywords: [stripe, billing, checkout, webhook, subscription, plan, pro, free, quota, usage, monetisation, rgpd, gdpr, export, account deletion, waitlist]
+keywords:
+  [
+    stripe,
+    billing,
+    checkout,
+    webhook,
+    subscription,
+    plan,
+    pro,
+    free,
+    quota,
+    usage,
+    monetisation,
+    rgpd,
+    gdpr,
+    export,
+    account deletion,
+    waitlist,
+  ]
 files:
   - backend/internal/billing/stripe.go
   - backend/internal/api/billing.go
@@ -18,6 +36,7 @@ priority: medium
 related: [ai-triage, data-model, auth-session-security]
 last-verified: 2026-08-09
 ---
+
 # Billing, Quota and Account Data
 
 Monetisation is one boolean stretched across the app: a `plan` string on the user
@@ -28,23 +47,23 @@ erasure, Pro waitlist) hangs off the same user record and the same
 
 ## Overview
 
-| Aspect | Reality |
-|---|---|
-| Plans in code | Two: `PlanFree = "free"`, `PlanPro = "pro"` (`api/billing.go:16-17`) |
-| Source of truth for the plan | `users.plan` in Mongo. Empty or anything not `"pro"` reads as free (`getPlan`) |
-| What the plan actually changes | One thing: the AI monthly quota. Nothing else is plan-gated |
-| Stripe integration | Hand-rolled REST client, no SDK (`internal/billing/stripe.go`, 223 lines) |
-| Stripe surface used | Checkout Sessions, Billing Portal Sessions, webhook signature verification |
-| Metering unit | Emails that actually hit the Mistral API. Cache hits and sender auto-pilot are free |
-| Metering period | Calendar month in UTC, `time.Now().UTC().Format("2006-01")` |
-| Billing can be entirely off | Yes. Empty `STRIPE_SECRET_KEY` leaves `billing.Client == nil` and the UI falls back to the waitlist |
+| Aspect                         | Reality                                                                                             |
+| ------------------------------ | --------------------------------------------------------------------------------------------------- |
+| Plans in code                  | Two: `PlanFree = "free"`, `PlanPro = "pro"` (`api/billing.go:16-17`)                                |
+| Source of truth for the plan   | `users.plan` in Mongo. Empty or anything not `"pro"` reads as free (`getPlan`)                      |
+| What the plan actually changes | One thing: the AI monthly quota. Nothing else is plan-gated                                         |
+| Stripe integration             | Hand-rolled REST client, no SDK (`internal/billing/stripe.go`, 223 lines)                           |
+| Stripe surface used            | Checkout Sessions, Billing Portal Sessions, webhook signature verification                          |
+| Metering unit                  | Emails that actually hit the Mistral API. Cache hits and sender auto-pilot are free                 |
+| Metering period                | Calendar month in UTC, `time.Now().UTC().Format("2006-01")`                                         |
+| Billing can be entirely off    | Yes. Empty `STRIPE_SECRET_KEY` leaves `billing.Client == nil` and the UI falls back to the waitlist |
 
 ## Plans and Limits
 
-| Plan | Stored value | Monthly AI limit | `GET /api/usage` `limit` | Price shown in UI | Where the limit is defined |
-|---|---|---|---|---|---|
-| Free | `""` or anything not `"pro"` | 200 analyzed emails | `200` | `0 EUR / mois` | `FreeMonthlyLimit = 200`, `api/account.go:19` |
-| Pro | `"pro"` | unlimited | `-1` | `7 EUR / mois` | `quotaExceeded` returns false immediately for Pro |
+| Plan | Stored value                 | Monthly AI limit    | `GET /api/usage` `limit` | Price shown in UI | Where the limit is defined                        |
+| ---- | ---------------------------- | ------------------- | ------------------------ | ----------------- | ------------------------------------------------- |
+| Free | `""` or anything not `"pro"` | 200 analyzed emails | `200`                    | `0 EUR / mois`    | `FreeMonthlyLimit = 200`, `api/account.go:19`     |
+| Pro  | `"pro"`                      | unlimited           | `-1`                     | `7 EUR / mois`    | `quotaExceeded` returns false immediately for Pro |
 
 The `7 EUR` figure is a hardcoded string in `frontend/src/pages/Pricing.js:28`. The
 backend never reads the amount of the Stripe Price: `STRIPE_PRICE_ID` is passed through
@@ -62,18 +81,18 @@ matrix.
 Registered in `backend/internal/api/routes.go` (billing block lines 51-54, account block
 lines 42-49, waitlist line 93).
 
-| Method | Route | Handler | Auth | Notes |
-|---|---|---|---|---|
-| GET | `/api/usage` | `GetUsage` | session | `{used, limit, period, plan, billingOn}` |
-| GET | `/api/account/profile` | `GetProfile` | session | Redacted profile, same projection as the export |
-| GET | `/api/account/settings` | `GetSettings` | session | `models.UserSettings` |
-| PUT | `/api/account/settings` | `UpdateSettings` | session | Pointer-field merge, returns the merged state |
-| GET | `/api/account/export` | `ExportAccount` | session | RGPD portability, one JSON document |
-| DELETE | `/api/account` | `DeleteAccount` | session | RGPD erasure, irreversible |
-| POST | `/api/billing/checkout` | `CreateCheckout` | session | `{url}` to redirect to |
-| POST | `/api/billing/portal` | `CreatePortal` | session | `{url}` to redirect to |
-| POST | `/api/billing/webhook` | `StripeWebhook` | HMAC signature | Public prefix, rate-limit exempt |
-| POST | `/api/waitlist` | `JoinWaitlist` | none (optional session) | Public prefix, idempotent upsert |
+| Method | Route                   | Handler          | Auth                    | Notes                                           |
+| ------ | ----------------------- | ---------------- | ----------------------- | ----------------------------------------------- |
+| GET    | `/api/usage`            | `GetUsage`       | session                 | `{used, limit, period, plan, billingOn}`        |
+| GET    | `/api/account/profile`  | `GetProfile`     | session                 | Redacted profile, same projection as the export |
+| GET    | `/api/account/settings` | `GetSettings`    | session                 | `models.UserSettings`                           |
+| PUT    | `/api/account/settings` | `UpdateSettings` | session                 | Pointer-field merge, returns the merged state   |
+| GET    | `/api/account/export`   | `ExportAccount`  | session                 | RGPD portability, one JSON document             |
+| DELETE | `/api/account`          | `DeleteAccount`  | session                 | RGPD erasure, irreversible                      |
+| POST   | `/api/billing/checkout` | `CreateCheckout` | session                 | `{url}` to redirect to                          |
+| POST   | `/api/billing/portal`   | `CreatePortal`   | session                 | `{url}` to redirect to                          |
+| POST   | `/api/billing/webhook`  | `StripeWebhook`  | HMAC signature          | Public prefix, rate-limit exempt                |
+| POST   | `/api/waitlist`         | `JoinWaitlist`   | none (optional session) | Public prefix, idempotent upsert                |
 
 `/api/billing/webhook` and `/api/waitlist` are in `publicPrefixes`
 (`api/middleware.go:29-36`). On a public route `authMiddleware` still sets
@@ -89,12 +108,12 @@ its own delivery rate.
 There is no `Usage` struct in `models.go`. The collection is written with ad-hoc bson
 from `api/account.go:33-42`.
 
-| Field | Type | Meaning |
-|---|---|---|
-| `userId` | string | The user's email address |
-| `period` | string | `YYYY-MM` in UTC |
-| `analyzed` | int | Emails charged this period, `$inc`-ed |
-| `updatedAt` | time | Last increment |
+| Field       | Type   | Meaning                               |
+| ----------- | ------ | ------------------------------------- |
+| `userId`    | string | The user's email address              |
+| `period`    | string | `YYYY-MM` in UTC                      |
+| `analyzed`  | int    | Emails charged this period, `$inc`-ed |
+| `updatedAt` | time   | Last increment                        |
 
 Unique index on `(userId, period)`, created by `EnsureIndexes`
 (`internal/database/database.go:128`). `incrUsage` is an upsert, so the first charge of a
@@ -106,21 +125,21 @@ Counted from `analysisProgress.Analyzed`, incremented only in the batch pass of
 `runAnalysis` (`api/analysis.go:145`), then charged once at the end
 (`api/analysis.go:160`).
 
-| Path | Counts against quota | Why |
-|---|---|---|
-| Email sent to the Mistral batch call | yes | `p.Analyzed++` right before caching the verdict |
-| Single-email fallback after a misaligned batch | yes | Same counter, same branch |
-| `analysis_cache` hit | no | Pass 1 increments `CachedHits` and `continue`s |
-| Sender auto-pilot applied a saved preference | no | Pass 1 increments `AutoApplied` and `continue`s |
-| Deterministic rules (`/api/rules/apply`, at-sync autopilot) | no | Never touches `runAnalysis` |
-| AI call that failed and produced no analysis | no | `p.Processed++` only |
+| Path                                                        | Counts against quota | Why                                             |
+| ----------------------------------------------------------- | -------------------- | ----------------------------------------------- |
+| Email sent to the Mistral batch call                        | yes                  | `p.Analyzed++` right before caching the verdict |
+| Single-email fallback after a misaligned batch              | yes                  | Same counter, same branch                       |
+| `analysis_cache` hit                                        | no                   | Pass 1 increments `CachedHits` and `continue`s  |
+| Sender auto-pilot applied a saved preference                | no                   | Pass 1 increments `AutoApplied` and `continue`s |
+| Deterministic rules (`/api/rules/apply`, at-sync autopilot) | no                   | Never touches `runAnalysis`                     |
+| AI call that failed and produced no analysis                | no                   | `p.Processed++` only                            |
 
 ### Where the gate is checked, and what happens on exceed
 
-| Call site | File:line | Behaviour on exceed |
-|---|---|---|
-| `POST /api/ai/analyze` | `api/ai_handlers.go:45` | `402 Payment Required`, body `Quota mensuel atteint. Passez à Pro pour continuer.` |
-| `POST /api/ai/analyze-async` | `api/jobs.go:111` | Same 402, before the job document is created |
+| Call site                    | File:line               | Behaviour on exceed                                                                |
+| ---------------------------- | ----------------------- | ---------------------------------------------------------------------------------- |
+| `POST /api/ai/analyze`       | `api/ai_handlers.go:45` | `402 Payment Required`, body `Quota mensuel atteint. Passez à Pro pour continuer.` |
+| `POST /api/ai/analyze-async` | `api/jobs.go:111`       | Same 402, before the job document is created                                       |
 
 `quotaExceeded` (`api/account.go:46-51`) is `plan != pro && getUsage() >= 200`. Two Mongo
 reads per call, no caching.
@@ -149,12 +168,12 @@ counter zeroed; they simply stop being gated.
 
 From `.env.example:40-48` and `internal/config/config.go:41-64`.
 
-| Var | Default | Effect when empty |
-|---|---|---|
-| `STRIPE_SECRET_KEY` | `""` | `billing.Client` stays nil: checkout and portal answer `503`, `billingOn` is false, the UI shows the waitlist |
-| `STRIPE_PRICE_ID` | `""` | Checkout answers `503`; `billingEnabled()` is false even if the secret key is set |
-| `STRIPE_WEBHOOK_SECRET` | `""` | Webhook answers `503` and no plan ever changes |
-| `APP_BASE_URL` | `http://localhost:3000` | Used verbatim to build the success, cancel and portal return URLs |
+| Var                     | Default                 | Effect when empty                                                                                             |
+| ----------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `STRIPE_SECRET_KEY`     | `""`                    | `billing.Client` stays nil: checkout and portal answer `503`, `billingOn` is false, the UI shows the waitlist |
+| `STRIPE_PRICE_ID`       | `""`                    | Checkout answers `503`; `billingEnabled()` is false even if the secret key is set                             |
+| `STRIPE_WEBHOOK_SECRET` | `""`                    | Webhook answers `503` and no plan ever changes                                                                |
+| `APP_BASE_URL`          | `http://localhost:3000` | Used verbatim to build the success, cancel and portal return URLs                                             |
 
 `billingEnabled()` (`api/account.go:105-107`) is `Client != nil && PriceID != ""`. It is
 the single answer behind both `GET /api/usage` (`billingOn`) and the public
@@ -174,16 +193,16 @@ refused.
 
 Session parameters sent (`billing/stripe.go:52-62`):
 
-| Form field | Value |
-|---|---|
-| `mode` | `subscription` |
-| `line_items[0][price]` | `STRIPE_PRICE_ID` |
-| `line_items[0][quantity]` | `1` |
-| `success_url` | `{APP_BASE_URL}/pricing?checkout=success` |
-| `cancel_url` | `{APP_BASE_URL}/pricing?checkout=cancel` |
-| `client_reference_id` | the user's email, the only reliable link back to the account |
-| `allow_promotion_codes` | `true` |
-| `customer_email` | the user's email, when non-empty |
+| Form field                | Value                                                        |
+| ------------------------- | ------------------------------------------------------------ |
+| `mode`                    | `subscription`                                               |
+| `line_items[0][price]`    | `STRIPE_PRICE_ID`                                            |
+| `line_items[0][quantity]` | `1`                                                          |
+| `success_url`             | `{APP_BASE_URL}/pricing?checkout=success`                    |
+| `cancel_url`              | `{APP_BASE_URL}/pricing?checkout=cancel`                     |
+| `client_reference_id`     | the user's email, the only reliable link back to the account |
+| `allow_promotion_codes`   | `true`                                                       |
+| `customer_email`          | the user's email, when non-empty                             |
 
 HTTP client timeout is 20 s (`billing/stripe.go:36`); the handler context is 25 s.
 A Stripe status >= 400 or an empty `url` becomes a `502` for the client.
@@ -201,16 +220,16 @@ whose `checkout.session.completed` was lost gets a 404 here forever.
 `billing.ConstructEvent(payload, sigHeader, secret)` (`billing/stripe.go:163-223`),
 Stripe's documented scheme, implemented by hand.
 
-| Step | Detail |
-|---|---|
-| Precondition | Empty secret is a hard error, and the handler also 503s before calling |
-| Raw body | `io.ReadAll(io.LimitReader(r.Body, 1<<20))`, 1 MiB cap, read before any parsing |
-| Header parse | `Stripe-Signature` split on `,`, then `k=v`. Collects `t` and every `v1` |
-| Malformed | Missing `t` or zero `v1` values is an error |
-| Replay window | `webhookTolerance = 5 * time.Minute`. `time.Since(t) > tolerance` rejects |
-| Signed payload | `HMAC-SHA256(secret, "{t}." + rawBody)`, hex encoded |
-| Comparison | `hmac.Equal` against each `v1` candidate, constant time |
-| Decode | Only `type` and `data.object` are unmarshalled; `data.object` stays `json.RawMessage` |
+| Step           | Detail                                                                                |
+| -------------- | ------------------------------------------------------------------------------------- |
+| Precondition   | Empty secret is a hard error, and the handler also 503s before calling                |
+| Raw body       | `io.ReadAll(io.LimitReader(r.Body, 1<<20))`, 1 MiB cap, read before any parsing       |
+| Header parse   | `Stripe-Signature` split on `,`, then `k=v`. Collects `t` and every `v1`              |
+| Malformed      | Missing `t` or zero `v1` values is an error                                           |
+| Replay window  | `webhookTolerance = 5 * time.Minute`. `time.Since(t) > tolerance` rejects             |
+| Signed payload | `HMAC-SHA256(secret, "{t}." + rawBody)`, hex encoded                                  |
+| Comparison     | `hmac.Equal` against each `v1` candidate, constant time                               |
+| Decode         | Only `type` and `data.object` are unmarshalled; `data.object` stays `json.RawMessage` |
 
 Any verification failure is logged and answered `400 Invalid signature`. The tolerance
 check is one-sided: a timestamp in the future yields a negative `time.Since` and passes.
@@ -221,11 +240,11 @@ That is not exploitable without the signing secret, but it is not symmetric eith
 `api/billing.go:133-167`. Three cases, nothing else. Every other event type falls through
 the switch and is answered `200 OK`.
 
-| Event type | Object decoded | Match filter | Effect |
-|---|---|---|---|
-| `checkout.session.completed` | `billing.CheckoutSession` | `{"email": <resolved>}` | Set `plan: "pro"`, plus `stripeCustomerId` and `stripeSubscriptionId` |
-| `customer.subscription.updated` | `billing.Subscription` | `{"stripeSubscriptionId": sub.ID}` | `plan: "pro"` if status is `active` or `trialing`, otherwise `plan: "free"` |
-| `customer.subscription.deleted` | `billing.Subscription` | `{"stripeSubscriptionId": sub.ID}` | `plan: "free"` |
+| Event type                      | Object decoded            | Match filter                       | Effect                                                                      |
+| ------------------------------- | ------------------------- | ---------------------------------- | --------------------------------------------------------------------------- |
+| `checkout.session.completed`    | `billing.CheckoutSession` | `{"email": <resolved>}`            | Set `plan: "pro"`, plus `stripeCustomerId` and `stripeSubscriptionId`       |
+| `customer.subscription.updated` | `billing.Subscription`    | `{"stripeSubscriptionId": sub.ID}` | `plan: "pro"` if status is `active` or `trialing`, otherwise `plan: "free"` |
+| `customer.subscription.deleted` | `billing.Subscription`    | `{"stripeSubscriptionId": sub.ID}` | `plan: "free"`                                                              |
 
 Email resolution on `checkout.session.completed`, in order:
 `client_reference_id` -> `customer_email` -> `customer_details.email`. The first is the
@@ -244,12 +263,12 @@ and returns nothing. It is **not** an upsert.
 
 `models.User` (`models/models.go:13-17`).
 
-| Field | BSON | JSON | Written by |
-|---|---|---|---|
-| `Plan` | `plan` | `plan` | `setPlan` (all three webhook events) |
-| `StripeCustomerID` | `stripeCustomerId` | `-` (never serialized) | `checkout.session.completed` only |
-| `StripeSubscriptionID` | `stripeSubscriptionId` | `-` | `checkout.session.completed` only |
-| `PlanUpdatedAt` | `planUpdatedAt` | `-` | `setPlan`, every call |
+| Field                  | BSON                   | JSON                   | Written by                           |
+| ---------------------- | ---------------------- | ---------------------- | ------------------------------------ |
+| `Plan`                 | `plan`                 | `plan`                 | `setPlan` (all three webhook events) |
+| `StripeCustomerID`     | `stripeCustomerId`     | `-` (never serialized) | `checkout.session.completed` only    |
+| `StripeSubscriptionID` | `stripeSubscriptionId` | `-`                    | `checkout.session.completed` only    |
+| `PlanUpdatedAt`        | `planUpdatedAt`        | `-`                    | `setPlan`, every call                |
 
 A sparse index on `users.stripeSubscriptionId` (`database.go:130`) makes the two
 subscription-event lookups cheap.
@@ -263,8 +282,8 @@ subscription-event lookups cheap.
 `GET /api/account/profile` and the RGPD export, so there is one definition of "safe to
 show about an account".
 
-| In `Profile` | Deliberately absent |
-|---|---|
+| In `Profile`                                                                                                     | Deliberately absent                                                                                                                             |
+| ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | `email`, `plan`, `autoApplyRules`, `autoSyncEnabled`, `digestEnabled`, `digestHourUTC`, `createdAt`, `updatedAt` | `accessToken`, `refreshToken`, `tokenExpiry`, `stripeCustomerId`, `stripeSubscriptionId`, `planUpdatedAt`, `lastAutoSyncAt`, `digestLastSentAt` |
 
 An empty `plan` is normalised to `"free"` in the projection, which is what
@@ -280,10 +299,10 @@ the digest card from clobbering each other. It then re-reads and returns the mer
 
 `digestHourUTC` has two different clamps, and they disagree:
 
-| Location | Rule |
-|---|---|
-| `UpdateSettings` write path (`account.go:184`) | `hour < 0 \|\| hour > 23` falls back to `defaultDigestHour()` |
-| `userSettings` read path (`account.go:129`) | `hour <= 0 \|\| hour > 23` falls back to `defaultDigestHour()` |
+| Location                                       | Rule                                                           |
+| ---------------------------------------------- | -------------------------------------------------------------- |
+| `UpdateSettings` write path (`account.go:184`) | `hour < 0 \|\| hour > 23` falls back to `defaultDigestHour()`  |
+| `userSettings` read path (`account.go:129`)    | `hour <= 0 \|\| hour > 23` falls back to `defaultDigestHour()` |
 
 So hour `0` (midnight UTC) can be stored but never read back: the read path treats a
 stored `0` as "unset". This is intentional and commented, but it means the API is not
@@ -298,21 +317,21 @@ that drives BOTH the export and the deletion. `datasetCollection`
 (`api/account_data.go:19-43`) is the one bridge from that pure catalog to Mongo. Adding a
 user-owned collection to one and not the other silently breaks the invariant.
 
-| Dataset key | Collection | Scoped by | In export | Deleted |
-|---|---|---|---|---|
-| `rules` | `sorting_rules` | `userId` | yes | yes |
-| `protectedSenders` | `protected_senders` | `userId` | yes | yes |
-| `snoozes` | `snoozes` | `userId` | yes | yes |
-| `suggestions` | `ai_suggestions` | `userId` | yes | yes |
-| `senderPreferences` | `sender_preferences` | `userId` | yes | yes |
-| `smartLabels` | `smart_labels` | `userId` | yes | yes |
-| `unsubscribes` | `unsubscribes` | `userId` | yes | yes |
-| `usage` | `usage` | `userId` | yes | yes |
-| `actionLog` | `action_log` | `userId` | yes | yes |
-| `analysisJobs` | `analysis_jobs` | `userId` | yes | yes |
+| Dataset key         | Collection           | Scoped by | In export | Deleted |
+| ------------------- | -------------------- | --------- | --------- | ------- |
+| `rules`             | `sorting_rules`      | `userId`  | yes       | yes     |
+| `protectedSenders`  | `protected_senders`  | `userId`  | yes       | yes     |
+| `snoozes`           | `snoozes`            | `userId`  | yes       | yes     |
+| `suggestions`       | `ai_suggestions`     | `userId`  | yes       | yes     |
+| `senderPreferences` | `sender_preferences` | `userId`  | yes       | yes     |
+| `smartLabels`       | `smart_labels`       | `userId`  | yes       | yes     |
+| `unsubscribes`      | `unsubscribes`       | `userId`  | yes       | yes     |
+| `usage`             | `usage`              | `userId`  | yes       | yes     |
+| `actionLog`         | `action_log`         | `userId`  | yes       | yes     |
+| `analysisJobs`      | `analysis_jobs`      | `userId`  | yes       | yes     |
 
 `TestDatasetsAreUniqueAndNonEmpty` guards against a duplicated or empty key. Nothing
-guards against a *missing* key: the catalog cannot detect a collection nobody added to it.
+guards against a _missing_ key: the catalog cannot detect a collection nobody added to it.
 
 ### What the export contains
 
@@ -341,17 +360,17 @@ own Blob with its own filename. The header only matters if someone hits the URL 
 `DeleteMany({email})`, and returns per-dataset counts:
 
 ```json
-{"status":"deleted","deleted":{"rules":3,"usage":1,"account":1}}
+{ "status": "deleted", "deleted": { "rules": 3, "usage": 1, "account": 1 } }
 ```
 
-| Removed | Left behind |
-|---|---|
-| The ten catalogued datasets, by `userId` | `emails` (synced message cache, scoped by `userId`, NOT in the catalog) |
-| The `users` document, by `email` | `waitlist` row, keyed by `email`, not by `userId` |
-| | `analysis_cache` (shared across all users on purpose, keyed on sender+subject hash) |
-| | The Gmail mailbox itself, untouched by design |
-| | The Google OAuth grant, which only the user can revoke from their Google account |
-| | The Stripe customer and any live subscription |
+| Removed                                  | Left behind                                                                         |
+| ---------------------------------------- | ----------------------------------------------------------------------------------- |
+| The ten catalogued datasets, by `userId` | `emails` (synced message cache, scoped by `userId`, NOT in the catalog)             |
+| The `users` document, by `email`         | `waitlist` row, keyed by `email`, not by `userId`                                   |
+|                                          | `analysis_cache` (shared across all users on purpose, keyed on sender+subject hash) |
+|                                          | The Gmail mailbox itself, untouched by design                                       |
+|                                          | The Google OAuth grant, which only the user can revoke from their Google account    |
+|                                          | The Stripe customer and any live subscription                                       |
 
 The frontend gates the call behind typing `SUPPRIMER` into a confirmation input
 (`Account.js:113`), then clears `accessToken` and `userEmail` from localStorage and
@@ -361,38 +380,38 @@ redirects to `/`.
 
 `POST /api/waitlist`, public. `models.WaitlistInput` is `{email, source}`.
 
-| Step | Behaviour |
-|---|---|
-| Normalisation | `normalizeWaitlistEmail`: `mail.ParseAddress` on the trimmed input, then lowercase the address part. Accepts `Name <a@b.c>` and keeps only `a@b.c` |
-| Rejection | Anything `ParseAddress` refuses, plus an `@` at position 0 or at the end. Answered `400 Adresse email invalide` |
-| Storage | Upsert on `{email}`. `$set` writes `source` and `plan`; `$setOnInsert` writes `email` and `createdAt` |
-| Default source | `"pricing"` when the body omits it |
-| Plan recorded | `waitlistPlan = PlanPro`, a constant so the rows stay meaningful if a second tier opens |
-| Identity | `userId` is attached only when `authMiddleware` vouched an `X-User-Email` |
-| Idempotence | Unique index on `waitlist.email` plus the upsert: signing up twice is one row, and answers `200 {"joined":true,"email":...}` |
+| Step           | Behaviour                                                                                                                                          |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Normalisation  | `normalizeWaitlistEmail`: `mail.ParseAddress` on the trimmed input, then lowercase the address part. Accepts `Name <a@b.c>` and keeps only `a@b.c` |
+| Rejection      | Anything `ParseAddress` refuses, plus an `@` at position 0 or at the end. Answered `400 Adresse email invalide`                                    |
+| Storage        | Upsert on `{email}`. `$set` writes `source` and `plan`; `$setOnInsert` writes `email` and `createdAt`                                              |
+| Default source | `"pricing"` when the body omits it                                                                                                                 |
+| Plan recorded  | `waitlistPlan = PlanPro`, a constant so the rows stay meaningful if a second tier opens                                                            |
+| Identity       | `userId` is attached only when `authMiddleware` vouched an `X-User-Email`                                                                          |
+| Idempotence    | Unique index on `waitlist.email` plus the upsert: signing up twice is one row, and answers `200 {"joined":true,"email":...}`                       |
 
 Re-signing up overwrites `source` (it is in `$set`, not `$setOnInsert`), so the stored
-source is the *last* surface used, not the first.
+source is the _last_ surface used, not the first.
 
 There is no read endpoint. The waitlist is queried out of band, directly in Mongo.
 
 ## Frontend Surfaces
 
-| File | Role |
-|---|---|
+| File                            | Role                                                                          |
+| ------------------------------- | ----------------------------------------------------------------------------- |
 | `frontend/src/pages/Pricing.js` | Plan cards, usage meter, 7-day recap, checkout / portal / waitlist CTA switch |
-| `frontend/src/pages/Account.js` | Identity, plan, usage meter, 7-day recap, RGPD export and delete |
-| `frontend/src/services/api.js` | `billingService.checkout/portal`, `accountService.*`, `waitlistService.join` |
+| `frontend/src/pages/Account.js` | Identity, plan, usage meter, 7-day recap, RGPD export and delete              |
+| `frontend/src/services/api.js`  | `billingService.checkout/portal`, `accountService.*`, `waitlistService.join`  |
 
 The Pricing CTA is a four-state machine driven by `billingOn` from the **public**
 `/api/config/status` probe, never from `/api/usage`:
 
-| `billingOn` | `isPro` | Rendered |
-|---|---|---|
-| `null` (not answered yet) | any | Disabled button with a spinner, so it never flips mid-read |
-| `true` | `true` | "Gérer mon abonnement" -> portal |
-| `true` | `false` | "Passer à Pro" -> checkout (logged out: bounce to `/`) |
-| `false` | `false` | Waitlist button, or an email form for cold traffic |
+| `billingOn`               | `isPro` | Rendered                                                   |
+| ------------------------- | ------- | ---------------------------------------------------------- |
+| `null` (not answered yet) | any     | Disabled button with a spinner, so it never flips mid-read |
+| `true`                    | `true`  | "Gérer mon abonnement" -> portal                           |
+| `true`                    | `false` | "Passer à Pro" -> checkout (logged out: bounce to `/`)     |
+| `false`                   | `false` | Waitlist button, or an email form for cold traffic         |
 
 An unreachable API resolves to `{billingOn: false}`, the state that cannot promise a
 checkout the instance may be unable to honour.
@@ -425,13 +444,13 @@ period format:       "2006-01" UTC - api/account.go:21
 
 ## Scaffolded but Not Wired Up
 
-| Thing | State |
-|---|---|
-| `PlanFree` constant | Defined and used as a return value, but never written to Mongo by any path except the two downgrade webhook branches. A free user has no `plan` field at all |
-| Portal without a price ID | `CreatePortal` only checks `Client != nil`, so it is reachable in a config where checkout is refused |
-| `models.WaitlistEntry` | The typed struct exists, but `JoinWaitlist` writes raw `bson.M` and nothing ever decodes into it. No read endpoint |
-| `labels` collection | Has a `Database.Labels()` accessor and no caller anywhere in `internal/`. Not in the RGPD catalog either |
-| Pro feature list | Four of the five Pro bullets in `Pricing.js` describe capabilities that are not plan-gated (or, for multi-account Gmail, do not exist) |
+| Thing                     | State                                                                                                                                                        |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `PlanFree` constant       | Defined and used as a return value, but never written to Mongo by any path except the two downgrade webhook branches. A free user has no `plan` field at all |
+| Portal without a price ID | `CreatePortal` only checks `Client != nil`, so it is reachable in a config where checkout is refused                                                         |
+| `models.WaitlistEntry`    | The typed struct exists, but `JoinWaitlist` writes raw `bson.M` and nothing ever decodes into it. No read endpoint                                           |
+| `labels` collection       | Has a `Database.Labels()` accessor and no caller anywhere in `internal/`. Not in the RGPD catalog either                                                     |
+| Pro feature list          | Four of the five Pro bullets in `Pricing.js` describe capabilities that are not plan-gated (or, for multi-account Gmail, do not exist)                       |
 
 ## Known Pitfalls
 
@@ -489,11 +508,11 @@ period format:       "2006-01" UTC - api/account.go:21
 Backend tests are standard library only. Do not run the suite while other agents are
 working; the commands below are for reference.
 
-| Scope | Command | What it covers |
-|---|---|---|
-| Pure RGPD catalog | `cd backend && go test ./internal/account/` | `TestDatasetsAreUniqueAndNonEmpty`, `TestRedactUserDropsSecrets`, `TestRedactUserDefaultsPlan` |
-| Waitlist normalisation | `cd backend && go test -run TestNormalizeWaitlistEmail ./internal/api/` | 5 equivalent spellings collapse to one, 7 malformed inputs rejected |
-| Route wiring | `cd backend && go test -run TestRoutes ./internal/api/` | `/api/usage` is protected, `/api/waitlist` accepts cold traffic and 400s a bad address, `/api/config/status` exposes exactly `isConfigured` and `billingOn` |
+| Scope                  | Command                                                                 | What it covers                                                                                                                                              |
+| ---------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pure RGPD catalog      | `cd backend && go test ./internal/account/`                             | `TestDatasetsAreUniqueAndNonEmpty`, `TestRedactUserDropsSecrets`, `TestRedactUserDefaultsPlan`                                                              |
+| Waitlist normalisation | `cd backend && go test -run TestNormalizeWaitlistEmail ./internal/api/` | 5 equivalent spellings collapse to one, 7 malformed inputs rejected                                                                                         |
+| Route wiring           | `cd backend && go test -run TestRoutes ./internal/api/`                 | `/api/usage` is protected, `/api/waitlist` accepts cold traffic and 400s a bad address, `/api/config/status` exposes exactly `isConfigured` and `billingOn` |
 
 Untested by anything: `internal/billing/stripe.go` has **no test file at all**. Signature
 verification, the tolerance window and the two session builders are covered only by
@@ -512,32 +531,33 @@ Manual checks that matter:
 
 ## Key Files
 
-| File | Description |
-|---|---|
-| `backend/internal/billing/stripe.go` | Hand-rolled Stripe client, checkout, portal, signature verification |
-| `backend/internal/api/billing.go` | Plan constants, checkout, portal, webhook switch, `setPlan` |
-| `backend/internal/api/account.go` | `FreeMonthlyLimit`, usage read/increment, quota gate, profile, settings |
-| `backend/internal/api/account_data.go` | Dataset to collection bridge, RGPD export, RGPD erasure |
-| `backend/internal/account/account.go` | Pure dataset catalog and `RedactUser` |
-| `backend/internal/account/account_test.go` | Catalog uniqueness and redaction guarantees |
-| `backend/internal/api/waitlist.go` | Email normalisation and the idempotent waitlist upsert |
-| `backend/internal/api/waitlist_test.go` | Normalisation table test |
-| `backend/internal/api/ledger.go` | `Source*` vocabulary and `logAction`, the ledger the recap reads |
-| `backend/internal/api/analysis.go` | Where `Analyzed` is counted and `incrUsage` is called |
-| `backend/internal/api/jobs.go` | Async quota gate and `analysisJobCap` |
-| `backend/internal/api/routes.go` | Route registrations for billing, account and waitlist |
-| `backend/internal/api/middleware.go` | `publicPrefixes` and the webhook rate-limit exemption |
-| `backend/internal/models/models.go` | `User` billing fields, `UserSettings`, `SettingsUpdate`, `WaitlistEntry`, `InstanceStatus` |
-| `backend/internal/database/database.go` | `Usage()` / `Waitlist()` accessors and their unique indexes |
-| `backend/internal/config/config.go` | Stripe env loading |
-| `frontend/src/pages/Pricing.js` | Plan cards, CTA state machine, waitlist form |
-| `frontend/src/pages/Account.js` | Plan and usage panel, RGPD export and delete |
-| `frontend/src/services/api.js` | `billingService`, `accountService`, `waitlistService` |
-| `.env.example` | Stripe and `APP_BASE_URL` contract |
+| File                                       | Description                                                                                |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| `backend/internal/billing/stripe.go`       | Hand-rolled Stripe client, checkout, portal, signature verification                        |
+| `backend/internal/api/billing.go`          | Plan constants, checkout, portal, webhook switch, `setPlan`                                |
+| `backend/internal/api/account.go`          | `FreeMonthlyLimit`, usage read/increment, quota gate, profile, settings                    |
+| `backend/internal/api/account_data.go`     | Dataset to collection bridge, RGPD export, RGPD erasure                                    |
+| `backend/internal/account/account.go`      | Pure dataset catalog and `RedactUser`                                                      |
+| `backend/internal/account/account_test.go` | Catalog uniqueness and redaction guarantees                                                |
+| `backend/internal/api/waitlist.go`         | Email normalisation and the idempotent waitlist upsert                                     |
+| `backend/internal/api/waitlist_test.go`    | Normalisation table test                                                                   |
+| `backend/internal/api/ledger.go`           | `Source*` vocabulary and `logAction`, the ledger the recap reads                           |
+| `backend/internal/api/analysis.go`         | Where `Analyzed` is counted and `incrUsage` is called                                      |
+| `backend/internal/api/jobs.go`             | Async quota gate and `analysisJobCap`                                                      |
+| `backend/internal/api/routes.go`           | Route registrations for billing, account and waitlist                                      |
+| `backend/internal/api/middleware.go`       | `publicPrefixes` and the webhook rate-limit exemption                                      |
+| `backend/internal/models/models.go`        | `User` billing fields, `UserSettings`, `SettingsUpdate`, `WaitlistEntry`, `InstanceStatus` |
+| `backend/internal/database/database.go`    | `Usage()` / `Waitlist()` accessors and their unique indexes                                |
+| `backend/internal/config/config.go`        | Stripe env loading                                                                         |
+| `frontend/src/pages/Pricing.js`            | Plan cards, CTA state machine, waitlist form                                               |
+| `frontend/src/pages/Account.js`            | Plan and usage panel, RGPD export and delete                                               |
+| `frontend/src/services/api.js`             | `billingService`, `accountService`, `waitlistService`                                      |
+| `.env.example`                             | Stripe and `APP_BASE_URL` contract                                                         |
 
 ## References
 
 ### Source Files
+
 - `backend/internal/billing/stripe.go` - the only place Stripe's wire format is spoken
 - `backend/internal/api/billing.go` - the only place a plan is written
 - `backend/internal/api/account.go` - the only place the quota is read or charged
@@ -547,6 +567,7 @@ Manual checks that matter:
 - `docs/API.md` - endpoint payloads and error codes for the whole API
 
 ### Related Context Docs
+
 - [ai-triage.md](ai-triage.md) - what the quota is actually metering: the Mistral batch path, the shared cache and the sender auto-pilot that both bypass it
 - [data-model.md](data-model.md) - the `users`, `usage` and `waitlist` collections, their indexes, and the `userId`-is-the-email convention
 - [auth-session-security.md](auth-session-security.md) - `X-User-Email` provenance, `publicPrefixes`, and why the webhook authenticates itself

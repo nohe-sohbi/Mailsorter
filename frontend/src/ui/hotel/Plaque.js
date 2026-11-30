@@ -1,4 +1,4 @@
-import React from 'react';
+import React from "react";
 
 // A numbered brass plaque: one short line with its roman numeral.
 export default function Plaque({ n, children }) {

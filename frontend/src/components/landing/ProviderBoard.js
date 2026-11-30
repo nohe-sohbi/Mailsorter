@@ -1,8 +1,8 @@
-import React from 'react';
-import KeyTag from '../../ui/hotel/KeyTag';
-import FloorHeading from './FloorHeading';
-import { canConnect, imapLegend } from './features';
-import './ProviderBoard.css';
+import React from "react";
+import KeyTag from "../../ui/hotel/KeyTag";
+import FloorHeading from "./FloorHeading";
+import { canConnect, imapLegend } from "./features";
+import "./ProviderBoard.css";
 
 const TILTS = [-3, 2, -1, 3, -2, 2, -3, 1, -2, 3, -1, 2, -3, 1, -2];
 
@@ -17,20 +17,49 @@ export default function ProviderBoard({ isConfigured, providers, failed }) {
   const keys = (providers || []).map((p, i) => {
     const routes = p.routes || [];
     const soon = !canConnect(p, isConfigured);
-    const gold = !soon && Boolean(isConfigured) && routes.some((r) => r.transport === 'gmail-api');
-    return { key: p.key, name: p.name, gold, soon, note: soon ? 'bientôt' : gold ? 'via Google' : 'IMAP', tilt: TILTS[i % TILTS.length] };
+    const gold =
+      !soon &&
+      Boolean(isConfigured) &&
+      routes.some((r) => r.transport === "gmail-api");
+    return {
+      key: p.key,
+      name: p.name,
+      gold,
+      soon,
+      note: soon ? "bientôt" : gold ? "via Google" : "IMAP",
+      tilt: TILTS[i % TILTS.length],
+    };
   });
 
   return (
-    <section className="hl-section hl-section--alt" data-floor="confidentialite" aria-labelledby="hl-providers-title">
+    <section
+      className="hl-section hl-section--alt"
+      data-floor="confidentialite"
+      aria-labelledby="hl-providers-title"
+    >
       <div className="hl-wrap">
-        <FloorHeading id="hl-providers-title" lede="Même avec l'adresse Orange que vous avez depuis 2004.">
+        <FloorHeading
+          id="hl-providers-title"
+          lede="Même avec l'adresse Orange que vous avez depuis 2004."
+        >
           Ça marche avec <em>votre boîte.</em>
         </FloorHeading>
         <div className="hl-board" aria-busy={providers === null && !failed}>
-          {failed && <p className="hl-board__note">La liste des boîtes n'a pas pu être chargée. Rechargez la page pour la voir.</p>}
+          {failed && (
+            <p className="hl-board__note">
+              La liste des boîtes n'a pas pu être chargée. Rechargez la page
+              pour la voir.
+            </p>
+          )}
           {keys.map((k) => (
-            <KeyTag key={k.key} name={k.name} note={k.note} gold={k.gold} soon={k.soon} tilt={k.tilt} />
+            <KeyTag
+              key={k.key}
+              name={k.name}
+              note={k.note}
+              gold={k.gold}
+              soon={k.soon}
+              tilt={k.tilt}
+            />
           ))}
         </div>
         <p className="hl-legend">

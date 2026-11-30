@@ -22,15 +22,15 @@ Une boîte qui déborde se vide de deux façons : à la main, pendant des heures
 
 Ce n'est pas une question d'emballage : l'édition décide de ce que l'instance peut atteindre.
 
-| | Auto-hébergée | Service géré |
-|---|---|---|
-| | `EDITION=self-hosted` (par défaut) | `EDITION=hosted` |
-| **Qui l'exploite** | Vous | Nous |
-| **Prix** | Gratuit, MIT | Gratuit jusqu'à 200 analyses IA par mois ; Pro sans limite |
-| **Gmail** | **API complète**, avec votre propre projet Google Cloud, ou IMAP + mot de passe d'application | IMAP + mot de passe d'application |
-| **Proton** | Oui, via Bridge, sur la machine du backend | Impossible |
-| **IA** | Un modèle local, ou votre clé d'API | Celle de l'instance |
-| **Vos identifiants** | Restent chez vous | Chez nous, chiffrés |
+|                      | Auto-hébergée                                                                                 | Service géré                                               |
+| -------------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+|                      | `EDITION=self-hosted` (par défaut)                                                            | `EDITION=hosted`                                           |
+| **Qui l'exploite**   | Vous                                                                                          | Nous                                                       |
+| **Prix**             | Gratuit, MIT                                                                                  | Gratuit jusqu'à 200 analyses IA par mois ; Pro sans limite |
+| **Gmail**            | **API complète**, avec votre propre projet Google Cloud, ou IMAP + mot de passe d'application | IMAP + mot de passe d'application                          |
+| **Proton**           | Oui, via Bridge, sur la machine du backend                                                    | Impossible                                                 |
+| **IA**               | Un modèle local, ou votre clé d'API                                                           | Celle de l'instance                                        |
+| **Vos identifiants** | Restent chez vous                                                                             | Chez nous, chiffrés                                        |
 
 Dans les deux éditions, chaque compte peut aussi brancher sa propre clé d'IA depuis les Réglages.
 
@@ -46,15 +46,15 @@ Le catalogue vit dans [`backend/internal/provider`](backend/internal/provider/ca
 
 Le fournisseur est reconnu au domaine de l'adresse, et la connexion part vers le serveur IMAP inscrit au catalogue pour lui.
 
-| Fournisseur | Adresses reconnues | Ce que l'écran vous demande | Édition |
-| --- | --- | --- | --- |
-| Gmail | `gmail.com`, `googlemail.com` | un mot de passe d'application (validation en deux étapes requise) | les deux |
-| Orange | `orange.fr`, `wanadoo.fr` | la clé d'accès générée dans l'espace sécurité du compte | les deux |
-| La Poste | `laposte.net` | un mot de passe d'application | les deux |
-| iCloud Mail | `icloud.com`, `me.com`, `mac.com` | un mot de passe d'application (double authentification requise) | les deux |
-| Fastmail | `fastmail.com`, `fastmail.fr` | un mot de passe d'application | les deux |
-| Infomaniak | `ik.me`, `etik.com`, `ikmail.com` | un mot de passe d'appareil, créé dans le Manager (Service Mail, l'adresse, onglet Appareils) | les deux |
-| Proton Mail | `proton.me`, `protonmail.com`, `pm.me` | le mot de passe de la boîte, via Bridge (offre payante de Proton) | auto-hébergée |
+| Fournisseur | Adresses reconnues                     | Ce que l'écran vous demande                                                                  | Édition       |
+| ----------- | -------------------------------------- | -------------------------------------------------------------------------------------------- | ------------- |
+| Gmail       | `gmail.com`, `googlemail.com`          | un mot de passe d'application (validation en deux étapes requise)                            | les deux      |
+| Orange      | `orange.fr`, `wanadoo.fr`              | la clé d'accès générée dans l'espace sécurité du compte                                      | les deux      |
+| La Poste    | `laposte.net`                          | un mot de passe d'application                                                                | les deux      |
+| iCloud Mail | `icloud.com`, `me.com`, `mac.com`      | un mot de passe d'application (double authentification requise)                              | les deux      |
+| Fastmail    | `fastmail.com`, `fastmail.fr`          | un mot de passe d'application                                                                | les deux      |
+| Infomaniak  | `ik.me`, `etik.com`, `ikmail.com`      | un mot de passe d'appareil, créé dans le Manager (Service Mail, l'adresse, onglet Appareils) | les deux      |
+| Proton Mail | `proton.me`, `protonmail.com`, `pm.me` | le mot de passe de la boîte, via Bridge (offre payante de Proton)                            | auto-hébergée |
 
 En auto-hébergé s'ajoutent **Gmail et Google Workspace par l'API Gmail complète** (OAuth), avec votre propre projet Google Cloud : voir [Connecter Gmail par l'API](#connecter-gmail-par-lapi).
 
@@ -112,11 +112,11 @@ Générez une vraie clé de chiffrement, par exemple avec `openssl rand -base64 
 make up
 ```
 
-| Surface | URL |
-| --- | --- |
-| Application | http://localhost:3000 |
-| API | http://localhost:8080 |
-| Santé | http://localhost:8080/health |
+| Surface     | URL                          |
+| ----------- | ---------------------------- |
+| Application | http://localhost:3000        |
+| API         | http://localhost:8080        |
+| Santé       | http://localhost:8080/health |
 
 Un port déjà pris sur votre machine ? `FRONTEND_PORT=3300`, `BACKEND_PORT=8181` ou `MONGO_PORT` dans le `.env`. Ils ne déplacent que le côté hôte : dans les conteneurs, le backend écoute toujours sur 8080. `make up` affiche les adresses réellement publiées.
 
@@ -183,10 +183,10 @@ Ollama n'a pas d'authentification : écouter sur `0.0.0.0` l'ouvre à tout votre
 
 Le modèle reçoit les emails par lots de 8 et doit répondre en JSON : une action, une étiquette, un score de confiance et une raison. Le cache passe avant lui, et sur l'API Gmail le pilote automatique par expéditeur aussi : il ne voit que ce qui n'a pas encore été jugé.
 
-| Mémoire de la carte graphique | Point de départ (novembre 2026) | Poids |
-| --- | --- | --- |
-| 8 Go | Qwen3.5 9B : `qwen3.5:9b` | 6,6 Go |
-| 16 Go | Qwen3.8 27B, quantifié IQ4_XS : `hf.co/unsloth/Qwen3.8-27B-GGUF:UD-IQ4_XS` | 14,4 Go |
+| Mémoire de la carte graphique | Point de départ (novembre 2026)                                            | Poids   |
+| ----------------------------- | -------------------------------------------------------------------------- | ------- |
+| 8 Go                          | Qwen3.5 9B : `qwen3.5:9b`                                                  | 6,6 Go  |
+| 16 Go                         | Qwen3.8 27B, quantifié IQ4_XS : `hf.co/unsloth/Qwen3.8-27B-GGUF:UD-IQ4_XS` | 14,4 Go |
 
 Sur 16 Go, prenez la quantification IQ4_XS ci-dessus : le `qwen3.8:27b` du catalogue Ollama pèse 18 Go et déborde de la carte, ce qui renvoie une partie du calcul sur le processeur. Les modèles ouverts changent tous les mois et tout modèle qui répond en JSON convient : ce tableau donne un point de départ, pas une liste fermée.
 
@@ -220,17 +220,17 @@ Les variables `OLLAMA_*`, `OPENAI_*`, `ANTHROPIC_*` et `AI_FALLBACK_PROVIDER` so
 
 Les décisions d'ingénierie qui valent le détour, avec leur point d'entrée dans le code.
 
-| | |
-|---|---|
-| **Le moteur de règles est pur** | [`internal/rules`](backend/internal/rules) ne fait aucune I/O : il prend des emails et des règles, il rend des décisions. L'aperçu et l'application réelle reposent sur la même fonction de correspondance, donc l'aperçu ne peut pas mentir sur ce qui va se passer. |
+|                                                         |                                                                                                                                                                                                                                                                                                                                                                                |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Le moteur de règles est pur**                         | [`internal/rules`](backend/internal/rules) ne fait aucune I/O : il prend des emails et des règles, il rend des décisions. L'aperçu et l'application réelle reposent sur la même fonction de correspondance, donc l'aperçu ne peut pas mentir sur ce qui va se passer.                                                                                                          |
 | **Aucun gestionnaire ne connaît les libellés de Gmail** | [`internal/mailbox`](backend/internal/mailbox/mailbox.go) tient le vocabulaire neutre des actions et sa traduction par transport. Les identifiants système de Gmail (`INBOX`, `TRASH`, `UNREAD`, `STARRED`) apparaissaient 51 fois dans l'arbre ; ils ne vivent plus que dans cette traduction et dans le client Gmail. L'IMAP a la sienne à côté, en dossiers et en drapeaux. |
-| **L'édition est une donnée, pas un commentaire** | [`internal/provider`](backend/internal/provider/catalog.go) déclare quelle route est offerte dans quelle édition, et un test refuse que le catalogue propose un jour l'API Gmail à l'édition gérée. C'est le genre de règle qu'on redécouvre autrement au 101e utilisateur. |
-| **L'IA coûte cher, on l'évite** | Cache d'analyses indexé sur `sha256(from\|subject)` et **partagé entre tous les utilisateurs** : un email déjà jugé pour quelqu'un d'autre ne repasse pas par le modèle. Les appels restants partent par lots de 8, avec repli automatique email par email si la réponse ne s'aligne pas. |
-| **Un 429 ne doit pas ruiner un lot** | Les clients Gmail et Mistral réessaient les erreurs transitoires avec backoff exponentiel et jitter, en honorant `Retry-After`, plafonnés pour rester dans les timeouts serveur ; OpenAI et Anthropic réessaient avec le même backoff. Les 4xx échouent vite, et le registre passe au fournisseur d'IA suivant. |
-| **Des sessions sans bibliothèque** | Le jeton de session est un HMAC-SHA256 maison, expirant, signé avec une clé dérivée du secret maître par un label distinct de celle du `state` OAuth : un jeton de session ne peut pas être rejoué comme state. Le middleware supprime systématiquement l'en-tête `X-User-Email` fourni par le client avant de le reposer lui-même. |
-| **Les identifiants ne dorment pas en clair** | Jetons Google, mots de passe des boîtes et clés d'IA personnelles sont chiffrés en AES-256-GCM avant d'atteindre la base. Les anciens jetons Google en clair sont rescellés à la première lecture, et un jeton illisible devient un 401 qui relance la connexion, jamais un 500. |
-| **Un seul catalogue de données** | [`internal/account`](backend/internal/account/account.go) déclare une fois la liste des collections détenues par un utilisateur, et cette liste pilote **à la fois** l'export et la suppression RGPD. Impossible d'exporter une donnée qu'on ne sait pas effacer, ou d'effacer une donnée qu'on n'a jamais divulguée. |
-| **Le récap part de votre compte** | Aucun SMTP tiers : le récap quotidien part de la boîte de l'utilisateur lui-même, par l'API Gmail, ou par le serveur d'envoi de sa boîte IMAP avec son propre mot de passe d'application ([`internal/smtpsend`](backend/internal/smtpsend/smtpsend.go) : TLS obligatoire, certificat vérifié). |
+| **L'édition est une donnée, pas un commentaire**        | [`internal/provider`](backend/internal/provider/catalog.go) déclare quelle route est offerte dans quelle édition, et un test refuse que le catalogue propose un jour l'API Gmail à l'édition gérée. C'est le genre de règle qu'on redécouvre autrement au 101e utilisateur.                                                                                                    |
+| **L'IA coûte cher, on l'évite**                         | Cache d'analyses indexé sur `sha256(from\|subject)` et **partagé entre tous les utilisateurs** : un email déjà jugé pour quelqu'un d'autre ne repasse pas par le modèle. Les appels restants partent par lots de 8, avec repli automatique email par email si la réponse ne s'aligne pas.                                                                                      |
+| **Un 429 ne doit pas ruiner un lot**                    | Les clients Gmail et Mistral réessaient les erreurs transitoires avec backoff exponentiel et jitter, en honorant `Retry-After`, plafonnés pour rester dans les timeouts serveur ; OpenAI et Anthropic réessaient avec le même backoff. Les 4xx échouent vite, et le registre passe au fournisseur d'IA suivant.                                                                |
+| **Des sessions sans bibliothèque**                      | Le jeton de session est un HMAC-SHA256 maison, expirant, signé avec une clé dérivée du secret maître par un label distinct de celle du `state` OAuth : un jeton de session ne peut pas être rejoué comme state. Le middleware supprime systématiquement l'en-tête `X-User-Email` fourni par le client avant de le reposer lui-même.                                            |
+| **Les identifiants ne dorment pas en clair**            | Jetons Google, mots de passe des boîtes et clés d'IA personnelles sont chiffrés en AES-256-GCM avant d'atteindre la base. Les anciens jetons Google en clair sont rescellés à la première lecture, et un jeton illisible devient un 401 qui relance la connexion, jamais un 500.                                                                                               |
+| **Un seul catalogue de données**                        | [`internal/account`](backend/internal/account/account.go) déclare une fois la liste des collections détenues par un utilisateur, et cette liste pilote **à la fois** l'export et la suppression RGPD. Impossible d'exporter une donnée qu'on ne sait pas effacer, ou d'effacer une donnée qu'on n'a jamais divulguée.                                                          |
+| **Le récap part de votre compte**                       | Aucun SMTP tiers : le récap quotidien part de la boîte de l'utilisateur lui-même, par l'API Gmail, ou par le serveur d'envoi de sa boîte IMAP avec son propre mot de passe d'application ([`internal/smtpsend`](backend/internal/smtpsend/smtpsend.go) : TLS obligatoire, certificat vérifié).                                                                                 |
 
 ## Architecture
 
@@ -247,12 +247,12 @@ flowchart LR
   B -.->|tickers| S["Boucles de fond<br/>analyse, synchro, report, récap"]
 ```
 
-| Brique | Stack | Rôle |
-| --- | --- | --- |
-| Frontend | React 18, Tailwind, Axios | Cockpit de tri, design system maison, zéro librairie d'icônes |
-| Backend | Go 1.26, Gorilla Mux, OAuth2, go-imap | API REST, orchestration IA, accès aux boîtes, boucles de fond |
-| Base | MongoDB 7 | Comptes, miroir de la boîte, suggestions, règles, journal d'actions |
-| IA | Ollama ou tout serveur compatible OpenAI en local ; Mistral, OpenAI, Anthropic en API ; repli automatique de l'un à l'autre | Classification des emails |
+| Brique   | Stack                                                                                                                       | Rôle                                                                |
+| -------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Frontend | React 18, Tailwind, Axios                                                                                                   | Cockpit de tri, design system maison, zéro librairie d'icônes       |
+| Backend  | Go 1.26, Gorilla Mux, OAuth2, go-imap                                                                                       | API REST, orchestration IA, accès aux boîtes, boucles de fond       |
+| Base     | MongoDB 7                                                                                                                   | Comptes, miroir de la boîte, suggestions, règles, journal d'actions |
+| IA       | Ollama ou tout serveur compatible OpenAI en local ; Mistral, OpenAI, Anthropic en API ; repli automatique de l'un à l'autre | Classification des emails                                           |
 
 Détail : [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). API complète : [`docs/API.md`](docs/API.md). Historique des phases : [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
@@ -275,24 +275,24 @@ La carte du dépôt, les conventions et les pièges connus : [`CLAUDE.md`](CLAUD
 
 ## API en un coup d'oeil
 
-| Méthode | Endpoint | Description |
-| --- | --- | --- |
-| `POST` | `/api/auth/register`, `/api/auth/login` | Création de compte et connexion par adresse et mot de passe |
-| `GET` | `/api/providers` | Les fournisseurs joignables par cette édition |
-| `POST` | `/api/mailbox/connect` | Branche une boîte par IMAP, après avoir essayé la connexion |
-| `PUT` | `/api/mailbox/password` | Nouveau mot de passe d'application pour la boîte branchée, essayé avant d'être enregistré |
-| `GET` | `/api/emails` | Liste paginée de la boîte (sans les corps) |
-| `GET` | `/api/emails/{id}` | Un message avec son corps décodé et ses pièces jointes |
-| `POST` | `/api/emails/action` | Action directe sur un message |
-| `POST` | `/api/emails/batch-action`, `/batch-undo` | Une action sur toute une sélection, et sa réversion |
-| `POST` | `/api/emails/snooze` | Reporte un email, qui revient tout seul |
-| `POST` | `/api/ai/analyze` | Suggestions de tri (cache, puis lots) |
-| `POST` | `/api/ai/analyze-async` | Job d'analyse non bloquant, avec progression |
-| `GET` | `/api/rules`, `POST` `/api/rules/preview` | Règles déterministes et leur aperçu |
-| `GET` | `/api/subscriptions`, `POST` `/api/unsubscribe` | Newsletters détectées, désabonnement |
-| `GET` | `/api/activity/log`, `POST` `/api/activity/undo` | Journal des actions et annulation |
-| `GET` | `/api/account/export`, `DELETE` `/api/account` | Export et suppression RGPD |
-| `GET` | `/health`, `/metrics` | Ping MongoDB, build, uptime, compteurs |
+| Méthode | Endpoint                                         | Description                                                                               |
+| ------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| `POST`  | `/api/auth/register`, `/api/auth/login`          | Création de compte et connexion par adresse et mot de passe                               |
+| `GET`   | `/api/providers`                                 | Les fournisseurs joignables par cette édition                                             |
+| `POST`  | `/api/mailbox/connect`                           | Branche une boîte par IMAP, après avoir essayé la connexion                               |
+| `PUT`   | `/api/mailbox/password`                          | Nouveau mot de passe d'application pour la boîte branchée, essayé avant d'être enregistré |
+| `GET`   | `/api/emails`                                    | Liste paginée de la boîte (sans les corps)                                                |
+| `GET`   | `/api/emails/{id}`                               | Un message avec son corps décodé et ses pièces jointes                                    |
+| `POST`  | `/api/emails/action`                             | Action directe sur un message                                                             |
+| `POST`  | `/api/emails/batch-action`, `/batch-undo`        | Une action sur toute une sélection, et sa réversion                                       |
+| `POST`  | `/api/emails/snooze`                             | Reporte un email, qui revient tout seul                                                   |
+| `POST`  | `/api/ai/analyze`                                | Suggestions de tri (cache, puis lots)                                                     |
+| `POST`  | `/api/ai/analyze-async`                          | Job d'analyse non bloquant, avec progression                                              |
+| `GET`   | `/api/rules`, `POST` `/api/rules/preview`        | Règles déterministes et leur aperçu                                                       |
+| `GET`   | `/api/subscriptions`, `POST` `/api/unsubscribe`  | Newsletters détectées, désabonnement                                                      |
+| `GET`   | `/api/activity/log`, `POST` `/api/activity/undo` | Journal des actions et annulation                                                         |
+| `GET`   | `/api/account/export`, `DELETE` `/api/account`   | Export et suppression RGPD                                                                |
+| `GET`   | `/health`, `/metrics`                            | Ping MongoDB, build, uptime, compteurs                                                    |
 
 Les 80 routes (71 chemins) et leurs charges utiles : [`docs/API.md`](docs/API.md).
 

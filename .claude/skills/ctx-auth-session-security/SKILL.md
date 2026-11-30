@@ -27,6 +27,7 @@ metadata:
 Google OAuth login, stateless HMAC session tokens and OAuth state, the X-User-Email strip-and-reinject middleware, and what AES-256-GCM actually protects at rest. Use when working on: auth, oauth, session token, hmac, bearer token, x-user-email, middleware, encryption key, aes-gcm, csrf state, login, refresh token, rate limiter, publicprefixes, accesstoken.
 
 **Key files:**
+
 - `backend/internal/auth/auth.go`
 - `backend/internal/auth/auth_test.go`
 - `backend/internal/crypto/crypto.go`

@@ -1,6 +1,6 @@
-import React from 'react';
-import { useInstance } from '../../contexts/InstanceContext';
-import { floorsFor } from './floors';
+import React from "react";
+import { useInstance } from "../../contexts/InstanceContext";
+import { floorsFor } from "./floors";
 
 // The head of a floor: its number on a brass plaque, the title in the display
 // face, one line of context, and the screen's own tools on the right.

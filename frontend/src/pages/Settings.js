@@ -1,37 +1,57 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import DOMPurify from 'dompurify';
-import { protectService, accountService, authService, aiService, NO_AI_MESSAGE } from '../services/api';
-import { useMailbox } from '../contexts/EmailContext';
-import { useInstance } from '../contexts/InstanceContext';
-import { useToast } from '../ui/Toast';
-import { useConfirm } from '../ui/Confirm';
-import { Toggle, EmptyState, ErrorState } from '../ui/primitives';
-import { track } from '../lib/analytics';
-import { Link } from 'react-router-dom';
-import { Settings as SettingsIcon, Shield, X, Mail, Refresh, Google, Search, ChevronRight, Sparkles, Check, Alert } from '../ui/icons';
-import Modal from '../ui/Modal';
-import { useHotel } from '../ui/hotel/HotelTheme';
-import PageHead from '../components/hotel/PageHead';
-import Spinner from '../ui/Spinner';
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import DOMPurify from "dompurify";
+import {
+  protectService,
+  accountService,
+  authService,
+  aiService,
+  NO_AI_MESSAGE,
+} from "../services/api";
+import { useMailbox } from "../contexts/EmailContext";
+import { useInstance } from "../contexts/InstanceContext";
+import { useToast } from "../ui/Toast";
+import { useConfirm } from "../ui/Confirm";
+import { Toggle, EmptyState, ErrorState } from "../ui/primitives";
+import { track } from "../lib/analytics";
+import { Link } from "react-router-dom";
+import {
+  Settings as SettingsIcon,
+  Shield,
+  X,
+  Mail,
+  Refresh,
+  Google,
+  Search,
+  ChevronRight,
+  Sparkles,
+  Check,
+  Alert,
+} from "../ui/icons";
+import Modal from "../ui/Modal";
+import { useHotel } from "../ui/hotel/HotelTheme";
+import PageHead from "../components/hotel/PageHead";
+import Spinner from "../ui/Spinner";
 
 // The API answers with a JSON object on some routes and a bare string on others
 // (the protected-senders validation errors are plain text). One reader for both,
 // so a real server message is never swallowed in favour of a generic fallback.
 function errText(err, fallback) {
   const data = err?.response?.data;
-  if (typeof data === 'string' && data.trim()) return data.trim();
+  if (typeof data === "string" && data.trim()) return data.trim();
   return data?.error || fallback;
 }
 
 const DEFAULT_DIGEST_HOUR = 7;
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
-const pad2 = (n) => String(n).padStart(2, '0');
+const pad2 = (n) => String(n).padStart(2, "0");
 
 // Midnight is a legitimate choice. The previous guard (`digestHourUTC > 0`)
 // treated 0 as "unset" and silently rewrote it to 7, so picking midnight was
 // impossible: the select snapped back on every reload.
 function normalizeHour(value) {
-  return Number.isInteger(value) && value >= 0 && value <= 23 ? value : DEFAULT_DIGEST_HOUR;
+  return Number.isInteger(value) && value >= 0 && value <= 23
+    ? value
+    : DEFAULT_DIGEST_HOUR;
 }
 
 // The real instant matching `utcHour` today. Going through an actual Date is
@@ -39,11 +59,23 @@ function normalizeHour(value) {
 // offset is not a whole number of hours; a hardcoded +1/+2 would not be.
 function instantAt(utcHour) {
   const now = new Date();
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), utcHour, 0, 0));
+  return new Date(
+    Date.UTC(
+      now.getUTCFullYear(),
+      now.getUTCMonth(),
+      now.getUTCDate(),
+      utcHour,
+      0,
+      0,
+    ),
+  );
 }
 
 function localTimeLabel(utcHour) {
-  return instantAt(utcHour).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  return instantAt(utcHour).toLocaleTimeString("fr-FR", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 // Far enough from Greenwich, an early UTC hour lands on the previous day
@@ -59,10 +91,10 @@ function dayShift(utcHour) {
 
 function localZoneName() {
   try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "";
   } catch (err) {
     // Older engines can throw here; the hour itself is still shown.
-    return '';
+    return "";
   }
 }
 
@@ -81,11 +113,17 @@ function AutoSyncSettings({ settings, onSaved, rulesRun }) {
   const persist = async (next) => {
     setSaving(true);
     try {
-      const { data } = await accountService.updateSettings({ autoSyncEnabled: next });
+      const { data } = await accountService.updateSettings({
+        autoSyncEnabled: next,
+      });
       onSaved(data);
-      toast.success(next ? 'Synchronisation automatique activée.' : 'Synchronisation automatique désactivée.');
+      toast.success(
+        next
+          ? "Synchronisation automatique activée."
+          : "Synchronisation automatique désactivée.",
+      );
     } catch (err) {
-      toast.error(errText(err, 'Enregistrement impossible.'));
+      toast.error(errText(err, "Enregistrement impossible."));
     } finally {
       setSaving(false);
     }
@@ -97,19 +135,28 @@ function AutoSyncSettings({ settings, onSaved, rulesRun }) {
         <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-50 text-brand-600">
           <Refresh size={18} />
         </span>
-        <h2 className="text-lg font-bold text-ink-900">Synchronisation automatique</h2>
+        <h2 className="text-lg font-bold text-ink-900">
+          Synchronisation automatique
+        </h2>
       </div>
       {/* The rules half of this sentence holds once the mailbox is known: the
           rules run at sync on both transports (over IMAP, on the mails that
           arrive). */}
       <p className="mb-5 text-sm text-muted">
-        Laissez Mailsorter <span className="font-semibold text-ink-700">synchroniser votre boîte en arrière-plan</span>,
-        sans aucun clic.
+        Laissez Mailsorter{" "}
+        <span className="font-semibold text-ink-700">
+          synchroniser votre boîte en arrière-plan
+        </span>
+        , sans aucun clic.
         {rulesRun && (
           <>
-            {' '}
-            Si l'<span className="font-semibold text-ink-700">application automatique des règles</span> est activée
-            (page Règles), vos règles trient aussi vos nouveaux emails, sans que vous ayez à ouvrir l'app.
+            {" "}
+            Si l'
+            <span className="font-semibold text-ink-700">
+              application automatique des règles
+            </span>{" "}
+            est activée (page Règles), vos règles trient aussi vos nouveaux
+            emails, sans que vous ayez à ouvrir l'app.
           </>
         )}
       </p>
@@ -167,8 +214,8 @@ function DigestSettings({ settings, onSaved, gmailCard }) {
       const { data } = await accountService.sendTestDigest();
       toast.success(
         data.total > 0
-          ? 'Récap envoyé : regardez votre boîte.'
-          : 'Récap envoyé. Votre semaine est vide, le récap le dit tel quel.'
+          ? "Récap envoyé : regardez votre boîte."
+          : "Récap envoyé. Votre semaine est vide, le récap le dit tel quel.",
       );
     } catch (err) {
       toast.error(errText(err, "L'envoi de test a échoué."));
@@ -180,12 +227,17 @@ function DigestSettings({ settings, onSaved, gmailCard }) {
   // The offset cannot change while the page is open, so the 24 labels are built
   // once instead of on every keystroke elsewhere in the tree.
   const options = useMemo(
-    () => HOURS.map((h) => ({ h, label: `${pad2(h)}:00 UTC (${localTimeLabel(h)} chez vous)` })),
-    []
+    () =>
+      HOURS.map((h) => ({
+        h,
+        label: `${pad2(h)}:00 UTC (${localTimeLabel(h)} chez vous)`,
+      })),
+    [],
   );
   const zone = useMemo(localZoneName, []);
   const shift = dayShift(hour);
-  const shiftLabel = shift === 1 ? ' le lendemain' : shift === -1 ? ' la veille' : '';
+  const shiftLabel =
+    shift === 1 ? " le lendemain" : shift === -1 ? " la veille" : "";
 
   const persist = async (next) => {
     setSaving(true);
@@ -195,9 +247,13 @@ function DigestSettings({ settings, onSaved, gmailCard }) {
         digestHourUTC: next.hour,
       });
       onSaved(data);
-      toast.success(next.enabled ? 'Récap quotidien activé.' : 'Réglages du récap enregistrés.');
+      toast.success(
+        next.enabled
+          ? "Récap quotidien activé."
+          : "Réglages du récap enregistrés.",
+      );
     } catch (err) {
-      toast.error(errText(err, 'Enregistrement impossible.'));
+      toast.error(errText(err, "Enregistrement impossible."));
     } finally {
       setSaving(false);
     }
@@ -212,12 +268,15 @@ function DigestSettings({ settings, onSaved, gmailCard }) {
         <h2 className="text-lg font-bold text-ink-900">Récap quotidien</h2>
       </div>
       <p className="mb-5 text-sm text-muted">
-        Recevez chaque jour un <span className="font-semibold text-ink-700">récap de votre tri des 7 derniers jours</span>,
-        directement dans votre boîte.
+        Recevez chaque jour un{" "}
+        <span className="font-semibold text-ink-700">
+          récap de votre tri des 7 derniers jours
+        </span>
+        , directement dans votre boîte.
         {gmailCard && (
           <span className="mt-1 block text-xs text-muted">
-            Astuce : si rien n'arrive, reconnectez Gmail depuis la carte « Compte Gmail » ci-dessous pour réautoriser
-            l'envoi.
+            Astuce : si rien n'arrive, reconnectez Gmail depuis la carte «
+            Compte Gmail » ci-dessous pour réautoriser l'envoi.
           </span>
         )}
       </p>
@@ -233,7 +292,10 @@ function DigestSettings({ settings, onSaved, gmailCard }) {
         />
 
         <div className="mt-4 border-t border-hairline pt-4">
-          <label htmlFor="digest-hour" className="block text-sm font-bold text-ink-900">
+          <label
+            htmlFor="digest-hour"
+            className="block text-sm font-bold text-ink-900"
+          >
             Heure d'envoi
           </label>
           <select
@@ -241,7 +303,9 @@ function DigestSettings({ settings, onSaved, gmailCard }) {
             className="select mt-2 w-auto max-w-full"
             value={hour}
             disabled={saving || !enabled}
-            onChange={(e) => persist({ enabled, hour: parseInt(e.target.value, 10) })}
+            onChange={(e) =>
+              persist({ enabled, hour: parseInt(e.target.value, 10) })
+            }
           >
             {options.map((o) => (
               <option key={o.h} value={o.h}>
@@ -251,7 +315,7 @@ function DigestSettings({ settings, onSaved, gmailCard }) {
           </select>
           <p className="mt-2 text-xs text-muted">
             Programmé à {pad2(hour)}:00 UTC, soit {localTimeLabel(hour)}
-            {shiftLabel} chez vous{zone ? ` (${zone})` : ''}.
+            {shiftLabel} chez vous{zone ? ` (${zone})` : ""}.
           </p>
         </div>
 
@@ -267,13 +331,25 @@ function DigestSettings({ settings, onSaved, gmailCard }) {
             n'avait plus le scope d'envoi, ou que le serveur d'envoi d'une boîte
             IMAP refusait le mot de passe d'application. */}
         <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-hairline pt-4">
-          <button onClick={openPreview} disabled={loadingPreview} className="btn-secondary btn-sm">
-            {loadingPreview ? <Spinner size={15} /> : <Search size={15} />} Voir un aperçu
+          <button
+            onClick={openPreview}
+            disabled={loadingPreview}
+            className="btn-secondary btn-sm"
+          >
+            {loadingPreview ? <Spinner size={15} /> : <Search size={15} />} Voir
+            un aperçu
           </button>
-          <button onClick={sendTest} disabled={sendingTest} className="btn-ghost btn-sm">
-            {sendingTest ? <Spinner size={15} /> : <Mail size={15} />} Envoyer un test
+          <button
+            onClick={sendTest}
+            disabled={sendingTest}
+            className="btn-ghost btn-sm"
+          >
+            {sendingTest ? <Spinner size={15} /> : <Mail size={15} />} Envoyer
+            un test
           </button>
-          <span className="text-xs text-muted">Un test ne remplace pas le récap du jour.</span>
+          <span className="text-xs text-muted">
+            Un test ne remplace pas le récap du jour.
+          </span>
         </div>
       </div>
 
@@ -286,18 +362,24 @@ function DigestSettings({ settings, onSaved, gmailCard }) {
           size="lg"
         >
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted">Objet</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+              Objet
+            </p>
             <p className="mb-4 font-bold text-ink-900">{preview.subject}</p>
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted">Contenu</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+              Contenu
+            </p>
             {/* Le HTML vient de notre propre moteur de rendu (internal/digest),
                 mais il transporte des données de l'utilisateur : il passe donc
                 par dompurify comme tout HTML affiché dans l'app. */}
             {hotel ? (
-              <DigestFrame html={DOMPurify.sanitize(preview.html || '')} />
+              <DigestFrame html={DOMPurify.sanitize(preview.html || "")} />
             ) : (
               <div
                 className="email-body mt-1 rounded-xl border border-hairline p-4"
-                dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(preview.html || '') }}
+                dangerouslySetInnerHTML={{
+                  __html: DOMPurify.sanitize(preview.html || ""),
+                }}
               />
             )}
           </div>
@@ -347,7 +429,7 @@ function GmailAccount({ address }) {
   const toast = useToast();
   const confirm = useConfirm();
   const [redirecting, setRedirecting] = useState(false);
-  const email = address || localStorage.getItem('userEmail') || '';
+  const email = address || localStorage.getItem("userEmail") || "";
 
   const reconnect = async () => {
     // Google reuses whichever account is active in the browser. Signing in with
@@ -355,12 +437,12 @@ function GmailAccount({ address }) {
     // account, so the address to pick is spelled out before leaving the app.
     if (
       !(await confirm({
-        title: 'Reconnecter Gmail ?',
+        title: "Reconnecter Gmail ?",
         message: email
           ? `Vous allez être redirigé vers Google pour réautoriser Mailsorter. Choisissez bien ${email} : un autre compte vous connecterait ailleurs.`
-          : 'Vous allez être redirigé vers Google pour réautoriser Mailsorter.',
-        confirmLabel: 'Continuer vers Google',
-        cancelLabel: 'Rester ici',
+          : "Vous allez être redirigé vers Google pour réautoriser Mailsorter.",
+        confirmLabel: "Continuer vers Google",
+        cancelLabel: "Rester ici",
       }))
     ) {
       return;
@@ -371,11 +453,13 @@ function GmailAccount({ address }) {
       const response = await authService.getAuthUrl({ reconnect: true });
       const authUrl = response.data?.authUrl;
       // A 200 without a URL would otherwise leave the button spinning forever.
-      if (!authUrl) throw new Error('authUrl manquant');
-      track('gmail_reconnect');
+      if (!authUrl) throw new Error("authUrl manquant");
+      track("gmail_reconnect");
       window.location.href = authUrl;
     } catch (err) {
-      toast.error(errText(err, 'Impossible de démarrer la reconnexion. Réessayez.'));
+      toast.error(
+        errText(err, "Impossible de démarrer la reconnexion. Réessayez."),
+      );
       setRedirecting(false);
     }
   };
@@ -389,18 +473,27 @@ function GmailAccount({ address }) {
         <h2 className="text-lg font-bold text-ink-900">Compte Gmail</h2>
       </div>
       <p className="mb-5 text-sm text-muted">
-        Rejouez l'autorisation Google si le récap n'arrive plus, si le tri échoue soudainement, ou si vous avez
-        révoqué l'accès depuis votre compte Google.{' '}
-        <span className="font-semibold text-ink-700">Vos règles, protections et historique sont conservés.</span>
+        Rejouez l'autorisation Google si le récap n'arrive plus, si le tri
+        échoue soudainement, ou si vous avez révoqué l'accès depuis votre compte
+        Google.{" "}
+        <span className="font-semibold text-ink-700">
+          Vos règles, protections et historique sont conservés.
+        </span>
       </p>
 
       <div className="flex flex-wrap items-center gap-3">
-        <button onClick={reconnect} disabled={redirecting} className="btn-secondary">
-          {redirecting ? <Spinner size={16} /> : <Refresh size={16} />} Reconnecter Gmail
+        <button
+          onClick={reconnect}
+          disabled={redirecting}
+          className="btn-secondary"
+        >
+          {redirecting ? <Spinner size={16} /> : <Refresh size={16} />}{" "}
+          Reconnecter Gmail
         </button>
         {email && (
           <span className="text-sm text-muted">
-            Boîte connectée : <span className="font-mono text-xs text-ink-700">{email}</span>
+            Boîte connectée :{" "}
+            <span className="font-mono text-xs text-ink-700">{email}</span>
           </span>
         )}
       </div>
@@ -414,7 +507,7 @@ function GmailAccount({ address }) {
 function ProtectedSenders() {
   const toast = useToast();
   const [items, setItems] = useState([]);
-  const [value, setValue] = useState('');
+  const [value, setValue] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [adding, setAdding] = useState(false);
@@ -448,12 +541,12 @@ function ProtectedSenders() {
     try {
       const { data } = await protectService.add(v);
       setItems((prev) => [data, ...prev.filter((i) => i.value !== data.value)]);
-      setValue('');
+      setValue("");
       // A successful add also proves the list is reachable again.
       setError(null);
       toast.success(`${data.value} protégé`);
     } catch (err) {
-      toast.error(errText(err, 'Ajout impossible.'));
+      toast.error(errText(err, "Ajout impossible."));
     } finally {
       setAdding(false);
     }
@@ -466,7 +559,7 @@ function ProtectedSenders() {
     try {
       await protectService.remove(item.id);
     } catch (err) {
-      toast.error(errText(err, 'Suppression impossible.'));
+      toast.error(errText(err, "Suppression impossible."));
       load();
     }
   };
@@ -480,9 +573,13 @@ function ProtectedSenders() {
         <h2 className="text-lg font-bold text-ink-900">Expéditeurs protégés</h2>
       </div>
       <p className="mb-5 text-sm text-muted">
-        Leurs emails ne seront <span className="font-semibold text-ink-700">jamais archivés ni supprimés automatiquement</span>,
-        ni par l'IA, ni par les règles, ni en masse. Ajoutez une adresse (<span className="font-mono text-xs">boss@corp.com</span>)
-        ou un domaine entier (<span className="font-mono text-xs">corp.com</span>).
+        Leurs emails ne seront{" "}
+        <span className="font-semibold text-ink-700">
+          jamais archivés ni supprimés automatiquement
+        </span>
+        , ni par l'IA, ni par les règles, ni en masse. Ajoutez une adresse (
+        <span className="font-mono text-xs">boss@corp.com</span>) ou un domaine
+        entier (<span className="font-mono text-xs">corp.com</span>).
       </p>
 
       <form onSubmit={handleAdd} className="mb-5 flex gap-2">
@@ -493,7 +590,11 @@ function ProtectedSenders() {
           placeholder="adresse@exemple.com ou exemple.com"
           aria-label="Adresse ou domaine à protéger"
         />
-        <button type="submit" disabled={adding} className="btn-primary shrink-0">
+        <button
+          type="submit"
+          disabled={adding}
+          className="btn-primary shrink-0"
+        >
           {adding ? <Spinner size={18} /> : <Shield size={16} />} Protéger
         </button>
       </form>
@@ -503,7 +604,12 @@ function ProtectedSenders() {
           <Spinner size={22} className="text-brand-500" />
         </div>
       ) : error ? (
-        <ErrorState compact title="Liste indisponible" message={error} onRetry={load} />
+        <ErrorState
+          compact
+          title="Liste indisponible"
+          message={error}
+          onRetry={load}
+        />
       ) : items.length === 0 ? (
         <EmptyState
           compact
@@ -518,7 +624,7 @@ function ProtectedSenders() {
             <span
               key={item.id || item.value}
               className="chip group bg-positive-50 text-positive-700"
-              title={item.kind === 'domain' ? 'Domaine entier' : 'Adresse'}
+              title={item.kind === "domain" ? "Domaine entier" : "Adresse"}
             >
               <Shield size={13} />
               <span className="font-mono text-xs">{item.value}</span>
@@ -560,12 +666,12 @@ function AISettingsCard() {
   const [providers, setProviders] = useState([]);
   const [currentSettings, setCurrentSettings] = useState(null);
 
-  const [selectedProvider, setSelectedProvider] = useState('mistral');
-  const [apiKey, setApiKey] = useState('');
+  const [selectedProvider, setSelectedProvider] = useState("mistral");
+  const [apiKey, setApiKey] = useState("");
   const [showApiKey, setShowApiKey] = useState(false);
-  const [model, setModel] = useState('');
-  const [customModel, setCustomModel] = useState('');
-  const [baseUrl, setBaseUrl] = useState('');
+  const [model, setModel] = useState("");
+  const [customModel, setCustomModel] = useState("");
+  const [baseUrl, setBaseUrl] = useState("");
 
   const loadAI = useCallback(async () => {
     try {
@@ -584,29 +690,29 @@ function AISettingsCard() {
         const match = provList.find((p) => p.name === s.provider);
         if (match && match.models && match.models.includes(s.model)) {
           setModel(s.model);
-          setCustomModel('');
+          setCustomModel("");
         } else if (s.model) {
-          setModel('custom');
+          setModel("custom");
           setCustomModel(s.model);
         } else {
-          setModel(match?.defaultModel || '');
+          setModel(match?.defaultModel || "");
         }
-        setBaseUrl(s.baseUrl || '');
+        setBaseUrl(s.baseUrl || "");
       } else {
         // On the instance's AI, `provider` names the instance's chain
         // ("mistral,openai") or "none": pre-select the first one this form
         // knows, never a card that does not exist.
-        const first = (s.provider || '')
-          .split(',')
+        const first = (s.provider || "")
+          .split(",")
           .map((n) => n.trim())
           .find((n) => provList.some((p) => p.name === n));
-        const pick = first || provList[0]?.name || 'mistral';
+        const pick = first || provList[0]?.name || "mistral";
         setSelectedProvider(pick);
         const match = provList.find((p) => p.name === pick);
-        setModel(match?.defaultModel || '');
+        setModel(match?.defaultModel || "");
       }
     } catch (err) {
-      console.error('Failed to load AI settings:', err);
+      console.error("Failed to load AI settings:", err);
     } finally {
       setLoading(false);
     }
@@ -623,21 +729,22 @@ function AISettingsCard() {
         displayName: selectedProvider,
         requiresApiKey: true,
         requiresUrl: false,
-        defaultModel: '',
+        defaultModel: "",
         models: [],
       }
     );
   }, [providers, selectedProvider]);
 
-  const displayNameOf = (name) => providers.find((p) => p.name === name)?.displayName || name;
+  const displayNameOf = (name) =>
+    providers.find((p) => p.name === name)?.displayName || name;
   // What the instance runs when the user brings no key: its providers by
   // display name, or the plain sentence when it runs none ("none").
-  const instanceNames = (currentSettings?.provider || '')
-    .split(',')
+  const instanceNames = (currentSettings?.provider || "")
+    .split(",")
     .map((n) => n.trim())
-    .filter((n) => n && n !== 'none');
+    .filter((n) => n && n !== "none");
   const instanceAiLabel = instanceNames.length
-    ? `IA de l'instance : ${instanceNames.map(displayNameOf).join(', ')}`
+    ? `IA de l'instance : ${instanceNames.map(displayNameOf).join(", ")}`
     : NO_AI_MESSAGE;
 
   const handleSelectProvider = (name) => {
@@ -649,24 +756,24 @@ function AISettingsCard() {
     if (currentSettings?.configured && currentSettings.provider === name) {
       if (info.models?.includes(currentSettings.model)) {
         setModel(currentSettings.model);
-        setCustomModel('');
+        setCustomModel("");
       } else if (currentSettings.model) {
-        setModel('custom');
+        setModel("custom");
         setCustomModel(currentSettings.model);
       } else {
-        setModel(info.defaultModel || '');
+        setModel(info.defaultModel || "");
       }
-      setBaseUrl(currentSettings.baseUrl || '');
+      setBaseUrl(currentSettings.baseUrl || "");
     } else {
-      setModel(info.defaultModel || '');
-      setCustomModel('');
+      setModel(info.defaultModel || "");
+      setCustomModel("");
       // Nothing prefilled: the server accepts only a public HTTPS address here,
       // and the old default (localhost) was refused on save.
-      setBaseUrl('');
+      setBaseUrl("");
     }
   };
 
-  const effectiveModel = model === 'custom' ? customModel.trim() : model;
+  const effectiveModel = model === "custom" ? customModel.trim() : model;
 
   const handleTest = async () => {
     setTesting(true);
@@ -681,11 +788,11 @@ function AISettingsCard() {
       await aiService.testSettings(payload);
       setTestResult({
         success: true,
-        message: 'Connexion réussie ! Le modèle répond correctement.',
+        message: "Connexion réussie ! Le modèle répond correctement.",
       });
-      toast.success('Test réussi : votre IA est opérationnelle.');
+      toast.success("Test réussi : votre IA est opérationnelle.");
     } catch (err) {
-      const msg = errText(err, 'Échec du test de connexion.');
+      const msg = errText(err, "Échec du test de connexion.");
       setTestResult({ success: false, message: msg });
       toast.error(msg);
     } finally {
@@ -705,8 +812,8 @@ function AISettingsCard() {
         baseUrl: baseUrl.trim(),
       };
       await aiService.updateSettings(payload);
-      toast.success('Configuration IA enregistrée avec succès.');
-      setApiKey('');
+      toast.success("Configuration IA enregistrée avec succès.");
+      setApiKey("");
       await loadAI();
     } catch (err) {
       toast.error(errText(err, "Erreur lors de l'enregistrement."));
@@ -720,7 +827,7 @@ function AISettingsCard() {
       title: "Rétablir l'IA de l'instance ?",
       message:
         "Votre clé et vos paramètres personnalisés seront effacés. L'analyse reprendra avec l'IA configurée sur l'instance.",
-      confirmLabel: 'Rétablir',
+      confirmLabel: "Rétablir",
       danger: true,
     });
     if (!ok) return;
@@ -728,11 +835,11 @@ function AISettingsCard() {
     try {
       await aiService.deleteSettings();
       toast.success("Fournisseur d'IA de l'instance rétabli.");
-      setApiKey('');
+      setApiKey("");
       setTestResult(null);
       await loadAI();
     } catch (err) {
-      toast.error(errText(err, 'Erreur lors de la réinitialisation.'));
+      toast.error(errText(err, "Erreur lors de la réinitialisation."));
     }
   };
 
@@ -752,7 +859,9 @@ function AISettingsCard() {
             <Sparkles size={18} />
           </span>
           <div>
-            <h2 className="font-display text-lg font-bold text-ink-900">Intelligence artificielle</h2>
+            <h2 className="font-display text-lg font-bold text-ink-900">
+              Intelligence artificielle
+            </h2>
           </div>
         </div>
 
@@ -769,7 +878,9 @@ function AISettingsCard() {
       </div>
 
       <p className="mb-5 text-sm text-muted">
-        Choisissez l'IA qui analyse vos emails. Vous pouvez utiliser celle de l'instance, ou apporter votre propre clé d'API chez un fournisseur en ligne.
+        Choisissez l'IA qui analyse vos emails. Vous pouvez utiliser celle de
+        l'instance, ou apporter votre propre clé d'API chez un fournisseur en
+        ligne.
       </p>
 
       {/* Provider selection */}
@@ -780,7 +891,9 @@ function AISettingsCard() {
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {providers.map((p) => {
             const isSelected = selectedProvider === p.name;
-            const isCurrent = currentSettings?.configured && currentSettings.provider === p.name;
+            const isCurrent =
+              currentSettings?.configured &&
+              currentSettings.provider === p.name;
             return (
               <button
                 key={p.name}
@@ -788,16 +901,18 @@ function AISettingsCard() {
                 onClick={() => handleSelectProvider(p.name)}
                 className={`flex flex-col items-start rounded-xl border p-3 text-left transition-all ${
                   isSelected
-                    ? 'border-brand-500 bg-brand-50/50 shadow-sm dark:bg-brand-950/20'
-                    : 'border-hairline hover:border-ink-300 hover:bg-ink-50/50'
+                    ? "border-brand-500 bg-brand-50/50 shadow-sm dark:bg-brand-950/20"
+                    : "border-hairline hover:border-ink-300 hover:bg-ink-50/50"
                 }`}
               >
                 <div className="flex w-full items-center justify-between">
-                  <span className="text-sm font-semibold text-ink-900">{p.displayName}</span>
+                  <span className="text-sm font-semibold text-ink-900">
+                    {p.displayName}
+                  </span>
                   {isSelected && <Check size={14} className="text-brand-600" />}
                 </div>
                 <span className="mt-1 text-xs text-muted">
-                  {p.requiresApiKey ? 'Clé API requise' : 'Sans clé API'}
+                  {p.requiresApiKey ? "Clé API requise" : "Sans clé API"}
                 </span>
                 {isCurrent && (
                   <span className="mt-1.5 inline-block rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
@@ -811,28 +926,37 @@ function AISettingsCard() {
       </div>
 
       {/* Config form */}
-      <form onSubmit={handleSave} className="space-y-4 rounded-xl border border-hairline/80 bg-ink-50/40 p-4">
+      <form
+        onSubmit={handleSave}
+        className="space-y-4 rounded-xl border border-hairline/80 bg-ink-50/40 p-4"
+      >
         {activeProvider.requiresApiKey && (
           <div>
             <div className="mb-1 flex items-center justify-between">
               <label className="text-xs font-semibold text-ink-900">
                 Clé API {activeProvider.displayName}
               </label>
-              {currentSettings?.configured && currentSettings.provider === selectedProvider && currentSettings.apiKeyMasked && (
-                <span className="text-xs text-muted">
-                  Clé enregistrée : <code className="font-mono">{currentSettings.apiKeyMasked}</code>
-                </span>
-              )}
+              {currentSettings?.configured &&
+                currentSettings.provider === selectedProvider &&
+                currentSettings.apiKeyMasked && (
+                  <span className="text-xs text-muted">
+                    Clé enregistrée :{" "}
+                    <code className="font-mono">
+                      {currentSettings.apiKeyMasked}
+                    </code>
+                  </span>
+                )}
             </div>
             <div className="relative">
               <input
-                type={showApiKey ? 'text' : 'password'}
+                type={showApiKey ? "text" : "password"}
                 value={apiKey}
                 onChange={(e) => setApiKey(e.target.value)}
                 placeholder={
-                  currentSettings?.configured && currentSettings.provider === selectedProvider
-                    ? 'Laisser vide pour conserver la clé actuelle'
-                    : 'sk-...'
+                  currentSettings?.configured &&
+                  currentSettings.provider === selectedProvider
+                    ? "Laisser vide pour conserver la clé actuelle"
+                    : "sk-..."
                 }
                 className="input-field w-full pr-20 text-sm font-mono"
               />
@@ -841,11 +965,12 @@ function AISettingsCard() {
                 onClick={() => setShowApiKey(!showApiKey)}
                 className="absolute right-2 top-1/2 -translate-y-1/2 text-xs font-medium text-muted hover:text-ink-900 px-2 py-1 rounded"
               >
-                {showApiKey ? 'Masquer' : 'Afficher'}
+                {showApiKey ? "Masquer" : "Afficher"}
               </button>
             </div>
             <p className="mt-1 text-[11px] text-muted">
-              Votre clé est chiffrée avec AES-256-GCM avant stockage et n'est jamais exposée publiquement.
+              Votre clé est chiffrée avec AES-256-GCM avant stockage et n'est
+              jamais exposée publiquement.
             </p>
           </div>
         )}
@@ -859,11 +984,15 @@ function AISettingsCard() {
               type="text"
               value={baseUrl}
               onChange={(e) => setBaseUrl(e.target.value)}
-              placeholder={selectedProvider === 'ollama' ? 'https://ollama.exemple.fr' : 'https://api.groq.com/openai/v1/chat/completions'}
+              placeholder={
+                selectedProvider === "ollama"
+                  ? "https://ollama.exemple.fr"
+                  : "https://api.groq.com/openai/v1/chat/completions"
+              }
               className="input-field w-full text-sm font-mono"
             />
             <p className="mt-1 text-[11px] text-muted">
-              {selectedProvider === 'ollama'
+              {selectedProvider === "ollama"
                 ? "Adresse HTTPS publique uniquement. Un modèle sur votre machine se règle dans le .env de l'instance."
                 : "Point de terminaison compatible OpenAI (ex. Groq, Together AI), en adresse HTTPS publique uniquement. Un modèle sur votre machine se règle dans le .env de l'instance."}
             </p>
@@ -888,7 +1017,7 @@ function AISettingsCard() {
               <option value="custom">Autre modèle personnalisé...</option>
             </select>
           </div>
-          {model === 'custom' && (
+          {model === "custom" && (
             <div className="mt-2">
               <input
                 type="text"
@@ -905,11 +1034,15 @@ function AISettingsCard() {
           <div
             className={`rounded-lg p-3 text-xs flex items-start gap-2 ${
               testResult.success
-                ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
-                : 'bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
+                ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
+                : "bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:text-rose-300 border border-rose-200 dark:border-rose-800"
             }`}
           >
-            {testResult.success ? <Check size={16} className="shrink-0 mt-0.5" /> : <Alert size={16} className="shrink-0 mt-0.5" />}
+            {testResult.success ? (
+              <Check size={16} className="shrink-0 mt-0.5" />
+            ) : (
+              <Alert size={16} className="shrink-0 mt-0.5" />
+            )}
             <span>{testResult.message}</span>
           </div>
         )}
@@ -919,7 +1052,13 @@ function AISettingsCard() {
             <button
               type="button"
               onClick={handleTest}
-              disabled={testing || saving || (activeProvider.requiresApiKey && !apiKey && !currentSettings?.apiKeyMasked)}
+              disabled={
+                testing ||
+                saving ||
+                (activeProvider.requiresApiKey &&
+                  !apiKey &&
+                  !currentSettings?.apiKeyMasked)
+              }
               className="btn btn-secondary text-xs"
             >
               {testing ? <Spinner size={14} className="mr-1.5" /> : null}
@@ -1011,11 +1150,13 @@ function Settings() {
             <SettingsIcon size={22} />
           </span>
           <div>
-            <h1 className="font-display text-2xl font-extrabold tracking-tight text-ink-900">Réglages</h1>
+            <h1 className="font-display text-2xl font-extrabold tracking-tight text-ink-900">
+              Réglages
+            </h1>
             <p className="text-sm text-muted">
               {recapCard
-                ? 'Synchronisation automatique, récap quotidien, boîte mail et expéditeurs protégés.'
-                : 'Synchronisation automatique, IA, boîte mail et expéditeurs protégés.'}
+                ? "Synchronisation automatique, récap quotidien, boîte mail et expéditeurs protégés."
+                : "Synchronisation automatique, IA, boîte mail et expéditeurs protégés."}
             </p>
           </div>
         </div>
@@ -1027,20 +1168,38 @@ function Settings() {
         </div>
       ) : error ? (
         <div className="card mt-6">
-          <ErrorState title="Réglages indisponibles" message={error} onRetry={load} />
+          <ErrorState
+            title="Réglages indisponibles"
+            message={error}
+            onRetry={load}
+          />
         </div>
       ) : (
         settings && (
           <>
-            <AutoSyncSettings settings={settings} onSaved={applySaved} rulesRun={known} />
-            {recapCard && <DigestSettings settings={settings} onSaved={applySaved} gmailCard={gmailCard} />}
+            <AutoSyncSettings
+              settings={settings}
+              onSaved={applySaved}
+              rulesRun={known}
+            />
+            {recapCard && (
+              <DigestSettings
+                settings={settings}
+                onSaved={applySaved}
+                gmailCard={gmailCard}
+              />
+            )}
           </>
         )
       )}
 
       <AISettingsCard />
       {gmailCard && <GmailAccount address={mailbox?.username} />}
-      <MailboxAccount mailbox={mailbox} loading={!known && !failed} failed={failed} />
+      <MailboxAccount
+        mailbox={mailbox}
+        loading={!known && !failed}
+        failed={failed}
+      />
       <ProtectedSenders />
     </div>
   );
@@ -1064,8 +1223,9 @@ function MailboxAccount({ mailbox, loading, failed }) {
         <h2 className="text-lg font-bold text-ink-900">Boîte mail</h2>
       </div>
       <p className="mb-5 text-sm text-muted">
-        Branchez une boîte en IMAP avec un mot de passe d'application. C'est le chemin de la plupart
-        des fournisseurs, et le seul sur le service en ligne.
+        Branchez une boîte en IMAP avec un mot de passe d'application. C'est le
+        chemin de la plupart des fournisseurs, et le seul sur le service en
+        ligne.
       </p>
 
       {loading ? (
@@ -1074,17 +1234,26 @@ function MailboxAccount({ mailbox, loading, failed }) {
         </div>
       ) : mailbox ? (
         <div className="rounded-xl border border-hairline/70 bg-ink-50/60 px-4 py-3">
-          <p className="text-xs font-bold uppercase tracking-wider text-ink-500">Branchée</p>
-          <p className="mt-1 break-all font-mono text-sm text-ink-800">{mailbox.username}</p>
+          <p className="text-xs font-bold uppercase tracking-wider text-ink-500">
+            Branchée
+          </p>
+          <p className="mt-1 break-all font-mono text-sm text-ink-800">
+            {mailbox.username}
+          </p>
         </div>
       ) : failed ? (
-        <p className="text-sm text-muted">La boîte branchée n'a pas pu être lue pour le moment.</p>
+        <p className="text-sm text-muted">
+          La boîte branchée n'a pas pu être lue pour le moment.
+        </p>
       ) : (
-        <p className="text-sm text-muted">Aucune boîte branchée pour l'instant.</p>
+        <p className="text-sm text-muted">
+          Aucune boîte branchée pour l'instant.
+        </p>
       )}
 
       <Link to="/connect" className="btn-secondary mt-6">
-        {mailbox || failed ? 'Gérer la boîte' : 'Brancher une boîte'} <ChevronRight size={16} />
+        {mailbox || failed ? "Gérer la boîte" : "Brancher une boîte"}{" "}
+        <ChevronRight size={16} />
       </Link>
     </div>
   );

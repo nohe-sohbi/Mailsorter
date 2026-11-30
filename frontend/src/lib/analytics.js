@@ -6,18 +6,19 @@
 // no id simply means no tracking, which is what we want in local development.
 
 const WEBSITE_ID = process.env.REACT_APP_UMAMI_WEBSITE_ID;
-const SRC = process.env.REACT_APP_UMAMI_SRC || 'https://analytics.sohbi.dev/script.js';
-const DOMAINS = process.env.REACT_APP_UMAMI_DOMAINS || 'mailsorter.sohbi.dev';
+const SRC =
+  process.env.REACT_APP_UMAMI_SRC || "https://analytics.sohbi.dev/script.js";
+const DOMAINS = process.env.REACT_APP_UMAMI_DOMAINS || "mailsorter.sohbi.dev";
 
 let injected = false;
 
 // initAnalytics loads the tracker exactly once. Call it from the app entry
 // point, never from a route or a component that can remount.
 export function initAnalytics() {
-  if (!WEBSITE_ID || injected || typeof document === 'undefined') return;
+  if (!WEBSITE_ID || injected || typeof document === "undefined") return;
   injected = true;
 
-  const script = document.createElement('script');
+  const script = document.createElement("script");
   script.defer = true;
   script.src = SRC;
   script.dataset.websiteId = WEBSITE_ID;
@@ -32,7 +33,7 @@ export function initAnalytics() {
 // track reports a user action. Properties must stay free of personal data: no
 // email address, no sender, no subject line. Counts and enum-like labels only.
 export function track(event, props) {
-  if (!WEBSITE_ID || typeof window === 'undefined') return;
+  if (!WEBSITE_ID || typeof window === "undefined") return;
   // The optional chaining is load-bearing: an ad-blocker can drop the script
   // while WEBSITE_ID is set, so `window.umami` may never appear.
   window.umami?.track(event, props);

@@ -1,4 +1,11 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   emailService,
   aiService,
@@ -7,8 +14,8 @@ import {
   mailboxService,
   reconnectAction,
   whenMailboxChanged,
-} from '../services/api';
-import { setMailboxGeneration } from '../lib/session';
+} from "../services/api";
+import { setMailboxGeneration } from "../lib/session";
 
 const EmailContext = createContext(null);
 
@@ -16,7 +23,7 @@ const CACHE_DURATION = 5 * 60 * 1000; // 5 minutes
 // How long a screen left open waits before asking again which mailbox this is,
 // after GET /api/mailbox failed.
 const MAILBOX_RETRY_MS = 30 * 1000;
-export const DEFAULT_QUERY = 'in:inbox';
+export const DEFAULT_QUERY = "in:inbox";
 
 export function EmailProvider({ children }) {
   const [emails, setEmails] = useState([]);
@@ -24,10 +31,13 @@ export function EmailProvider({ children }) {
   const [subscriptions, setSubscriptions] = useState([]);
   const [suggestions, setSuggestions] = useState([]);
   const [stats, setStats] = useState(null);
-  const [pagination, setPagination] = useState({ nextPageToken: null, resultSizeEstimate: 0 });
+  const [pagination, setPagination] = useState({
+    nextPageToken: null,
+    resultSizeEstimate: 0,
+  });
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
   // Whether retrying the same call could ever succeed. A 501 means the feature
   // does not exist on this user's transport, so a "Réessayer" button would send
   // them back to a filter that can never work.
@@ -78,7 +88,12 @@ export function EmailProvider({ children }) {
       // Checked BEFORE taking a sequence number: a call answered from cache
       // performs no request, so bumping the counter would mark a slower request
       // still in flight as stale and leave `loading` stuck at true.
-      if (!forceRefresh && isCacheValid() && emails.length > 0 && query === activeQueryRef.current) {
+      if (
+        !forceRefresh &&
+        isCacheValid() &&
+        emails.length > 0 &&
+        query === activeQueryRef.current
+      ) {
         return { emails, senders, suggestions, stats };
       }
 
@@ -88,7 +103,7 @@ export function EmailProvider({ children }) {
       activeQueryRef.current = query;
       setActiveQuery(query);
       setLoading(true);
-      setError('');
+      setError("");
       setErrorRetryable(true);
 
       // Set when the round-trip to the mailbox failed. The stored mailbox is
@@ -98,21 +113,25 @@ export function EmailProvider({ children }) {
       // syncSaid: the server's own sentence about it, which the inbox shows
       // alone (syncSentence); syncReconnect: a 428, the way to connect the
       // mailbox again (reconnectAction).
-      let syncError = '';
+      let syncError = "";
       let syncSaid = false;
       let syncReconnect = null;
       // What a sync that worked has to say besides (over IMAP, rules that
       // could not run on some new mails yet): information, never an error.
-      let syncNotice = '';
+      let syncNotice = "";
       try {
         const now = Date.now();
-        if (sync || !lastSyncRef.current || now - lastSyncRef.current > CACHE_DURATION) {
+        if (
+          sync ||
+          !lastSyncRef.current ||
+          now - lastSyncRef.current > CACHE_DURATION
+        ) {
           try {
             const syncRes = await emailService.syncEmails(notice);
-            syncNotice = syncRes?.data?.rulesMessage || '';
+            syncNotice = syncRes?.data?.rulesMessage || "";
             lastSyncRef.current = now;
           } catch (syncErr) {
-            console.warn('Sync failed:', syncErr);
+            console.warn("Sync failed:", syncErr);
             syncError = errorMessage(syncErr, { sync: true });
             syncSaid = Boolean(syncSentence(syncErr));
             syncReconnect = reconnectAction(syncErr);
@@ -120,30 +139,45 @@ export function EmailProvider({ children }) {
         }
 
         let newStats = stats;
-        if (!lastStatsRef.current || now - lastStatsRef.current > CACHE_DURATION || forceRefresh) {
+        if (
+          !lastStatsRef.current ||
+          now - lastStatsRef.current > CACHE_DURATION ||
+          forceRefresh
+        ) {
           try {
             const statsRes = await emailService.getStats();
             newStats = statsRes.data;
             if (!isStale()) setStats(newStats);
             lastStatsRef.current = now;
           } catch (statsErr) {
-            console.warn('Stats fetch failed:', statsErr);
+            console.warn("Stats fetch failed:", statsErr);
           }
         }
 
-        const [emailsRes, sendersRes, suggestionsRes, subscriptionsRes] = await Promise.allSettled([
-          emailService.getEmails(query, { maxResults }),
-          senderService.getSenders(),
-          aiService.getSuggestions('pending'),
-          subscriptionService.getSubscriptions(),
-        ]);
+        const [emailsRes, sendersRes, suggestionsRes, subscriptionsRes] =
+          await Promise.allSettled([
+            emailService.getEmails(query, { maxResults }),
+            senderService.getSenders(),
+            aiService.getSuggestions("pending"),
+            subscriptionService.getSubscriptions(),
+          ]);
 
-        if (isStale()) return { emails, senders, suggestions, stats: newStats, syncError, syncSaid, syncReconnect, syncNotice };
+        if (isStale())
+          return {
+            emails,
+            senders,
+            suggestions,
+            stats: newStats,
+            syncError,
+            syncSaid,
+            syncReconnect,
+            syncNotice,
+          };
 
         // The listing is the one call whose failure the user must see: without
         // it the screen falls back to an empty list, which the inbox used to
         // celebrate as an empty inbox, the exact opposite of the truth.
-        if (emailsRes.status === 'rejected') {
+        if (emailsRes.status === "rejected") {
           reportError(emailsRes.reason);
           setLoading(false);
           return {
@@ -173,10 +207,16 @@ export function EmailProvider({ children }) {
           };
         }
 
-        const newSenders = sendersRes.status === 'fulfilled' ? sendersRes.value.data || [] : [];
-        const newSuggestions = suggestionsRes.status === 'fulfilled' ? suggestionsRes.value.data || [] : [];
+        const newSenders =
+          sendersRes.status === "fulfilled" ? sendersRes.value.data || [] : [];
+        const newSuggestions =
+          suggestionsRes.status === "fulfilled"
+            ? suggestionsRes.value.data || []
+            : [];
         const newSubscriptions =
-          subscriptionsRes.status === 'fulfilled' ? subscriptionsRes.value.data || [] : [];
+          subscriptionsRes.status === "fulfilled"
+            ? subscriptionsRes.value.data || []
+            : [];
 
         setEmails(newEmails);
         setPagination(newPagination);
@@ -197,12 +237,22 @@ export function EmailProvider({ children }) {
         };
       } catch (err) {
         if (!isStale()) reportError(err);
-        return { emails, senders, suggestions, stats, syncError, syncSaid, syncReconnect, syncNotice, listError: true };
+        return {
+          emails,
+          senders,
+          suggestions,
+          stats,
+          syncError,
+          syncSaid,
+          syncReconnect,
+          syncNotice,
+          listError: true,
+        };
       } finally {
         if (!isStale()) setLoading(false);
       }
     },
-    [emails, senders, suggestions, stats, isCacheValid, reportError]
+    [emails, senders, suggestions, stats, isCacheValid, reportError],
   );
 
   const loadMoreEmails = useCallback(async () => {
@@ -220,7 +270,11 @@ export function EmailProvider({ children }) {
         maxResults: 100,
         pageToken: pagination.nextPageToken,
       });
-      if (seqAtCall !== requestSeqRef.current || queryAtCall !== activeQueryRef.current) return;
+      if (
+        seqAtCall !== requestSeqRef.current ||
+        queryAtCall !== activeQueryRef.current
+      )
+        return;
       const data = res.data;
       if (data && data.emails) {
         // De-duplicate: Gmail can repeat a message across page boundaries when
@@ -228,7 +282,10 @@ export function EmailProvider({ children }) {
         // list reconciliation.
         setEmails((prev) => {
           const seen = new Set(prev.map((e) => e.messageId));
-          return [...prev, ...data.emails.filter((e) => !seen.has(e.messageId))];
+          return [
+            ...prev,
+            ...data.emails.filter((e) => !seen.has(e.messageId)),
+          ];
         });
         setPagination({
           nextPageToken: data.nextPageToken || null,
@@ -250,17 +307,24 @@ export function EmailProvider({ children }) {
   }, []);
 
   const patchEmail = useCallback((messageId, patch) => {
-    setEmails((prev) => prev.map((e) => (e.messageId === messageId ? { ...e, ...patch } : e)));
+    setEmails((prev) =>
+      prev.map((e) => (e.messageId === messageId ? { ...e, ...patch } : e)),
+    );
   }, []);
 
   const addSuggestion = useCallback((sug) => {
     if (!sug) return;
     const id = sug.id || sug._id;
-    setSuggestions((prev) => [sug, ...prev.filter((s) => (s.id || s._id) !== id)]);
+    setSuggestions((prev) => [
+      sug,
+      ...prev.filter((s) => (s.id || s._id) !== id),
+    ]);
   }, []);
 
   const removeSuggestion = useCallback((suggestionId) => {
-    setSuggestions((prev) => prev.filter((s) => (s.id || s._id) !== suggestionId));
+    setSuggestions((prev) =>
+      prev.filter((s) => (s.id || s._id) !== suggestionId),
+    );
   }, []);
 
   const removeSuggestions = useCallback((ids) => {
@@ -319,60 +383,75 @@ export function EmailProvider({ children }) {
     setStats(null);
     setPagination({ nextPageToken: null, resultSizeEstimate: 0 });
     setLoading(false);
-    setError('');
+    setError("");
     lastFetchRef.current = null;
     lastSyncRef.current = null;
     lastStatsRef.current = null;
   }, []);
-  const loadMailbox = useCallback(({ force = false, sameMailbox = false } = {}) => {
-    if (mailboxRequestRef.current && !force) return mailboxRequestRef.current;
-    clearTimeout(mailboxRetryRef.current);
-    // A forced reload follows a change of mailbox (a connection, a
-    // disconnection): until it answers, what was known is no longer true,
-    // and what was loaded of the mailbox before goes. Not after a new app
-    // password (sameMailbox): the same mailbox, the same generation; what
-    // was loaded goes only if the answer names another.
-    // The mailbox the screens held, to tell, once the answer is in, that it
-    // went away with none in its place.
-    const previous = generationRef.current;
-    if (force && !sameMailbox) {
-      setMailbox(undefined);
-      forgetMailbox();
-      generationRef.current = null;
-      setMailboxGeneration('');
-    }
-    const seq = ++mailboxSeqRef.current;
-    mailboxRequestRef.current = mailboxService
-      .get()
-      .then(({ data }) => {
-        if (seq !== mailboxSeqRef.current) return;
-        const generation = data?.generation || '';
-        if (generationRef.current !== null && generationRef.current !== generation) forgetMailbox();
-        // A mailbox the screens held is gone, none connected in its place: the
-        // screens that need one lead to /connect (RequireMailbox in App.js).
-        if (!data?.mailbox && previous) localStorage.removeItem('hasMailbox');
-        generationRef.current = generation;
-        setMailboxGeneration(generation);
-        setGeneration(generation);
-        setMailbox(data?.mailbox || null);
-        setMailboxFailed(false);
-      })
-      .catch(() => {
-        if (seq !== mailboxSeqRef.current) return;
-        mailboxRequestRef.current = null;
-        setMailboxFailed(true);
-        mailboxRetryRef.current = setTimeout(() => loadMailbox(), MAILBOX_RETRY_MS);
-      });
-    return mailboxRequestRef.current;
-  }, [forgetMailbox]);
+  const loadMailbox = useCallback(
+    ({ force = false, sameMailbox = false } = {}) => {
+      if (mailboxRequestRef.current && !force) return mailboxRequestRef.current;
+      clearTimeout(mailboxRetryRef.current);
+      // A forced reload follows a change of mailbox (a connection, a
+      // disconnection): until it answers, what was known is no longer true,
+      // and what was loaded of the mailbox before goes. Not after a new app
+      // password (sameMailbox): the same mailbox, the same generation; what
+      // was loaded goes only if the answer names another.
+      // The mailbox the screens held, to tell, once the answer is in, that it
+      // went away with none in its place.
+      const previous = generationRef.current;
+      if (force && !sameMailbox) {
+        setMailbox(undefined);
+        forgetMailbox();
+        generationRef.current = null;
+        setMailboxGeneration("");
+      }
+      const seq = ++mailboxSeqRef.current;
+      mailboxRequestRef.current = mailboxService
+        .get()
+        .then(({ data }) => {
+          if (seq !== mailboxSeqRef.current) return;
+          const generation = data?.generation || "";
+          if (
+            generationRef.current !== null &&
+            generationRef.current !== generation
+          )
+            forgetMailbox();
+          // A mailbox the screens held is gone, none connected in its place: the
+          // screens that need one lead to /connect (RequireMailbox in App.js).
+          if (!data?.mailbox && previous) localStorage.removeItem("hasMailbox");
+          generationRef.current = generation;
+          setMailboxGeneration(generation);
+          setGeneration(generation);
+          setMailbox(data?.mailbox || null);
+          setMailboxFailed(false);
+        })
+        .catch(() => {
+          if (seq !== mailboxSeqRef.current) return;
+          mailboxRequestRef.current = null;
+          setMailboxFailed(true);
+          mailboxRetryRef.current = setTimeout(
+            () => loadMailbox(),
+            MAILBOX_RETRY_MS,
+          );
+        });
+      return mailboxRequestRef.current;
+    },
+    [forgetMailbox],
+  );
   useEffect(() => () => clearTimeout(mailboxRetryRef.current), []);
   // A request refused because the mailbox changed since this was loaded
   // (409, api.js): ask again which mailbox it is, and forget the other one's.
-  useEffect(() => whenMailboxChanged(() => loadMailbox({ force: true })), [loadMailbox]);
+  useEffect(
+    () => whenMailboxChanged(() => loadMailbox({ force: true })),
+    [loadMailbox],
+  );
 
   const markUnsubscribed = useCallback((senderEmail) => {
     setSubscriptions((prev) =>
-      prev.map((s) => (s.senderEmail === senderEmail ? { ...s, unsubscribed: true } : s))
+      prev.map((s) =>
+        s.senderEmail === senderEmail ? { ...s, unsubscribed: true } : s,
+      ),
     );
   }, []);
 
@@ -405,7 +484,9 @@ export function EmailProvider({ children }) {
     loadMailbox,
   };
 
-  return <EmailContext.Provider value={value}>{children}</EmailContext.Provider>;
+  return (
+    <EmailContext.Provider value={value}>{children}</EmailContext.Provider>
+  );
 }
 
 // The API returns plain-text errors for most failures; surface something a
@@ -425,17 +506,21 @@ function errorMessage(err, { sync = false } = {}) {
   const status = err?.response?.status;
   const raw = err?.response?.data;
   // writeError sends { error, status }; older routes send a bare string.
-  const serverSaid = (typeof raw === 'string' ? raw : raw?.error)?.trim?.() || '';
+  const serverSaid =
+    (typeof raw === "string" ? raw : raw?.error)?.trim?.() || "";
 
-  if (status === 429) return 'Trop de requêtes vers votre boîte mail. Patientez quelques instants.';
-  if (status === 402) return 'Quota mensuel atteint.';
-  if (status === 401) return 'Session expirée. Reconnectez-vous.';
+  if (status === 429)
+    return "Trop de requêtes vers votre boîte mail. Patientez quelques instants.";
+  if (status === 402) return "Quota mensuel atteint.";
+  if (status === 401) return "Session expirée. Reconnectez-vous.";
   // 501 is checked BEFORE the 5xx catch-all, and it is the one 5xx whose message
   // must reach the user verbatim. It means the feature does not exist on their
   // transport yet, so "réessayez" would send them back to a button that can
   // never work, and the server's sentence names the filter that is missing.
   if (status === 501) {
-    return serverSaid || "Cette action n'est pas encore disponible sur cette boîte.";
+    return (
+      serverSaid || "Cette action n'est pas encore disponible sur cette boîte."
+    );
   }
   // "Synchroniser" answers its failures with a French sentence for the user
   // (SyncEmails), marked syncMessage, "Votre boîte n'a pas répondu" included:
@@ -445,12 +530,15 @@ function errorMessage(err, { sync = false } = {}) {
   if (status === 502 || status === 503 || status === 504) {
     return "Le serveur ne répond pas pour le moment. Réessayez dans un instant.";
   }
-  if (status >= 500) return sync ? 'Réessayez dans un instant.' : "Votre boîte n'a pas pu être chargée. Réessayez.";
-  if (err?.code === 'ERR_NETWORK') return 'Connexion au serveur impossible.';
+  if (status >= 500)
+    return sync
+      ? "Réessayez dans un instant."
+      : "Votre boîte n'a pas pu être chargée. Réessayez.";
+  if (err?.code === "ERR_NETWORK") return "Connexion au serveur impossible.";
   if (serverSaid) return serverSaid;
   // axios's own message is English and technical ("Request failed with status
   // code 400"): never shown as is.
-  return 'Une erreur inattendue est survenue.';
+  return "Une erreur inattendue est survenue.";
 }
 
 // The server's own sentence about a failed sync, to be shown alone, or "": a
@@ -461,15 +549,26 @@ function errorMessage(err, { sync = false } = {}) {
 export function syncSentence(err) {
   const status = err?.response?.status;
   const raw = err?.response?.data;
-  if (!raw || typeof raw !== 'object' || typeof raw.error !== 'string' || !raw.error.trim()) return '';
-  if (raw.syncMessage || status === 428 || (status === 409 && raw.mailboxChanged)) return raw.error.trim();
-  return '';
+  if (
+    !raw ||
+    typeof raw !== "object" ||
+    typeof raw.error !== "string" ||
+    !raw.error.trim()
+  )
+    return "";
+  if (
+    raw.syncMessage ||
+    status === 428 ||
+    (status === 409 && raw.mailboxChanged)
+  )
+    return raw.error.trim();
+  return "";
 }
 
 export function useEmails() {
   const context = useContext(EmailContext);
   if (!context) {
-    throw new Error('useEmails must be used within an EmailProvider');
+    throw new Error("useEmails must be used within an EmailProvider");
   }
   return context;
 }
@@ -493,7 +592,7 @@ export function useMailbox() {
     if (mailbox === undefined) loadMailbox();
   }, [mailbox, loadMailbox]);
   const known = mailbox !== undefined;
-  const isImap = mailbox?.transport === 'imap';
+  const isImap = mailbox?.transport === "imap";
   return {
     mailbox: mailbox || null,
     known,
@@ -501,7 +600,7 @@ export function useMailbox() {
     settled: known || mailboxFailed,
     transport: mailbox?.transport || null,
     isImap,
-    isGmail: mailbox?.transport === 'gmail',
+    isGmail: mailbox?.transport === "gmail",
     fullFeatures: known && !isImap,
     reload: () => loadMailbox({ force: true }),
     // Which mailbox it is, for a screen to start again on another (null until

@@ -1,6 +1,12 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { configService } from '../services/api';
-import { serverUiTheme } from '../lib/uiTheme';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
+import { configService } from "../services/api";
+import { serverUiTheme } from "../lib/uiTheme";
 
 // What this deployment is, fetched once at boot and shared.
 //
@@ -20,24 +26,29 @@ const InstanceContext = createContext(null);
 
 export function InstanceProvider({ children }) {
   const [instance, setInstance] = useState(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
 
   const load = useCallback(async () => {
     // Back to the boot screen while the probe runs. Clearing only the error
     // would leave the stale instance on screen, and the guarded routes would
     // render against a deployment that may have changed underneath them.
     setInstance(null);
-    setError('');
+    setError("");
     try {
       const { data } = await configService.getStatus();
       setInstance(data);
     } catch (err) {
-      setError('Connexion au serveur impossible.');
+      setError("Connexion au serveur impossible.");
       // A shape, not null: consumers branch on `loading` for "not known yet",
       // and this is "known, and nothing works". Defaulting edition to
       // self-hosted is the safe half of the guess: it hides paid surfaces
       // rather than offering a checkout against a server that is not answering.
-      setInstance({ isConfigured: false, mailboxSignIn: false, billingOn: false, edition: 'self-hosted' });
+      setInstance({
+        isConfigured: false,
+        mailboxSignIn: false,
+        billingOn: false,
+        edition: "self-hosted",
+      });
     }
   }, []);
 
@@ -57,20 +68,24 @@ export function InstanceProvider({ children }) {
     // to create a Google Cloud project it can never use.
     isUsable: !!instance?.isConfigured || !!instance?.mailboxSignIn,
     billingOn: !!instance?.billingOn,
-    edition: instance?.edition || 'self-hosted',
-    selfHosted: (instance?.edition || 'self-hosted') === 'self-hosted',
+    edition: instance?.edition || "self-hosted",
+    selfHosted: (instance?.edition || "self-hosted") === "self-hosted",
     // Which landing / renders, from UI_THEME. See lib/uiTheme.js, which also
     // applies the per-tab ?ui= preview on top of it.
     uiTheme: serverUiTheme(instance?.uiTheme),
   };
 
-  return <InstanceContext.Provider value={value}>{children}</InstanceContext.Provider>;
+  return (
+    <InstanceContext.Provider value={value}>
+      {children}
+    </InstanceContext.Provider>
+  );
 }
 
 export function useInstance() {
   const ctx = useContext(InstanceContext);
   if (!ctx) {
-    throw new Error('useInstance must be used inside an InstanceProvider');
+    throw new Error("useInstance must be used inside an InstanceProvider");
   }
   return ctx;
 }

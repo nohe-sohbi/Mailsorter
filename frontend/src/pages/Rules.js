@@ -1,54 +1,71 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
-import { ruleService, accountService, labelService, apiError } from '../services/api';
-import { useToast } from '../ui/Toast';
-import { useConfirm } from '../ui/Confirm';
-import { track } from '../lib/analytics';
-import { cn } from '../ui/cn';
-import Spinner from '../ui/Spinner';
-import { actionMeta, labelPlace } from '../ui/actions';
-import { Toggle, EmptyState, ErrorState } from '../ui/primitives';
-import { useHotel } from '../ui/hotel/HotelTheme';
-import PageHead from '../components/hotel/PageHead';
-import { useMailbox } from '../contexts/EmailContext';
-import { useInstance } from '../contexts/InstanceContext';
-import { Bolt, Trash, Tag, Check, X, Refresh, Search, ChevronDown, Copy, Download, Upload } from '../ui/icons';
+import React, { useEffect, useId, useRef, useState } from "react";
+import {
+  ruleService,
+  accountService,
+  labelService,
+  apiError,
+} from "../services/api";
+import { useToast } from "../ui/Toast";
+import { useConfirm } from "../ui/Confirm";
+import { track } from "../lib/analytics";
+import { cn } from "../ui/cn";
+import Spinner from "../ui/Spinner";
+import { actionMeta, labelPlace } from "../ui/actions";
+import { Toggle, EmptyState, ErrorState } from "../ui/primitives";
+import { useHotel } from "../ui/hotel/HotelTheme";
+import PageHead from "../components/hotel/PageHead";
+import { useMailbox } from "../contexts/EmailContext";
+import { useInstance } from "../contexts/InstanceContext";
+import {
+  Bolt,
+  Trash,
+  Tag,
+  Check,
+  X,
+  Refresh,
+  Search,
+  ChevronDown,
+  Copy,
+  Download,
+  Upload,
+} from "../ui/icons";
 
 const FIELDS = [
-  { value: 'from', label: 'Expéditeur' },
-  { value: 'subject', label: 'Sujet' },
-  { value: 'snippet', label: 'Aperçu' },
-  { value: 'to', label: 'Destinataire' },
-  { value: 'body', label: 'Contenu' },
+  { value: "from", label: "Expéditeur" },
+  { value: "subject", label: "Sujet" },
+  { value: "snippet", label: "Aperçu" },
+  { value: "to", label: "Destinataire" },
+  { value: "body", label: "Contenu" },
 ];
 
 const OPERATORS = [
-  { value: 'contains', label: 'contient' },
-  { value: 'notContains', label: 'ne contient pas' },
-  { value: 'equals', label: 'est égal à' },
-  { value: 'notEquals', label: 'est différent de' },
-  { value: 'startsWith', label: 'commence par' },
-  { value: 'endsWith', label: 'finit par' },
-  { value: 'regex', label: 'correspond à (regex)' },
-  { value: 'olderThan', label: 'plus vieux que (jours)' },
-  { value: 'newerThan', label: 'plus récent que (jours)' },
+  { value: "contains", label: "contient" },
+  { value: "notContains", label: "ne contient pas" },
+  { value: "equals", label: "est égal à" },
+  { value: "notEquals", label: "est différent de" },
+  { value: "startsWith", label: "commence par" },
+  { value: "endsWith", label: "finit par" },
+  { value: "regex", label: "correspond à (regex)" },
+  { value: "olderThan", label: "plus vieux que (jours)" },
+  { value: "newerThan", label: "plus récent que (jours)" },
 ];
 
 // Temporal operators compare the email's age, so their value is a number of days
 // rather than free text.
-const isTemporalOperator = (op) => op === 'olderThan' || op === 'newerThan';
+const isTemporalOperator = (op) => op === "olderThan" || op === "newerThan";
 
 // The action *values* the backend understands for a rule. They are not all the
 // canonical keys of ui/actions (a rule deletes with `trash`, the ledger logs
 // `delete`): the values below are what we send, actionMeta only decides how they
 // are drawn.
-const ACTION_TYPES = ['archive', 'trash', 'label', 'markRead', 'star'];
+const ACTION_TYPES = ["archive", "trash", "label", "markRead", "star"];
 
 const emptyRule = () => ({
-  name: '',
+  name: "",
   enabled: true,
   matchAll: true,
-  conditions: [{ field: 'from', operator: 'contains', value: '' }],
-  actions: [{ type: 'archive', labelName: '' }],
+  conditions: [{ field: "from", operator: "contains", value: "" }],
+  actions: [{ type: "archive", labelName: "" }],
   priority: 0,
 });
 
@@ -57,26 +74,26 @@ const operatorLabel = (v) => OPERATORS.find((o) => o.value === v)?.label || v;
 
 // A condition's value can arrive from the API as a number (day counts), so it is
 // normalised before any string work.
-const conditionValue = (v) => String(v ?? '');
+const conditionValue = (v) => String(v ?? "");
 
 // Concrete examples beat an abstract "Valeur...": most people write their first
 // rule by imitating the placeholder.
 const valuePlaceholder = (c) => {
-  if (isTemporalOperator(c.operator)) return 'Ex. 30';
-  if (c.operator === 'regex') return 'Ex. ^facture-\\d+';
+  if (isTemporalOperator(c.operator)) return "Ex. 30";
+  if (c.operator === "regex") return "Ex. ^facture-\\d+";
   switch (c.field) {
-    case 'from':
-      return 'Ex. newsletter@acme.com ou @acme.com';
-    case 'to':
-      return 'Ex. moi+boulot@gmail.com';
-    case 'subject':
-      return 'Ex. Facture';
-    case 'snippet':
-      return 'Ex. se désabonner';
-    case 'body':
-      return 'Ex. numéro de commande';
+    case "from":
+      return "Ex. newsletter@acme.com ou @acme.com";
+    case "to":
+      return "Ex. moi+boulot@gmail.com";
+    case "subject":
+      return "Ex. Facture";
+    case "snippet":
+      return "Ex. se désabonner";
+    case "body":
+      return "Ex. numéro de commande";
     default:
-      return 'Valeur...';
+      return "Valeur...";
   }
 };
 
@@ -85,35 +102,51 @@ const valuePlaceholder = (c) => {
 const effectiveActions = (rule) =>
   rule.actions && rule.actions.length
     ? rule.actions
-    : [{ type: rule.action || 'archive', labelName: rule.labelName || '' }];
+    : [{ type: rule.action || "archive", labelName: rule.labelName || "" }];
 
 // normalizeForEdit ensures a rule loaded from the API always has an `actions`
 // array the editor can mutate, regardless of how it was stored.
-const normalizeForEdit = (rule) => ({ ...rule, actions: effectiveActions(rule) });
+const normalizeForEdit = (rule) => ({
+  ...rule,
+  actions: effectiveActions(rule),
+});
 
 // LabelField: the user picks from their real labels, or over IMAP their own
 // folders (`folders`, a label being a folder there), but stays free to name a
 // new one. Typing blind was how a single typo ended up creating a second,
 // near-identical label, so an unknown name is now announced *before* saving,
 // instead of being discovered later in the mailbox.
-function LabelField({ value, onChange, labels, labelsKnown, listId, hintId, folders }) {
-  const typed = (value || '').trim();
-  const isNew = labelsKnown && typed !== '' && !labels.includes(typed);
-  const what = folders ? 'dossier' : 'libellé';
+function LabelField({
+  value,
+  onChange,
+  labels,
+  labelsKnown,
+  listId,
+  hintId,
+  folders,
+}) {
+  const typed = (value || "").trim();
+  const isNew = labelsKnown && typed !== "" && !labels.includes(typed);
+  const what = folders ? "dossier" : "libellé";
   return (
     <div className="min-w-[180px] flex-1">
       <input
         className="input"
         list={listId}
-        placeholder={labels.length ? `Choisissez ou créez un ${what}...` : 'Ex. Factures'}
-        value={value || ''}
+        placeholder={
+          labels.length ? `Choisissez ou créez un ${what}...` : "Ex. Factures"
+        }
+        value={value || ""}
         onChange={(e) => onChange(e.target.value)}
-        aria-label={folders ? 'Dossier où classer' : 'Libellé à appliquer'}
+        aria-label={folders ? "Dossier où classer" : "Libellé à appliquer"}
         aria-describedby={isNew ? hintId : undefined}
         autoComplete="off"
       />
       {isNew && (
-        <span id={hintId} className="mt-1.5 flex items-center gap-1 text-xs font-semibold text-caution-700">
+        <span
+          id={hintId}
+          className="mt-1.5 flex items-center gap-1 text-xs font-semibold text-caution-700"
+        >
           <Tag size={12} /> Nouveau {what} : il sera créé dans votre boîte.
         </span>
       )}
@@ -126,7 +159,16 @@ function LabelField({ value, onChange, labels, labelsKnown, listId, hintId, fold
 // IMAP (`folders`) a label is a folder: the action reads "Classer" and files
 // the mail there. An action that already labels (an imported rule) keeps its
 // choice, so the list can still show it.
-function RuleEditor({ initial, onCancel, onSave, saving, labels, labelsKnown, labelsOk, folders }) {
+function RuleEditor({
+  initial,
+  onCancel,
+  onSave,
+  saving,
+  labels,
+  labelsKnown,
+  labelsOk,
+  folders,
+}) {
   const [rule, setRule] = useState(initial);
   const toast = useToast();
   const uid = useId();
@@ -134,14 +176,31 @@ function RuleEditor({ initial, onCancel, onSave, saving, labels, labelsKnown, la
 
   const set = (patch) => setRule((r) => ({ ...r, ...patch }));
   const setCondition = (i, patch) =>
-    setRule((r) => ({ ...r, conditions: r.conditions.map((c, idx) => (idx === i ? { ...c, ...patch } : c)) }));
+    setRule((r) => ({
+      ...r,
+      conditions: r.conditions.map((c, idx) =>
+        idx === i ? { ...c, ...patch } : c,
+      ),
+    }));
   const addCondition = () =>
-    setRule((r) => ({ ...r, conditions: [...r.conditions, { field: 'subject', operator: 'contains', value: '' }] }));
+    setRule((r) => ({
+      ...r,
+      conditions: [
+        ...r.conditions,
+        { field: "subject", operator: "contains", value: "" },
+      ],
+    }));
   const removeCondition = (i) =>
-    setRule((r) => ({ ...r, conditions: r.conditions.filter((_, idx) => idx !== i) }));
+    setRule((r) => ({
+      ...r,
+      conditions: r.conditions.filter((_, idx) => idx !== i),
+    }));
 
   const setAction = (i, patch) =>
-    setRule((r) => ({ ...r, actions: r.actions.map((a, idx) => (idx === i ? { ...a, ...patch } : a)) }));
+    setRule((r) => ({
+      ...r,
+      actions: r.actions.map((a, idx) => (idx === i ? { ...a, ...patch } : a)),
+    }));
   // Switching an existing action to "label" has to give it a labelName: an
   // action created as `archive` has none, and the missing field used to crash
   // the validation below on `.trim()`.
@@ -149,33 +208,52 @@ function RuleEditor({ initial, onCancel, onSave, saving, labels, labelsKnown, la
     setRule((r) => ({
       ...r,
       actions: r.actions.map((a, idx) =>
-        idx === i ? { ...a, type, labelName: type === 'label' ? a.labelName || '' : a.labelName } : a
+        idx === i
+          ? {
+              ...a,
+              type,
+              labelName: type === "label" ? a.labelName || "" : a.labelName,
+            }
+          : a,
       ),
     }));
   // Actions already chosen can't be picked again (except "label", which can
   // repeat with different names), which keeps the combo meaningful.
   const usedTypes = new Set(rule.actions.map((a) => a.type));
   // The label waits for the mailbox to be known; the star is offered on both.
-  const whenKnown = (type) => type === 'label';
+  const whenKnown = (type) => type === "label";
   const offered = (type, current) => {
     if (whenKnown(type) && !labelsOk && current !== type) return false;
-    return type === 'label' || type === current || !usedTypes.has(type);
+    return type === "label" || type === current || !usedTypes.has(type);
   };
   // What "+ Ajouter une action" adds: a label, which can repeat, or else the
   // first action not chosen yet.
-  const nextType = labelsOk ? 'label' : ACTION_TYPES.find((type) => !whenKnown(type) && !usedTypes.has(type));
+  const nextType = labelsOk
+    ? "label"
+    : ACTION_TYPES.find((type) => !whenKnown(type) && !usedTypes.has(type));
   const addAction = () =>
-    setRule((r) => ({ ...r, actions: [...r.actions, { type: nextType, labelName: '' }] }));
+    setRule((r) => ({
+      ...r,
+      actions: [...r.actions, { type: nextType, labelName: "" }],
+    }));
   const removeAction = (i) =>
-    setRule((r) => ({ ...r, actions: r.actions.filter((_, idx) => idx !== i) }));
+    setRule((r) => ({
+      ...r,
+      actions: r.actions.filter((_, idx) => idx !== i),
+    }));
 
   const submit = () => {
-    if (!rule.name.trim()) return toast.error('Donnez un nom à votre règle.');
-    if (!rule.actions.length) return toast.error('Ajoutez au moins une action.');
-    if (rule.actions.some((a) => a.type === 'label' && !(a.labelName || '').trim()))
-      return toast.error('Indiquez le libellé à appliquer.');
+    if (!rule.name.trim()) return toast.error("Donnez un nom à votre règle.");
+    if (!rule.actions.length)
+      return toast.error("Ajoutez au moins une action.");
+    if (
+      rule.actions.some(
+        (a) => a.type === "label" && !(a.labelName || "").trim(),
+      )
+    )
+      return toast.error("Indiquez le libellé à appliquer.");
     if (rule.conditions.some((c) => !conditionValue(c.value).trim()))
-      return toast.error('Chaque condition doit avoir une valeur.');
+      return toast.error("Chaque condition doit avoir une valeur.");
     onSave(rule);
   };
 
@@ -183,7 +261,9 @@ function RuleEditor({ initial, onCancel, onSave, saving, labels, labelsKnown, la
     <div className="card space-y-5 p-6">
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="block">
-          <span className="mb-1 block text-sm font-semibold text-ink-700">Nom de la règle</span>
+          <span className="mb-1 block text-sm font-semibold text-ink-700">
+            Nom de la règle
+          </span>
           <input
             className="input"
             placeholder="Ex. Archiver les newsletters Acme"
@@ -192,17 +272,25 @@ function RuleEditor({ initial, onCancel, onSave, saving, labels, labelsKnown, la
           />
         </label>
         <label className="block">
-          <span className="mb-1 block text-sm font-semibold text-ink-700">Priorité</span>
+          <span className="mb-1 block text-sm font-semibold text-ink-700">
+            Priorité
+          </span>
           <input
             type="number"
             className="input"
             placeholder="Ex. 0"
             value={rule.priority}
-            onChange={(e) => set({ priority: parseInt(e.target.value, 10) || 0 })}
+            onChange={(e) =>
+              set({ priority: parseInt(e.target.value, 10) || 0 })
+            }
           />
           <span className="mt-1 block text-xs text-muted">
-            Un email n'est traité que par <strong className="font-semibold text-ink-700">une seule règle</strong> : la
-            première qui correspond gagne, les suivantes sont ignorées. Plus le nombre est petit, plus la règle passe tôt.
+            Un email n'est traité que par{" "}
+            <strong className="font-semibold text-ink-700">
+              une seule règle
+            </strong>{" "}
+            : la première qui correspond gagne, les suivantes sont ignorées.
+            Plus le nombre est petit, plus la règle passe tôt.
           </span>
         </label>
       </div>
@@ -215,8 +303,10 @@ function RuleEditor({ initial, onCancel, onSave, saving, labels, labelsKnown, la
               onClick={() => set({ matchAll: true })}
               aria-pressed={rule.matchAll}
               className={cn(
-                'rounded-md px-2 py-1 font-semibold',
-                rule.matchAll ? 'bg-brand-50 text-brand-700' : 'text-muted hover:bg-ink-100'
+                "rounded-md px-2 py-1 font-semibold",
+                rule.matchAll
+                  ? "bg-brand-50 text-brand-700"
+                  : "text-muted hover:bg-ink-100",
               )}
             >
               Toutes
@@ -225,8 +315,10 @@ function RuleEditor({ initial, onCancel, onSave, saving, labels, labelsKnown, la
               onClick={() => set({ matchAll: false })}
               aria-pressed={!rule.matchAll}
               className={cn(
-                'rounded-md px-2 py-1 font-semibold',
-                !rule.matchAll ? 'bg-brand-50 text-brand-700' : 'text-muted hover:bg-ink-100'
+                "rounded-md px-2 py-1 font-semibold",
+                !rule.matchAll
+                  ? "bg-brand-50 text-brand-700"
+                  : "text-muted hover:bg-ink-100",
               )}
             >
               Au moins une
@@ -237,44 +329,76 @@ function RuleEditor({ initial, onCancel, onSave, saving, labels, labelsKnown, la
           {rule.conditions.map((c, i) => (
             <div key={i}>
               <div className="flex flex-wrap items-center gap-2">
-                <select className="select w-auto flex-none" value={c.field} onChange={(e) => setCondition(i, { field: e.target.value })}>
+                <select
+                  className="select w-auto flex-none"
+                  value={c.field}
+                  onChange={(e) => setCondition(i, { field: e.target.value })}
+                >
                   {FIELDS.map((f) => (
-                    <option key={f.value} value={f.value}>{f.label}</option>
+                    <option key={f.value} value={f.value}>
+                      {f.label}
+                    </option>
                   ))}
                 </select>
-                <select className="select w-auto flex-none" value={c.operator} onChange={(e) => setCondition(i, { operator: e.target.value })}>
+                <select
+                  className="select w-auto flex-none"
+                  value={c.operator}
+                  onChange={(e) =>
+                    setCondition(i, { operator: e.target.value })
+                  }
+                >
                   {OPERATORS.map((o) => (
-                    <option key={o.value} value={o.value}>{o.label}</option>
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
                   ))}
                 </select>
                 <input
                   className="input min-w-[140px] flex-1"
-                  type={isTemporalOperator(c.operator) ? 'number' : 'text'}
+                  type={isTemporalOperator(c.operator) ? "number" : "text"}
                   min={isTemporalOperator(c.operator) ? 0 : undefined}
-                  placeholder={isTemporalOperator(c.operator) ? 'Nombre de jours... (ex. 30)' : valuePlaceholder(c)}
+                  placeholder={
+                    isTemporalOperator(c.operator)
+                      ? "Nombre de jours... (ex. 30)"
+                      : valuePlaceholder(c)
+                  }
                   value={c.value}
                   onChange={(e) => setCondition(i, { value: e.target.value })}
                 />
                 {rule.conditions.length > 1 && (
-                  <button onClick={() => removeCondition(i)} className="btn-ghost btn-icon text-muted" aria-label="Retirer la condition">
+                  <button
+                    onClick={() => removeCondition(i)}
+                    className="btn-ghost btn-icon text-muted"
+                    aria-label="Retirer la condition"
+                  >
                     <X size={16} />
                   </button>
                 )}
               </div>
               {/* Une regex mal comprise ne se voit pas : elle ne correspond
                   simplement à rien. L'exemple sert de garde-fou. */}
-              {c.operator === 'regex' && (
+              {c.operator === "regex" && (
                 <p className="mt-1.5 rounded-lg bg-info-50 px-3 py-2 text-xs text-info-700">
-                  Motif avancé. Exemple : <code className="font-mono font-semibold">{'^facture-\\d+'}</code> reconnaît «
-                  facture-2024 » mais pas « ma facture ». Les caractères{' '}
-                  <code className="font-mono font-semibold">{'. * + ? ( ) [ ] \\'}</code> ont un sens spécial. Pour une
-                  recherche simple, préférez <em>contient</em>.
+                  Motif avancé. Exemple :{" "}
+                  <code className="font-mono font-semibold">
+                    {"^facture-\\d+"}
+                  </code>{" "}
+                  reconnaît « facture-2024 » mais pas « ma facture ». Les
+                  caractères{" "}
+                  <code className="font-mono font-semibold">
+                    {". * + ? ( ) [ ] \\"}
+                  </code>{" "}
+                  ont un sens spécial. Pour une recherche simple, préférez{" "}
+                  <em>contient</em>.
                 </p>
               )}
             </div>
           ))}
         </div>
-        <button onClick={addCondition} className="mt-2 text-sm font-semibold text-brand-600 hover:text-brand-700">
+        <button
+          onClick={addCondition}
+          className="mt-2 text-sm font-semibold text-brand-600 hover:text-brand-700"
+        >
           + Ajouter une condition
         </button>
       </div>
@@ -289,13 +413,14 @@ function RuleEditor({ initial, onCancel, onSave, saving, labels, labelsKnown, la
           <span className="text-xs text-muted">
             {folders ? (
               <>
-                Sur cette boîte, un mail ne va qu'à un endroit : la corbeille si la règle supprime, sinon le
-                dossier si elle classe, sinon l'archive.
+                Sur cette boîte, un mail ne va qu'à un endroit : la corbeille si
+                la règle supprime, sinon le dossier si elle classe, sinon
+                l'archive.
               </>
             ) : (
               <>
-                {labelsOk ? 'Lu, favori et étiquette' : 'Lu et favori'} d'abord, puis le rangement (<em>Archiver</em> ou{' '}
-                <em>Supprimer</em>)
+                {labelsOk ? "Lu, favori et étiquette" : "Lu et favori"} d'abord,
+                puis le rangement (<em>Archiver</em> ou <em>Supprimer</em>)
               </>
             )}
           </span>
@@ -303,14 +428,24 @@ function RuleEditor({ initial, onCancel, onSave, saving, labels, labelsKnown, la
         <div className="space-y-2">
           {rule.actions.map((a, i) => (
             <div key={i} className="flex flex-wrap items-start gap-2">
-              <select className="select w-auto flex-none" value={a.type} onChange={(e) => setActionType(i, e.target.value)}>
-                {ACTION_TYPES.filter((type) => !whenKnown(type) || offered(type, a.type)).map((type) => (
-                  <option key={type} value={type} disabled={!offered(type, a.type)}>
+              <select
+                className="select w-auto flex-none"
+                value={a.type}
+                onChange={(e) => setActionType(i, e.target.value)}
+              >
+                {ACTION_TYPES.filter(
+                  (type) => !whenKnown(type) || offered(type, a.type),
+                ).map((type) => (
+                  <option
+                    key={type}
+                    value={type}
+                    disabled={!offered(type, a.type)}
+                  >
                     {actionMeta(type, { folders }).label}
                   </option>
                 ))}
               </select>
-              {a.type === 'label' && (
+              {a.type === "label" && (
                 <LabelField
                   value={a.labelName}
                   onChange={(labelName) => setAction(i, { labelName })}
@@ -322,7 +457,11 @@ function RuleEditor({ initial, onCancel, onSave, saving, labels, labelsKnown, la
                 />
               )}
               {rule.actions.length > 1 && (
-                <button onClick={() => removeAction(i)} className="btn-ghost btn-icon text-muted" aria-label="Retirer l'action">
+                <button
+                  onClick={() => removeAction(i)}
+                  className="btn-ghost btn-icon text-muted"
+                  aria-label="Retirer l'action"
+                >
                   <X size={16} />
                 </button>
               )}
@@ -330,7 +469,10 @@ function RuleEditor({ initial, onCancel, onSave, saving, labels, labelsKnown, la
           ))}
         </div>
         {rule.actions.length < ACTION_TYPES.length && nextType && (
-          <button onClick={addAction} className="mt-2 text-sm font-semibold text-brand-600 hover:text-brand-700">
+          <button
+            onClick={addAction}
+            className="mt-2 text-sm font-semibold text-brand-600 hover:text-brand-700"
+          >
             + Ajouter une action
           </button>
         )}
@@ -343,7 +485,9 @@ function RuleEditor({ initial, onCancel, onSave, saving, labels, labelsKnown, la
       </div>
 
       <div className="flex items-center justify-end gap-2">
-        <button onClick={onCancel} className="btn-secondary">Annuler</button>
+        <button onClick={onCancel} className="btn-secondary">
+          Annuler
+        </button>
         <button onClick={submit} disabled={saving} className="btn-primary">
           {saving ? <Spinner size={16} /> : <Check size={16} />} Enregistrer
         </button>
@@ -354,7 +498,18 @@ function RuleEditor({ initial, onCancel, onSave, saving, labels, labelsKnown, la
 
 // `folders` is a mailbox where a label is a folder (IMAP): a rule that labels
 // reads "Classer dans « Factures »" there.
-function RuleCard({ rule, position, total, onToggle, onEdit, onDelete, onDuplicate, onMove, reordering, folders }) {
+function RuleCard({
+  rule,
+  position,
+  total,
+  onToggle,
+  onEdit,
+  onDelete,
+  onDuplicate,
+  onMove,
+  reordering,
+  folders,
+}) {
   const actions = effectiveActions(rule);
   const meta = actionMeta(actions[0].type, { folders });
   return (
@@ -372,14 +527,24 @@ function RuleCard({ rule, position, total, onToggle, onEdit, onDelete, onDuplica
               {position + 1}
             </span>
           )}
-          <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', meta.chip)}>
+          <span
+            className={cn(
+              "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg",
+              meta.chip,
+            )}
+          >
             <meta.Icon size={16} />
           </span>
           <h3 className="truncate font-bold text-ink-900">{rule.name}</h3>
-          {!rule.enabled && <span className="chip bg-ink-100 text-ink-500">En pause</span>}
+          {!rule.enabled && (
+            <span className="chip bg-ink-100 text-ink-500">En pause</span>
+          )}
         </div>
         <p className="mt-2 text-sm text-ink-500">
-          <span className="font-medium text-ink-600">{rule.matchAll ? 'Si toutes' : 'Si au moins une'}</span> :{' '}
+          <span className="font-medium text-ink-600">
+            {rule.matchAll ? "Si toutes" : "Si au moins une"}
+          </span>{" "}
+          :{" "}
           {rule.conditions.map((c, i) => (
             <span key={i}>
               {i > 0 && <span className="text-subtle"> · </span>}
@@ -391,12 +556,14 @@ function RuleCard({ rule, position, total, onToggle, onEdit, onDelete, onDuplica
             <span key={i} className="font-semibold text-ink-700">
               {i > 0 && <span className="font-normal text-subtle"> + </span>}
               {actionMeta(a.type, { folders }).label}
-              {a.type === 'label' ? labelPlace(a.labelName, { folders }) : ''}
+              {a.type === "label" ? labelPlace(a.labelName, { folders }) : ""}
             </span>
           ))}
         </p>
         {rule.appliedCount > 0 && (
-          <p className="mt-1 text-xs text-muted">Appliquée {rule.appliedCount} fois</p>
+          <p className="mt-1 text-xs text-muted">
+            Appliquée {rule.appliedCount} fois
+          </p>
         )}
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
@@ -430,9 +597,13 @@ function RuleCard({ rule, position, total, onToggle, onEdit, onDelete, onDuplica
           onChange={onToggle}
           // Le nom du commutateur reste dans la carte : le libellé visible est le
           // titre de la règle, mais un lecteur d'écran l'entendrait hors contexte.
-          label={<span className="sr-only">{`Activer la règle « ${rule.name} »`}</span>}
+          label={
+            <span className="sr-only">{`Activer la règle « ${rule.name} »`}</span>
+          }
         />
-        <button onClick={onEdit} className="btn-ghost btn-sm">Modifier</button>
+        <button onClick={onEdit} className="btn-ghost btn-sm">
+          Modifier
+        </button>
         <button
           onClick={onDuplicate}
           className="btn-ghost btn-sm btn-icon text-muted hover:text-brand-600"
@@ -441,7 +612,11 @@ function RuleCard({ rule, position, total, onToggle, onEdit, onDelete, onDuplica
         >
           <Copy size={16} />
         </button>
-        <button onClick={onDelete} className="btn-ghost btn-sm btn-icon text-muted hover:text-danger-600" aria-label="Supprimer la règle">
+        <button
+          onClick={onDelete}
+          className="btn-ghost btn-sm btn-icon text-muted hover:text-danger-600"
+          aria-label="Supprimer la règle"
+        >
           <Trash size={16} />
         </button>
       </div>
@@ -488,7 +663,10 @@ function Rules() {
         setError(null);
       })
       .catch((err) =>
-        setError(err.response?.data?.trim?.() || "Vos règles n'ont pas pu être récupérées.")
+        setError(
+          err.response?.data?.trim?.() ||
+            "Vos règles n'ont pas pu être récupérées.",
+        ),
       );
   };
 
@@ -512,9 +690,9 @@ function Rules() {
         const list = Array.isArray(r.data) ? r.data : [];
         setLabels(
           list
-            .filter((l) => l && l.type === 'user' && l.name)
+            .filter((l) => l && l.type === "user" && l.name)
             .map((l) => l.name)
-            .sort((a, b) => a.localeCompare(b, 'fr'))
+            .sort((a, b) => a.localeCompare(b, "fr")),
         );
         setLabelsKnown(true);
       })
@@ -527,9 +705,9 @@ function Rules() {
       if (rule.id) await ruleService.updateRule(rule.id, rule);
       else {
         await ruleService.createRule(rule);
-        track('rule_created', { source: 'editor' });
+        track("rule_created", { source: "editor" });
       }
-      toast.success('Règle enregistrée.');
+      toast.success("Règle enregistrée.");
       setEditing(null);
       load();
     } catch (err) {
@@ -541,29 +719,32 @@ function Rules() {
 
   const toggle = async (rule) => {
     try {
-      await ruleService.updateRule(rule.id, { ...rule, enabled: !rule.enabled });
+      await ruleService.updateRule(rule.id, {
+        ...rule,
+        enabled: !rule.enabled,
+      });
       load();
     } catch {
-      toast.error('Échec de la mise à jour.');
+      toast.error("Échec de la mise à jour.");
     }
   };
 
   const remove = async (rule) => {
     if (
       !(await confirm({
-        title: 'Supprimer cette règle ?',
+        title: "Supprimer cette règle ?",
         message: `« ${rule.name} » sera définitivement supprimée. Les emails qu'elle a déjà triés ne changent pas.`,
-        confirmLabel: 'Supprimer la règle',
+        confirmLabel: "Supprimer la règle",
         danger: true,
       }))
     )
       return;
     try {
       await ruleService.deleteRule(rule.id);
-      toast.success('Règle supprimée.');
+      toast.success("Règle supprimée.");
       load();
     } catch {
-      toast.error('Échec de la suppression.');
+      toast.error("Échec de la suppression.");
     }
   };
 
@@ -580,7 +761,7 @@ function Rules() {
     setReordering(true);
     try {
       await ruleService.reorder(next.map((r) => r.id));
-      track('rules_reordered', { count: next.length });
+      track("rules_reordered", { count: next.length });
     } catch (err) {
       setRules(previous);
       toast.error(apiError(err, "L'ordre n'a pas pu être enregistré."));
@@ -592,11 +773,11 @@ function Rules() {
   const duplicate = async (rule) => {
     try {
       const { data } = await ruleService.duplicate(rule.id);
-      track('rule_duplicated');
+      track("rule_duplicated");
       toast.success(`« ${data.name} » créée, en pause.`);
       load();
     } catch (err) {
-      toast.error(apiError(err, 'Duplication impossible.'));
+      toast.error(apiError(err, "Duplication impossible."));
     }
   };
 
@@ -605,19 +786,21 @@ function Rules() {
   const exportRules = async () => {
     try {
       const { data } = await ruleService.exportRules();
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const blob = new Blob([JSON.stringify(data, null, 2)], {
+        type: "application/json",
+      });
       const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
+      const link = document.createElement("a");
       link.href = url;
       link.download = `mailsorter-regles-${new Date().toISOString().slice(0, 10)}.json`;
       document.body.appendChild(link);
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60000);
-      track('rules_exported', { count: (data.rules || []).length });
+      track("rules_exported", { count: (data.rules || []).length });
       toast.success(`${(data.rules || []).length} règle(s) exportée(s).`);
     } catch (err) {
-      toast.error(apiError(err, 'Export impossible.'));
+      toast.error(apiError(err, "Export impossible."));
     }
   };
 
@@ -625,7 +808,7 @@ function Rules() {
     const file = event.target.files?.[0];
     // Reset immediately: without it, re-picking the same file fires no change
     // event and the import silently does nothing the second time.
-    event.target.value = '';
+    event.target.value = "";
     if (!file) return;
 
     setImporting(true);
@@ -639,11 +822,13 @@ function Rules() {
         return;
       }
       const { data } = await ruleService.importRules(doc);
-      track('rules_imported', { count: data.imported });
-      toast.success(`${data.imported} règle(s) importée(s), à la suite des vôtres.`);
+      track("rules_imported", { count: data.imported });
+      toast.success(
+        `${data.imported} règle(s) importée(s), à la suite des vôtres.`,
+      );
       load();
     } catch (err) {
-      toast.error(apiError(err, 'Import impossible.'));
+      toast.error(apiError(err, "Import impossible."));
     } finally {
       setImporting(false);
     }
@@ -653,8 +838,9 @@ function Rules() {
     setApplying(true);
     try {
       const { data } = await ruleService.apply();
-      track('rules_applied', { applied: data.applied, scanned: data.scanned });
-      if (data.applied > 0) toast.success(`${data.applied} email(s) traité(s) par vos règles. 🎯`);
+      track("rules_applied", { applied: data.applied, scanned: data.scanned });
+      if (data.applied > 0)
+        toast.success(`${data.applied} email(s) traité(s) par vos règles. 🎯`);
       else toast.info(`Aucun email à traiter (${data.scanned} analysés).`);
       setPreview(null);
       load();
@@ -670,9 +856,10 @@ function Rules() {
     try {
       const { data } = await ruleService.preview();
       setPreview(data);
-      if (data.willApply === 0) toast.info(`Aucun email concerné (${data.scanned} analysés).`);
+      if (data.willApply === 0)
+        toast.info(`Aucun email concerné (${data.scanned} analysés).`);
     } catch {
-      toast.error('Aperçu impossible.');
+      toast.error("Aperçu impossible.");
     } finally {
       setPreviewing(false);
     }
@@ -685,11 +872,11 @@ function Rules() {
       toast.success(
         next
           ? "Application automatique activée : vos règles s'appliqueront à chaque synchronisation."
-          : 'Application automatique désactivée.'
+          : "Application automatique désactivée.",
       );
     } catch {
       setAutoApply(!next); // revert
-      toast.error('Mise à jour impossible.');
+      toast.error("Mise à jour impossible.");
     }
   };
 
@@ -699,11 +886,21 @@ function Rules() {
   // Aperçu and Appliquer, in the classic header or on the hotel's floor head.
   const ruleTools = (
     <>
-      <button onClick={runPreview} disabled={previewing || enabledCount === 0} className="btn-secondary" title="Voir ce que feraient vos règles, sans rien modifier">
+      <button
+        onClick={runPreview}
+        disabled={previewing || enabledCount === 0}
+        className="btn-secondary"
+        title="Voir ce que feraient vos règles, sans rien modifier"
+      >
         {previewing ? <Spinner size={16} /> : <Search size={16} />} Aperçu
       </button>
-      <button onClick={applyNow} disabled={applying || enabledCount === 0} className="btn-primary">
-        {applying ? <Spinner size={16} /> : <Refresh size={16} />} Appliquer maintenant
+      <button
+        onClick={applyNow}
+        disabled={applying || enabledCount === 0}
+        className="btn-primary"
+      >
+        {applying ? <Spinner size={16} /> : <Refresh size={16} />} Appliquer
+        maintenant
       </button>
     </>
   );
@@ -718,8 +915,8 @@ function Rules() {
             !rulesRun
               ? "Les évidences n'ont pas besoin d'IA. Écrivez-les une fois en règles."
               : selfHosted
-              ? "Les évidences n'ont pas besoin d'IA. Vos règles trient sans le modèle."
-              : "Les évidences n'ont pas besoin d'IA. Vos règles trient sans le modèle, et ne touchent pas à votre quota."
+                ? "Les évidences n'ont pas besoin d'IA. Vos règles trient sans le modèle."
+                : "Les évidences n'ont pas besoin d'IA. Vos règles trient sans le modèle, et ne touchent pas à votre quota."
           }
         >
           {hasRules && rulesRun && ruleTools}
@@ -728,28 +925,36 @@ function Rules() {
         <div className="mb-6 flex items-end justify-between gap-4">
           <div>
             <span className="chip mb-2 bg-brand-50 text-brand-700">
-              <Bolt size={14} /> {rulesRun ? 'Tri automatique, sans IA' : 'Vos évidences, sans IA'}
+              <Bolt size={14} />{" "}
+              {rulesRun ? "Tri automatique, sans IA" : "Vos évidences, sans IA"}
             </span>
-            <h1 className="font-display text-2xl font-extrabold tracking-tight text-ink-900">Règles de tri</h1>
+            <h1 className="font-display text-2xl font-extrabold tracking-tight text-ink-900">
+              Règles de tri
+            </h1>
             <p className="mt-1 max-w-lg text-sm text-ink-500">
               {!rulesRun
-                ? 'Encodez vos cas évidents une fois : chaque règle dit quoi faire des emails qui lui correspondent.'
+                ? "Encodez vos cas évidents une fois : chaque règle dit quoi faire des emails qui lui correspondent."
                 : selfHosted
-                ? "Encodez vos cas évidents une fois : les règles s'appliquent instantanément, sans IA."
-                : "Encodez vos cas évidents une fois : les règles s'appliquent instantanément, gratuitement et sans consommer votre quota IA."}
+                  ? "Encodez vos cas évidents une fois : les règles s'appliquent instantanément, sans IA."
+                  : "Encodez vos cas évidents une fois : les règles s'appliquent instantanément, gratuitement et sans consommer votre quota IA."}
             </p>
           </div>
           {hasRules && rulesRun && (
-            <div className="flex shrink-0 items-center gap-2">
-              {ruleTools}
-            </div>
+            <div className="flex shrink-0 items-center gap-2">{ruleTools}</div>
           )}
         </div>
       )}
 
       {hasRules && rulesRun && (
         <div className="card mb-5 flex items-center gap-3 p-4">
-          <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg', autoApply ? 'bg-brand-50 text-brand-600' : 'bg-ink-100 text-muted')}>
+          <span
+            className={cn(
+              "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
+              autoApply
+                ? "bg-brand-50 text-brand-600"
+                : "bg-ink-100 text-muted",
+            )}
+          >
             <Bolt size={18} />
           </span>
           <div className="min-w-0 flex-1">
@@ -760,8 +965,8 @@ function Rules() {
               label="Appliquer à chaque synchronisation"
               description={
                 selfHosted
-                  ? 'Vos règles trient automatiquement les nouveaux emails à chaque synchronisation de la boîte, sans IA.'
-                  : 'Vos règles trient automatiquement les nouveaux emails à chaque synchronisation de la boîte, sans IA et sans quota.'
+                  ? "Vos règles trient automatiquement les nouveaux emails à chaque synchronisation de la boîte, sans IA."
+                  : "Vos règles trient automatiquement les nouveaux emails à chaque synchronisation de la boîte, sans IA et sans quota."
               }
             />
           </div>
@@ -772,21 +977,29 @@ function Rules() {
         <div className="card mb-5 p-5">
           <div className="mb-3 flex items-center justify-between gap-3">
             <h3 className="flex items-center gap-2 font-bold text-ink-900">
-              <Search size={16} className="text-brand-500" /> Aperçu : {preview.willApply} email{preview.willApply > 1 ? 's' : ''} sur {preview.scanned}
+              <Search size={16} className="text-brand-500" /> Aperçu :{" "}
+              {preview.willApply} email{preview.willApply > 1 ? "s" : ""} sur{" "}
+              {preview.scanned}
             </h3>
-            <button onClick={() => setPreview(null)} className="btn-ghost btn-sm btn-icon text-muted" aria-label="Fermer l'aperçu">
+            <button
+              onClick={() => setPreview(null)}
+              className="btn-ghost btn-sm btn-icon text-muted"
+              aria-label="Fermer l'aperçu"
+            >
               <X size={16} />
             </button>
           </div>
           {preview.willApply === 0 ? (
-            <p className="text-sm text-ink-500">Aucun email de votre boîte ne correspond à vos règles actives.</p>
+            <p className="text-sm text-ink-500">
+              Aucun email de votre boîte ne correspond à vos règles actives.
+            </p>
           ) : (
             <>
               <div className="flex flex-wrap gap-2">
                 {(preview.byRule || []).map((h) => {
                   const meta = actionMeta(h.action, { folders: isImap });
                   return (
-                    <span key={h.ruleName} className={cn('chip', meta.chip)}>
+                    <span key={h.ruleName} className={cn("chip", meta.chip)}>
                       <meta.Icon size={13} /> {h.ruleName} · {h.matched}
                     </span>
                   );
@@ -794,24 +1007,39 @@ function Rules() {
               </div>
               <ul className="mt-3 space-y-1.5 border-t border-hairline pt-3">
                 {(preview.samples || []).map((s, i) => (
-                  <li key={i} className="flex items-center gap-2 text-xs text-ink-500">
+                  <li
+                    key={i}
+                    className="flex items-center gap-2 text-xs text-ink-500"
+                  >
                     {effectiveActions(s).map((a, j) => (
-                      <span key={j} className={cn('chip shrink-0', actionMeta(a.type).chip)}>
+                      <span
+                        key={j}
+                        className={cn("chip shrink-0", actionMeta(a.type).chip)}
+                      >
                         {actionMeta(a.type, { folders: isImap }).label}
-                        {a.type === 'label' ? labelPlace(a.labelName, { folders: isImap }) : ''}
+                        {a.type === "label"
+                          ? labelPlace(a.labelName, { folders: isImap })
+                          : ""}
                       </span>
                     ))}
-                    <span className="truncate"><span className="font-medium text-ink-700">{s.subject || '(sans objet)'}</span> · {s.from}</span>
+                    <span className="truncate">
+                      <span className="font-medium text-ink-700">
+                        {s.subject || "(sans objet)"}
+                      </span>{" "}
+                      · {s.from}
+                    </span>
                   </li>
                 ))}
               </ul>
-              <p className="mt-3 text-xs text-muted">Aperçu en lecture seule : rien n'a été modifié dans votre boîte.</p>
+              <p className="mt-3 text-xs text-muted">
+                Aperçu en lecture seule : rien n'a été modifié dans votre boîte.
+              </p>
             </>
           )}
         </div>
       )}
 
-      {editing === 'new' && (
+      {editing === "new" && (
         <div className="mb-5">
           <RuleEditor
             initial={emptyRule()}
@@ -828,30 +1056,40 @@ function Rules() {
 
       {error ? (
         <div className="card">
-          <ErrorState title="Impossible de charger vos règles" message={error} onRetry={load} />
+          <ErrorState
+            title="Impossible de charger vos règles"
+            message={error}
+            onRetry={load}
+          />
         </div>
       ) : rules === null ? (
-        <div className="flex justify-center py-16"><Spinner size={24} className="text-brand-500" /></div>
-      ) : rules.length === 0 && editing !== 'new' ? (
+        <div className="flex justify-center py-16">
+          <Spinner size={24} className="text-brand-500" />
+        </div>
+      ) : rules.length === 0 && editing !== "new" ? (
         <div className="card">
           <EmptyState
             Icon={Bolt}
-            scene={{ prop: 'signpost', color: '#2F6F73' }}
+            scene={{ prop: "signpost", color: "#2F6F73" }}
             hotelTitle="Aucune règle pour l'instant."
             hotelDescription={
               !rulesRun
                 ? "Une règle dit quoi faire de ce qui revient chaque semaine (l'archiver, le supprimer, le marquer comme lu). Sans IA."
                 : selfHosted
-                ? `Une règle ${isImap ? 'archive, classe ou supprime' : 'archive, étiquette ou supprime'} toute seule ce qui revient chaque semaine. Sans IA.`
-                : `Une règle ${isImap ? 'archive, classe ou supprime' : 'archive, étiquette ou supprime'} toute seule ce qui revient chaque semaine. Sans IA, sans quota.`
+                  ? `Une règle ${isImap ? "archive, classe ou supprime" : "archive, étiquette ou supprime"} toute seule ce qui revient chaque semaine. Sans IA.`
+                  : `Une règle ${isImap ? "archive, classe ou supprime" : "archive, étiquette ou supprime"} toute seule ce qui revient chaque semaine. Sans IA, sans quota.`
             }
             title="Aucune règle pour l'instant"
             description={
               rulesRun
-                ? `Créez votre première règle pour ${isImap ? 'archiver, classer dans un dossier ou supprimer' : 'archiver, étiqueter ou supprimer'} automatiquement les emails récurrents.`
-                : 'Créez votre première règle pour dire quoi faire des emails récurrents : les archiver, les supprimer ou les marquer comme lus.'
+                ? `Créez votre première règle pour ${isImap ? "archiver, classer dans un dossier ou supprimer" : "archiver, étiqueter ou supprimer"} automatiquement les emails récurrents.`
+                : "Créez votre première règle pour dire quoi faire des emails récurrents : les archiver, les supprimer ou les marquer comme lus."
             }
-            action={<button onClick={() => setEditing('new')} className="btn-primary">+ Créer une règle</button>}
+            action={
+              <button onClick={() => setEditing("new")} className="btn-primary">
+                + Créer une règle
+              </button>
+            }
           />
         </div>
       ) : (
@@ -860,7 +1098,8 @@ function Rules() {
               que les règles se cumulent sur un même email. */}
           {rules.length > 1 && (
             <p className="text-xs text-muted">
-              Un email n'est traité que par la première règle qui correspond (priorité la plus petite d'abord).
+              Un email n'est traité que par la première règle qui correspond
+              (priorité la plus petite d'abord).
             </p>
           )}
           {rules.map((rule) =>
@@ -890,13 +1129,18 @@ function Rules() {
                 onMove={(delta) => move(rules.indexOf(rule), delta)}
                 folders={isImap}
               />
-            )
+            ),
           )}
         </div>
       )}
 
-      {hasRules && editing !== 'new' && (
-        <button onClick={() => setEditing('new')} className="btn-secondary mt-4 w-full">+ Nouvelle règle</button>
+      {hasRules && editing !== "new" && (
+        <button
+          onClick={() => setEditing("new")}
+          className="btn-secondary mt-4 w-full"
+        >
+          + Nouvelle règle
+        </button>
       )}
 
       {/* Sauvegarder / transporter un ruleset. Volontairement en bas de page :
@@ -904,7 +1148,8 @@ function Rules() {
       {!error && rules !== null && (
         <div className="mt-8 flex flex-wrap items-center gap-3 border-t border-hairline pt-5">
           <span className="text-xs text-muted">
-            Vos règles vous appartiennent : emportez-les, sauvegardez-les, rejouez-les ailleurs.
+            Vos règles vous appartiennent : emportez-les, sauvegardez-les,
+            rejouez-les ailleurs.
           </span>
           <div className="ml-auto flex items-center gap-2">
             <button
@@ -921,7 +1166,8 @@ function Rules() {
               className="btn-ghost btn-sm"
               title="Ajouter les règles d'un fichier exporté"
             >
-              {importing ? <Spinner size={15} /> : <Upload size={15} />} Importer
+              {importing ? <Spinner size={15} /> : <Upload size={15} />}{" "}
+              Importer
             </button>
             <input
               ref={fileRef}
