@@ -1,5 +1,5 @@
-import React, { useEffect, useRef } from 'react';
-import './ElevatorRail.css';
+import React, { useEffect, useRef } from "react";
+import "./ElevatorRail.css";
 
 // A thin shaft down the left edge on wide screens; the cabin follows the scroll.
 export default function ElevatorRail() {
@@ -15,11 +15,11 @@ export default function ElevatorRail() {
       el.style.transform = `translateY(${Math.round(progress * (rail.clientHeight - el.offsetHeight))}px)`;
     };
     move();
-    window.addEventListener('scroll', move, { passive: true });
-    window.addEventListener('resize', move);
+    window.addEventListener("scroll", move, { passive: true });
+    window.addEventListener("resize", move);
     return () => {
-      window.removeEventListener('scroll', move);
-      window.removeEventListener('resize', move);
+      window.removeEventListener("scroll", move);
+      window.removeEventListener("resize", move);
     };
   }, []);
 

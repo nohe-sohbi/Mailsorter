@@ -1,4 +1,4 @@
-import { canonicalAction } from '../../ui/actions';
+import { canonicalAction } from "../../ui/actions";
 
 // Turns the flat list of pending AI verdicts into the plan the inbox shows:
 // one decision per sender and verdict, not one per email.
@@ -19,22 +19,22 @@ export const SURE_CONFIDENCE = 0.8;
 // Verdicts that move mail. `keep` is a verdict too, but applying it changes
 // nothing in the mailbox, so it is not a task: it gets its own block, worded as
 // such, instead of a row that asks to "apply" doing nothing.
-const MOVES = ['delete', 'archive', 'label'];
+const MOVES = ["delete", "archive", "label"];
 
 export const idOf = (s) => s.id || s._id;
 
 // The bare address out of a From header, lowercased. It keys the group, and it
 // is what a sender rule matches (`From contains <address>` on the server).
-export function senderAddress(from = '') {
+export function senderAddress(from = "") {
   const angle = from.match(/<([^>]+)>/);
   return (angle ? angle[1] : from).trim().toLowerCase();
 }
 
 // The display name out of a From header, without the quotes RFC 5322 wraps it
 // in, falling back to the address.
-export function senderName(from = '') {
-  const name = from.split('<')[0].replace(/"/g, '').trim();
-  return name || senderAddress(from) || 'Expéditeur inconnu';
+export function senderName(from = "") {
+  const name = from.split("<")[0].replace(/"/g, "").trim();
+  return name || senderAddress(from) || "Expéditeur inconnu";
 }
 
 export function isSure(confidence) {
@@ -42,7 +42,7 @@ export function isSure(confidence) {
 }
 
 const groupKey = (action, labelName, address) =>
-  `${action}|${action === 'label' ? (labelName || '').trim().toLowerCase() : ''}|${address}`;
+  `${action}|${action === "label" ? (labelName || "").trim().toLowerCase() : ""}|${address}`;
 
 // groupSuggestions splits pending verdicts into the two blocks of the plan.
 //
@@ -57,19 +57,19 @@ export function groupSuggestions(suggestions = []) {
   const byKey = new Map();
   for (const s of suggestions) {
     const action = canonicalAction(s.action);
-    const address = senderAddress(s.from || '');
+    const address = senderAddress(s.from || "");
     const key = groupKey(action, s.labelName, address || `email:${s.emailId}`);
     let g = byKey.get(key);
     if (!g) {
       g = {
         key,
         action,
-        labelName: action === 'label' ? (s.labelName || '').trim() : '',
+        labelName: action === "label" ? (s.labelName || "").trim() : "",
         address,
-        name: senderName(s.from || ''),
-        from: s.from || '',
+        name: senderName(s.from || ""),
+        from: s.from || "",
         items: [],
-        reasoning: '',
+        reasoning: "",
         topConfidence: -1,
         minConfidence: 1,
       };
@@ -84,16 +84,19 @@ export function groupSuggestions(suggestions = []) {
     }
   }
 
-  const groups = [...byKey.values()].map((g) => ({ ...g, sure: isSure(g.minConfidence) }));
+  const groups = [...byKey.values()].map((g) => ({
+    ...g,
+    sure: isSure(g.minConfidence),
+  }));
   const byWeight = (a, b) =>
     b.sure - a.sure ||
     b.items.length - a.items.length ||
     MOVES.indexOf(a.action) - MOVES.indexOf(b.action) ||
-    a.name.localeCompare(b.name, 'fr');
+    a.name.localeCompare(b.name, "fr");
 
   return {
-    moves: groups.filter((g) => g.action !== 'keep').sort(byWeight),
-    keeps: groups.filter((g) => g.action === 'keep').sort(byWeight),
+    moves: groups.filter((g) => g.action !== "keep").sort(byWeight),
+    keeps: groups.filter((g) => g.action === "keep").sort(byWeight),
   };
 }
 
@@ -120,7 +123,8 @@ const count = (groups) => groups.reduce((n, g) => n + g.items.length, 0);
 export function planTotals({ moves, keeps }, canApply = () => true) {
   const applicable = moves.filter(canApply);
   const byAction = {};
-  for (const g of applicable) byAction[g.action] = (byAction[g.action] || 0) + g.items.length;
+  for (const g of applicable)
+    byAction[g.action] = (byAction[g.action] || 0) + g.items.length;
   const sureGroups = applicable.filter((g) => g.sure);
   return {
     moves: count(moves),
@@ -138,4 +142,8 @@ export function planTotals({ moves, keeps }, canApply = () => true) {
 
 // Verdict to sender-rule action. The rules engine says `trash` where the model
 // says `delete`, and has no `keep`: a rule that does nothing is not a rule.
-export const RULE_ACTION = { archive: 'archive', delete: 'trash', label: 'label' };
+export const RULE_ACTION = {
+  archive: "archive",
+  delete: "trash",
+  label: "label",
+};

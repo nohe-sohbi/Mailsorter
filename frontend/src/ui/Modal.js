@@ -1,12 +1,11 @@
-import React, { useCallback, useEffect, useRef } from 'react';
-import { cn } from './cn';
-import { X } from './icons';
-import { useScrollLock } from './scrollLock';
+import React, { useCallback, useEffect, useRef } from "react";
+import { cn } from "./cn";
+import { X } from "./icons";
+import { useScrollLock } from "./scrollLock";
 
 // Focusable descendants, in DOM order. Used to trap Tab inside the dialog.
 const FOCUSABLE =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
 
 // Modal is the one dialog implementation in the app.
 //
@@ -24,7 +23,7 @@ function Modal({
   description,
   children,
   footer,
-  size = 'md',
+  size = "md",
   initialFocusRef,
   closeOnBackdrop = true,
   hideClose = false,
@@ -61,21 +60,23 @@ function Modal({
     return () => {
       window.cancelAnimationFrame(raf);
       const restore = restoreRef.current;
-      if (restore && typeof restore.focus === 'function') restore.focus();
+      if (restore && typeof restore.focus === "function") restore.focus();
     };
   }, [open, initialFocusRef]);
 
   useEffect(() => {
     if (!open) return undefined;
     const onKeyDown = (e) => {
-      if (e.key === 'Escape') {
+      if (e.key === "Escape") {
         e.stopPropagation();
         close();
         return;
       }
-      if (e.key !== 'Tab') return;
-      const nodes = Array.from(panelRef.current?.querySelectorAll(FOCUSABLE) || []).filter(
-        (el) => el.offsetParent !== null || el === document.activeElement
+      if (e.key !== "Tab") return;
+      const nodes = Array.from(
+        panelRef.current?.querySelectorAll(FOCUSABLE) || [],
+      ).filter(
+        (el) => el.offsetParent !== null || el === document.activeElement,
       );
       if (nodes.length === 0) {
         e.preventDefault();
@@ -92,17 +93,17 @@ function Modal({
       }
     };
     // Capture phase: the dialog must win Escape over any page-level handler.
-    document.addEventListener('keydown', onKeyDown, true);
-    return () => document.removeEventListener('keydown', onKeyDown, true);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
   }, [open, close]);
 
   if (!open) return null;
 
   const sizes = {
-    sm: 'max-w-sm',
-    md: 'max-w-md',
-    lg: 'max-w-lg',
-    xl: 'max-w-2xl',
+    sm: "max-w-sm",
+    md: "max-w-md",
+    lg: "max-w-lg",
+    xl: "max-w-2xl",
   };
 
   return (
@@ -121,15 +122,18 @@ function Modal({
         aria-labelledby={title ? titleId.current : undefined}
         aria-describedby={description ? descId.current : undefined}
         className={cn(
-          'card w-full animate-slide-up overflow-hidden rounded-b-none sm:animate-scale-in sm:rounded-2xl',
-          sizes[size] || sizes.md
+          "card w-full animate-slide-up overflow-hidden rounded-b-none sm:animate-scale-in sm:rounded-2xl",
+          sizes[size] || sizes.md,
         )}
       >
         {(title || !hideClose) && (
           <div className="flex items-start justify-between gap-4 border-b border-hairline px-6 py-4">
             <div className="min-w-0">
               {title && (
-                <h2 id={titleId.current} className="font-display text-lg font-extrabold text-ink-900">
+                <h2
+                  id={titleId.current}
+                  className="font-display text-lg font-extrabold text-ink-900"
+                >
                   {title}
                 </h2>
               )}
@@ -140,7 +144,11 @@ function Modal({
               )}
             </div>
             {!hideClose && (
-              <button onClick={close} className="btn-ghost btn-sm btn-icon shrink-0" aria-label="Fermer">
+              <button
+                onClick={close}
+                className="btn-ghost btn-sm btn-icon shrink-0"
+                aria-label="Fermer"
+              >
                 <X size={18} />
               </button>
             )}

@@ -1,14 +1,28 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { NavLink, useNavigate, useLocation, Link } from 'react-router-dom';
-import { useInstance } from '../contexts/InstanceContext';
-import { authService } from '../services/api';
-import { signOut } from '../lib/session';
-import { cn } from '../ui/cn';
-import { useTheme } from '../ui/theme';
-import { useHotel } from '../ui/hotel/HotelTheme';
-import HotelAppBar from './hotel/HotelAppBar';
-import { initials as initialsOf } from './hotel/avatar';
-import { Logo, Inbox, Settings, LogOut, Bolt, Tag, Clock, History, Menu, X, Sun, Moon, Monitor } from '../ui/icons';
+import React, { useEffect, useRef, useState } from "react";
+import { NavLink, useNavigate, useLocation, Link } from "react-router-dom";
+import { useInstance } from "../contexts/InstanceContext";
+import { authService } from "../services/api";
+import { signOut } from "../lib/session";
+import { cn } from "../ui/cn";
+import { useTheme } from "../ui/theme";
+import { useHotel } from "../ui/hotel/HotelTheme";
+import HotelAppBar from "./hotel/HotelAppBar";
+import { initials as initialsOf } from "./hotel/avatar";
+import {
+  Logo,
+  Inbox,
+  Settings,
+  LogOut,
+  Bolt,
+  Tag,
+  Clock,
+  History,
+  Menu,
+  X,
+  Sun,
+  Moon,
+  Monitor,
+} from "../ui/icons";
 
 // Same set Modal uses to confine Tab.
 const FOCUSABLE =
@@ -17,21 +31,21 @@ const FOCUSABLE =
 // Tarifs is billing-only: a self-hosted instance has no plan and no account
 // with anyone, so the entry is absent rather than leading to an empty page.
 const NAV_ITEMS = [
-  { to: '/inbox', label: 'Boîte', Icon: Inbox },
-  { to: '/rules', label: 'Règles', Icon: Tag },
-  { to: '/snoozed', label: 'Reporté', Icon: Clock },
-  { to: '/history', label: 'Historique', Icon: History },
-  { to: '/pricing', label: 'Tarifs', Icon: Bolt, billingOnly: true },
-  { to: '/settings', label: 'Réglages', Icon: Settings },
+  { to: "/inbox", label: "Boîte", Icon: Inbox },
+  { to: "/rules", label: "Règles", Icon: Tag },
+  { to: "/snoozed", label: "Reporté", Icon: Clock },
+  { to: "/history", label: "Historique", Icon: History },
+  { to: "/pricing", label: "Tarifs", Icon: Bolt, billingOnly: true },
+  { to: "/settings", label: "Réglages", Icon: Settings },
 ];
 
 // Icon and wording per theme. The destination is NOT hard-coded here: it comes
 // from the provider's own rotation, so the button can never promise a theme
 // different from the one the click actually applies.
 const THEME_META = {
-  light: { Icon: Sun, label: 'Thème clair', name: 'clair' },
-  dark: { Icon: Moon, label: 'Thème sombre', name: 'sombre' },
-  system: { Icon: Monitor, label: 'Thème système', name: 'système' },
+  light: { Icon: Sun, label: "Thème clair", name: "clair" },
+  dark: { Icon: Moon, label: "Thème sombre", name: "sombre" },
+  system: { Icon: Monitor, label: "Thème système", name: "système" },
 };
 
 function ThemeButton({ className }) {
@@ -41,7 +55,7 @@ function ThemeButton({ className }) {
   return (
     <button
       onClick={cycleTheme}
-      className={cn('btn-ghost btn-sm btn-icon', className)}
+      className={cn("btn-ghost btn-sm btn-icon", className)}
       title={`${label} : basculer en ${next}`}
       aria-label={`${label}. Basculer en thème ${next}.`}
     >
@@ -55,7 +69,7 @@ function Header() {
   const hotel = useHotel();
   const navigate = useNavigate();
   const location = useLocation();
-  const userEmail = localStorage.getItem('userEmail');
+  const userEmail = localStorage.getItem("userEmail");
   const [mobileOpen, setMobileOpen] = useState(false);
   const drawerRef = useRef(null);
   const toggleRef = useRef(null);
@@ -75,14 +89,14 @@ function Header() {
     const opener = toggleRef.current;
 
     const onKey = (e) => {
-      if (e.key === 'Escape') {
+      if (e.key === "Escape") {
         setMobileOpen(false);
         return;
       }
-      if (e.key !== 'Tab') return;
-      const nodes = Array.from(drawerRef.current?.querySelectorAll(FOCUSABLE) || []).filter(
-        (el) => el.offsetParent !== null
-      );
+      if (e.key !== "Tab") return;
+      const nodes = Array.from(
+        drawerRef.current?.querySelectorAll(FOCUSABLE) || [],
+      ).filter((el) => el.offsetParent !== null);
       if (nodes.length === 0) return;
       // The toggle stays reachable: it is the drawer's own close button.
       const chain = [opener, ...nodes].filter(Boolean);
@@ -101,9 +115,9 @@ function Header() {
     // and cleared the ref.
     const drawer = drawerRef.current;
 
-    document.addEventListener('keydown', onKey, true);
+    document.addEventListener("keydown", onKey, true);
     return () => {
-      document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener("keydown", onKey, true);
       // Only reclaim focus if it is still inside the drawer; navigating away
       // must not yank it back to the header.
       if (drawer?.contains(document.activeElement)) opener?.focus();
@@ -114,18 +128,25 @@ function Header() {
     // Tell the server to revoke the token (fire and forget), then clear locally.
     authService.logout().catch(() => {});
     signOut();
-    navigate('/');
+    navigate("/");
   };
 
   // Hidden on auth/marketing surfaces. /pricing is public and ships its own
   // header, so rendering this one on top gave a signed-in visitor two stacked
   // headers and two logos.
-  const hiddenPaths = ['/', '/setup', '/auth/callback', '/pricing', '/confidentialite', '/conditions'];
+  const hiddenPaths = [
+    "/",
+    "/setup",
+    "/auth/callback",
+    "/pricing",
+    "/confidentialite",
+    "/conditions",
+  ];
   if (!userEmail || hiddenPaths.includes(location.pathname)) {
     return null;
   }
 
-  const initial = (userEmail[0] || '?').toUpperCase();
+  const initial = (userEmail[0] || "?").toUpperCase();
 
   // Same state, same drawer behaviour, another drawing: the lift panel.
   if (hotel) {
@@ -134,7 +155,7 @@ function Header() {
         pathname={location.pathname}
         selfHosted={selfHosted}
         userEmail={userEmail}
-        initials={initialsOf(userEmail.split('@')[0].replace(/[._-]+/g, ' '))}
+        initials={initialsOf(userEmail.split("@")[0].replace(/[._-]+/g, " "))}
         themeButton={<ThemeButton />}
         onLogout={handleLogout}
         mobileOpen={mobileOpen}
@@ -150,8 +171,10 @@ function Header() {
   // reads them as navigation instead of as six unlabelled controls.
   const navClass = ({ isActive }) =>
     cn(
-      'flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-colors',
-      isActive ? 'bg-brand-50 text-brand-700' : 'text-muted hover:bg-ink-100 hover:text-ink-900'
+      "flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-colors",
+      isActive
+        ? "bg-brand-50 text-brand-700"
+        : "text-muted hover:bg-ink-100 hover:text-ink-900",
     );
 
   // The nav is derived, not fixed: a self-hosted instance bills nobody, so the
@@ -162,11 +185,19 @@ function Header() {
     <header className="sticky top-0 z-40 border-b border-hairline bg-surface/85 backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
         <div className="flex items-center gap-6">
-          <Link to="/inbox" className="flex items-center gap-2.5 transition-opacity hover:opacity-80">
+          <Link
+            to="/inbox"
+            className="flex items-center gap-2.5 transition-opacity hover:opacity-80"
+          >
             <Logo size={30} />
-            <span className="font-display text-lg font-extrabold tracking-tight text-ink-900">Mailsorter</span>
+            <span className="font-display text-lg font-extrabold tracking-tight text-ink-900">
+              Mailsorter
+            </span>
           </Link>
-          <nav className="hidden items-center gap-1 lg:flex" aria-label="Navigation principale">
+          <nav
+            className="hidden items-center gap-1 lg:flex"
+            aria-label="Navigation principale"
+          >
             {navItems.map(({ to, label, Icon }) => (
               <NavLink key={to} to={to} className={navClass}>
                 <Icon size={17} />
@@ -184,8 +215,10 @@ function Header() {
             to="/account"
             className={({ isActive }) =>
               cn(
-                'hidden items-center gap-2.5 rounded-full border bg-surface py-1 pl-1 pr-3 shadow-soft transition-colors sm:flex',
-                isActive ? 'border-brand-300 bg-brand-50' : 'border-hairline hover:border-ink-300 hover:bg-ink-100'
+                "hidden items-center gap-2.5 rounded-full border bg-surface py-1 pl-1 pr-3 shadow-soft transition-colors sm:flex",
+                isActive
+                  ? "border-brand-300 bg-brand-50"
+                  : "border-hairline hover:border-ink-300 hover:bg-ink-100",
               )
             }
             title="Mon compte"
@@ -193,7 +226,9 @@ function Header() {
             <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-fill text-xs font-bold text-white">
               {initial}
             </span>
-            <span className="max-w-[180px] truncate text-sm font-medium text-ink-700">{userEmail}</span>
+            <span className="max-w-[180px] truncate text-sm font-medium text-ink-700">
+              {userEmail}
+            </span>
           </NavLink>
           <button
             onClick={handleLogout}
@@ -210,7 +245,7 @@ function Header() {
             ref={toggleRef}
             onClick={() => setMobileOpen((o) => !o)}
             className="btn-ghost btn-sm btn-icon lg:hidden"
-            aria-label={mobileOpen ? 'Fermer le menu' : 'Ouvrir le menu'}
+            aria-label={mobileOpen ? "Fermer le menu" : "Ouvrir le menu"}
             aria-expanded={mobileOpen}
             aria-controls="mobile-nav"
           >
@@ -239,8 +274,10 @@ function Header() {
                 to={to}
                 className={({ isActive }) =>
                   cn(
-                    'flex w-full items-center gap-3 rounded-lg px-3 py-3 text-sm font-semibold transition-colors',
-                    isActive ? 'bg-brand-50 text-brand-700' : 'text-ink-700 hover:bg-ink-100 hover:text-ink-900'
+                    "flex w-full items-center gap-3 rounded-lg px-3 py-3 text-sm font-semibold transition-colors",
+                    isActive
+                      ? "bg-brand-50 text-brand-700"
+                      : "text-ink-700 hover:bg-ink-100 hover:text-ink-900",
                   )
                 }
               >
@@ -258,7 +295,9 @@ function Header() {
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-fill text-xs font-bold text-white">
                   {initial}
                 </span>
-                <span className="truncate text-sm font-medium text-ink-700">{userEmail}</span>
+                <span className="truncate text-sm font-medium text-ink-700">
+                  {userEmail}
+                </span>
               </NavLink>
               <div className="flex shrink-0 items-center gap-1">
                 <ThemeButton />

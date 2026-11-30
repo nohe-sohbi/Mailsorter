@@ -1,7 +1,7 @@
 // Local gamification engine: tracks how many emails you've triaged today and
 // your day streak. Everything lives in localStorage: no backend required.
 
-const KEY = 'mailsorter_gamify';
+const KEY = "mailsorter_gamify";
 export const DAILY_GOAL = 20;
 
 function dayKey(d = new Date()) {
@@ -38,7 +38,11 @@ export function getStreakState() {
   if (s.date !== today) {
     // A new day with no activity yet: streak survives only if last active day
     // was yesterday, otherwise it's broken.
-    return { today: 0, streak: isYesterday(s.date) ? s.streak : 0, goal: DAILY_GOAL };
+    return {
+      today: 0,
+      streak: isYesterday(s.date) ? s.streak : 0,
+      goal: DAILY_GOAL,
+    };
   }
   return { today: s.today, streak: s.streak, goal: DAILY_GOAL };
 }

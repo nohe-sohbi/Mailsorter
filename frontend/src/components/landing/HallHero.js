@@ -1,10 +1,10 @@
-import React from 'react';
-import HotelFacade from '../../ui/hotel/HotelFacade';
-import Plaque from '../../ui/hotel/Plaque';
-import SignupCard from './SignupCard';
-import { canPromise } from './features';
-import { formatCount } from './useUnreadCounter';
-import './HallHero.css';
+import React from "react";
+import HotelFacade from "../../ui/hotel/HotelFacade";
+import Plaque from "../../ui/hotel/Plaque";
+import SignupCard from "./SignupCard";
+import { canPromise } from "./features";
+import { formatCount } from "./useUnreadCounter";
+import "./HallHero.css";
 
 // The hall: the unread figure, the hotel in cross-section, three plain lines on
 // what happens, and the form. The lines only promise what this instance can do
@@ -12,8 +12,13 @@ import './HallHero.css';
 // second line names only the verdicts the model gives here. Putting a mail off
 // until later is the user's own gesture, never a verdict of the model.
 export default function HallHero({ count, auth, isConfigured, night }) {
-  const undo = canPromise('undo', isConfigured);
-  const verbs = ['archiver', canPromise('label', isConfigured) && 'classer', 'supprimer', 'garder'].filter(Boolean);
+  const undo = canPromise("undo", isConfigured);
+  const verbs = [
+    "archiver",
+    canPromise("label", isConfigured) && "classer",
+    "supprimer",
+    "garder",
+  ].filter(Boolean);
   return (
     <section className="hl-hall" id="hall" data-floor="">
       <div className="hl-wrap">
@@ -28,11 +33,12 @@ export default function HallHero({ count, auth, isConfigured, night }) {
         <div className="hl-tri">
           <div className="hl-tri__lines">
             <Plaque n="I">
-              <strong>Il lit</strong> l'expéditeur, l'objet et au plus 200 caractères du message. Pas plus.
+              <strong>Il lit</strong> l'expéditeur, l'objet et au plus 200
+              caractères du message. Pas plus.
             </Plaque>
             <Plaque n="II">
-              <strong>Il propose</strong> : {verbs.slice(0, -1).join(', ')} ou {verbs[verbs.length - 1]}. Vous dites oui ou
-              non.
+              <strong>Il propose</strong> : {verbs.slice(0, -1).join(", ")} ou{" "}
+              {verbs[verbs.length - 1]}. Vous dites oui ou non.
             </Plaque>
             {undo ? (
               <Plaque n="III">
@@ -40,7 +46,8 @@ export default function HallHero({ count, auth, isConfigured, night }) {
               </Plaque>
             ) : (
               <Plaque n="III">
-                <strong>Rien ne bouge</strong> sans votre accord. Même à 2 h du matin.
+                <strong>Rien ne bouge</strong> sans votre accord. Même à 2 h du
+                matin.
               </Plaque>
             )}
           </div>

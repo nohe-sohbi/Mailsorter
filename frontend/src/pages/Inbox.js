@@ -1,7 +1,13 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { useEmails, useMailbox, DEFAULT_QUERY } from '../contexts/EmailContext';
-import { useInstance } from '../contexts/InstanceContext';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useNavigate } from "react-router-dom";
+import { useEmails, useMailbox, DEFAULT_QUERY } from "../contexts/EmailContext";
+import { useInstance } from "../contexts/InstanceContext";
 import {
   aiService,
   senderService,
@@ -13,39 +19,71 @@ import {
   apiError,
   aiError,
   isMailboxChanged,
-} from '../services/api';
-import { canApplyVerdict, canPromise } from '../components/landing/features';
-import { useToast } from '../ui/Toast';
-import { useConfirm } from '../ui/Confirm';
-import { track } from '../lib/analytics';
-import { recordTriage, getStreakState } from '../ui/streak';
-import EmailReader from '../components/EmailReader';
-import TriagePlan, { useTriagePlan } from '../components/inbox/TriagePlan';
-import SnoozeButton from '../ui/SnoozeMenu';
-import { useMailboxErrorToast } from '../ui/mailboxError';
-import Spinner from '../ui/Spinner';
-import Modal from '../ui/Modal';
-import { EmptyState, ErrorState, Progress, LiveAnnouncer } from '../ui/primitives';
-import { useScrollLock } from '../ui/scrollLock';
-import { actionMeta, labelPlace, pastParticiple, plural, BULK_ACTIONS } from '../ui/actions';
-import { cn } from '../ui/cn';
-import { toneFor } from '../ui/avatar';
-import { useHotel } from '../ui/hotel/HotelTheme';
-import Plaque from '../ui/hotel/Plaque';
-import PageHead from '../components/hotel/PageHead';
-import { HotelStats, HotelFilters, HotelRow } from '../components/hotel/InboxBits';
-import { hotelTone, initials } from '../components/hotel/avatar';
+} from "../services/api";
+import { canApplyVerdict, canPromise } from "../components/landing/features";
+import { useToast } from "../ui/Toast";
+import { useConfirm } from "../ui/Confirm";
+import { track } from "../lib/analytics";
+import { recordTriage, getStreakState } from "../ui/streak";
+import EmailReader from "../components/EmailReader";
+import TriagePlan, { useTriagePlan } from "../components/inbox/TriagePlan";
+import SnoozeButton from "../ui/SnoozeMenu";
+import { useMailboxErrorToast } from "../ui/mailboxError";
+import Spinner from "../ui/Spinner";
+import Modal from "../ui/Modal";
 import {
-  Sparkles, Archive, Trash, Tag, Search, Refresh, Inbox as InboxIcon,
-  Users, Bolt, Check, X, Mail, Shield, Flame, Keyboard, BellOff, Star, Filter,
-} from '../ui/icons';
+  EmptyState,
+  ErrorState,
+  Progress,
+  LiveAnnouncer,
+} from "../ui/primitives";
+import { useScrollLock } from "../ui/scrollLock";
+import {
+  actionMeta,
+  labelPlace,
+  pastParticiple,
+  plural,
+  BULK_ACTIONS,
+} from "../ui/actions";
+import { cn } from "../ui/cn";
+import { toneFor } from "../ui/avatar";
+import { useHotel } from "../ui/hotel/HotelTheme";
+import Plaque from "../ui/hotel/Plaque";
+import PageHead from "../components/hotel/PageHead";
+import {
+  HotelStats,
+  HotelFilters,
+  HotelRow,
+} from "../components/hotel/InboxBits";
+import { hotelTone, initials } from "../components/hotel/avatar";
+import {
+  Sparkles,
+  Archive,
+  Trash,
+  Tag,
+  Search,
+  Refresh,
+  Inbox as InboxIcon,
+  Users,
+  Bolt,
+  Check,
+  X,
+  Mail,
+  Shield,
+  Flame,
+  Keyboard,
+  BellOff,
+  Star,
+  Filter,
+} from "../ui/icons";
 
 // The verb "Annuler" sends right after an action, for each action it can
 // undo. A label is one only over IMAP, where it filed the mail in a folder:
 // "unlabel" brings it back to the inbox from there. Over the Gmail API the
 // single-message route has no label to take off.
-const UNDO_VERB = { archive: 'unarchive', delete: 'untrash', label: 'unlabel' };
-const isReversible = (a, folders = false) => a === 'archive' || a === 'delete' || (folders && a === 'label');
+const UNDO_VERB = { archive: "unarchive", delete: "untrash", label: "unlabel" };
+const isReversible = (a, folders = false) =>
+  a === "archive" || a === "delete" || (folders && a === "label");
 
 // The four non-removing actions and how each one shows in the list before the
 // server has answered. Their inverses double as the rollback when it refuses.
@@ -55,33 +93,39 @@ const FLAG_PATCH = {
   star: { isStarred: true },
   unstar: { isStarred: false },
 };
-const FLAG_INVERSE = { read: 'unread', unread: 'read', star: 'unstar', unstar: 'star' };
+const FLAG_INVERSE = {
+  read: "unread",
+  unread: "read",
+  star: "unstar",
+  unstar: "star",
+};
 
 // Whether a flag change takes the mail out of the list on screen: "Retirer
 // des favoris" under the filter "Favoris" (is:starred) does, the way
 // archiving takes a mail out of the inbox. Left in place, the row would stay
 // in a list of favorites until the next load.
-const leavesList = (action, query) => action === 'unstar' && /(^|\s)is:starred(\s|$)/i.test(query || '');
+const leavesList = (action, query) =>
+  action === "unstar" && /(^|\s)is:starred(\s|$)/i.test(query || "");
 
 // Mirrors maxBatchActionSize in backend/internal/api/batch.go.
 const BATCH_LIMIT = 200;
 
 const SHORTCUTS = [
-  ['J / K', 'Naviguer entre les emails'],
-  ['Entrée', "Ouvrir l'email ciblé"],
-  ['X', "Sélectionner l'email ciblé"],
-  ['E', 'Archiver'],
-  ['Suppr / Retour arrière', 'Supprimer'],
-  ['C', "Conserver l'email (en mode tri)"],
-  ['U', 'Marquer comme lu'],
+  ["J / K", "Naviguer entre les emails"],
+  ["Entrée", "Ouvrir l'email ciblé"],
+  ["X", "Sélectionner l'email ciblé"],
+  ["E", "Archiver"],
+  ["Suppr / Retour arrière", "Supprimer"],
+  ["C", "Conserver l'email (en mode tri)"],
+  ["U", "Marquer comme lu"],
   // Once the mailbox is known, like the reader's star (see flagAction).
-  ['S', 'Mettre en favori', 'mailbox'],
-  ['A', 'Ranger les suggestions sûres'],
-  ['I', "Demander un tri IA (dans l'email)"],
-  ['R', 'Synchroniser'],
-  ['/', 'Rechercher'],
-  ['Échap', 'Fermer le lecteur ou vider la sélection'],
-  ['?', 'Afficher cette aide'],
+  ["S", "Mettre en favori", "mailbox"],
+  ["A", "Ranger les suggestions sûres"],
+  ["I", "Demander un tri IA (dans l'email)"],
+  ["R", "Synchroniser"],
+  ["/", "Rechercher"],
+  ["Échap", "Fermer le lecteur ou vider la sélection"],
+  ["?", "Afficher cette aide"],
 ];
 
 // Saved searches, expressed in the Gmail query language the backend already
@@ -92,24 +136,50 @@ const SHORTCUTS = [
 // `needsMailbox` marks a filter offered once the mailbox is known, as these
 // three always were: it appears with that answer, never on a guess.
 const QUICK_FILTERS = [
-  { id: 'inbox', label: 'Tout', query: DEFAULT_QUERY, Icon: InboxIcon },
-  { id: 'unread', label: 'Non lus', query: 'in:inbox is:unread', Icon: Mail },
-  { id: 'today', label: "Aujourd'hui", query: 'in:inbox newer_than:1d', Icon: Bolt },
-  { id: 'starred', label: 'Favoris', query: 'in:inbox is:starred', Icon: Star, needsMailbox: true },
-  { id: 'attach', label: 'Pièces jointes', query: 'in:inbox has:attachment', Icon: Tag, needsMailbox: true },
-  { id: 'big', label: 'Volumineux', query: 'in:inbox larger:5M', Icon: Archive, needsMailbox: true },
+  { id: "inbox", label: "Tout", query: DEFAULT_QUERY, Icon: InboxIcon },
+  { id: "unread", label: "Non lus", query: "in:inbox is:unread", Icon: Mail },
+  {
+    id: "today",
+    label: "Aujourd'hui",
+    query: "in:inbox newer_than:1d",
+    Icon: Bolt,
+  },
+  {
+    id: "starred",
+    label: "Favoris",
+    query: "in:inbox is:starred",
+    Icon: Star,
+    needsMailbox: true,
+  },
+  {
+    id: "attach",
+    label: "Pièces jointes",
+    query: "in:inbox has:attachment",
+    Icon: Tag,
+    needsMailbox: true,
+  },
+  {
+    id: "big",
+    label: "Volumineux",
+    query: "in:inbox larger:5M",
+    Icon: Archive,
+    needsMailbox: true,
+  },
 ];
 
 // Mirrors internal/search.SuggestName: the save dialog opens on the query's
 // most specific term rather than an empty field, because naming a filter is the
 // step people abandon.
-function suggestSearchName(query = '') {
+function suggestSearchName(query = "") {
   const tokens = query.match(/(?:[^\s"]+|"[^"]*")+/g) || [];
-  let fallback = '';
+  let fallback = "";
   for (const token of tokens) {
-    const colon = token.indexOf(':');
-    const value = colon > 0 && colon < token.length - 1 ? token.slice(colon + 1).replace(/^["']|["']$/g, '') : token;
-    if (token.toLowerCase().startsWith('in:')) {
+    const colon = token.indexOf(":");
+    const value =
+      colon > 0 && colon < token.length - 1
+        ? token.slice(colon + 1).replace(/^["']|["']$/g, "")
+        : token;
+    if (token.toLowerCase().startsWith("in:")) {
       if (!fallback) fallback = value;
       continue;
     }
@@ -142,7 +212,10 @@ function SaveSearchDialog({ query, onCancel, onSave }) {
       initialFocusRef={inputRef}
     >
       <form onSubmit={submit}>
-        <label htmlFor="saved-search-name" className="block text-sm font-bold text-ink-900">
+        <label
+          htmlFor="saved-search-name"
+          className="block text-sm font-bold text-ink-900"
+        >
           Nom
         </label>
         <input
@@ -161,7 +234,11 @@ function SaveSearchDialog({ query, onCancel, onSave }) {
           <button type="button" onClick={onCancel} className="btn-secondary">
             Annuler
           </button>
-          <button type="submit" disabled={saving || !name.trim()} className="btn-primary">
+          <button
+            type="submit"
+            disabled={saving || !name.trim()}
+            className="btn-primary"
+          >
             {saving ? <Spinner size={16} /> : <Star size={16} />} Enregistrer
           </button>
         </div>
@@ -178,8 +255,8 @@ function SaveSearchDialog({ query, onCancel, onSave }) {
 // the avatar letter was a quotation mark. EmailReader, Snoozed and History each
 // strip them already; this file was the one that did not.
 function senderLabel(from) {
-  if (!from) return '';
-  return from.split('<')[0].replace(/"/g, '').trim() || from;
+  if (!from) return "";
+  return from.split("<")[0].replace(/"/g, "").trim() || from;
 }
 
 // The levers of the first-run dialog, in both themes. Each one is promised
@@ -187,45 +264,50 @@ function senderLabel(from) {
 // is not offered to a mailbox connected over IMAP), and the quota only where
 // there is one. The model proposes, the user validates: nothing here says the
 // mailbox sorts itself.
-const ROMAN = ['I', 'II', 'III', 'IV'];
+const ROMAN = ["I", "II", "III", "IV"];
 
 function welcomeLevers({ can, selfHosted }) {
-  const verbs = ['archiver', can('label') && 'classer', 'supprimer', 'garder'].filter(Boolean);
+  const verbs = [
+    "archiver",
+    can("label") && "classer",
+    "supprimer",
+    "garder",
+  ].filter(Boolean);
   return [
     {
       Icon: Sparkles,
       t: "Trier avec l'IA",
       d: "L'IA lit vos emails et propose une action pour chacun. Vous validez, en un clic ou tout d'un coup.",
       lead: "Il lit l'expéditeur, l'objet et au plus 200 caractères du message.",
-      rest: `Pour chaque e-mail, il propose : ${verbs.slice(0, -1).join(', ')} ou ${verbs[verbs.length - 1]}. Vous validez ou vous ignorez.`,
+      rest: `Pour chaque e-mail, il propose : ${verbs.slice(0, -1).join(", ")} ou ${verbs[verbs.length - 1]}. Vous validez ou vous ignorez.`,
     },
-    can('rules') && {
+    can("rules") && {
       Icon: Bolt,
-      t: 'Encoder vos évidences en règles',
+      t: "Encoder vos évidences en règles",
       d: selfHosted
         ? "Les règles trient sans IA. Un aperçu montre d'abord ce qu'elles feraient, sans rien modifier."
         : "Les règles trient sans IA, gratuitement et sans quota. Un aperçu montre d'abord ce qu'elles feraient, sans rien modifier.",
-      lead: 'Vos évidences deviennent des règles.',
+      lead: "Vos évidences deviennent des règles.",
       rest: selfHosted
         ? "Elles trient sans IA, et un aperçu montre ce qu'elles feraient avant de toucher à quoi que ce soit."
         : "Elles trient sans IA, sans quota, et un aperçu montre ce qu'elles feraient avant de toucher à quoi que ce soit.",
     },
-    can('unsubscribe') && {
+    can("unsubscribe") && {
       Icon: BellOff,
-      t: 'Couper le robinet',
+      t: "Couper le robinet",
       d: "L'onglet Abonnements repère vos newsletters et vous désabonne, souvent en un clic.",
-      lead: 'Les newsletters se coupent ici.',
+      lead: "Les newsletters se coupent ici.",
       rest: "L'onglet Abonnements les repère et vous désabonne, souvent en un clic.",
     },
     {
       Icon: Shield,
-      t: 'Ne rien perdre',
-      d: can('undo')
-        ? 'Chaque action est journalisée et annulable, et vos expéditeurs protégés ne sont jamais touchés.'
+      t: "Ne rien perdre",
+      d: can("undo")
+        ? "Chaque action est journalisée et annulable, et vos expéditeurs protégés ne sont jamais touchés."
         : "Rien ne bouge sans votre accord, chaque action est journalisée, et vos expéditeurs protégés ne sont jamais touchés.",
-      lead: 'Rien ne se perd.',
-      rest: can('undo')
-        ? 'Chaque action est notée et annulable, et vos expéditeurs protégés ne sont jamais touchés.'
+      lead: "Rien ne se perd.",
+      rest: can("undo")
+        ? "Chaque action est notée et annulable, et vos expéditeurs protégés ne sont jamais touchés."
         : "Rien ne bouge sans votre accord, chaque action est notée, et vos expéditeurs protégés ne sont jamais touchés.",
     },
   ].filter(Boolean);
@@ -234,10 +316,36 @@ function welcomeLevers({ can, selfHosted }) {
 // `gmailOnly`: a stored IMAP mailbox has no spam folder, and its total is its
 // inbox, so these two counters would only repeat or invent a number there.
 const STAT_CARDS = [
-  { key: 'inboxCount', label: 'Boîte de réception', tone: 'text-brand-600', Icon: InboxIcon, query: DEFAULT_QUERY },
-  { key: 'unreadCount', label: 'Non lus', tone: 'text-caution-700', Icon: Mail, query: 'in:inbox is:unread' },
-  { key: 'totalMessages', label: 'Total', tone: 'text-ink-700', Icon: Archive, query: 'in:anywhere', gmailOnly: true },
-  { key: 'spamCount', label: 'Spam', tone: 'text-danger-600', Icon: Shield, query: 'in:spam', gmailOnly: true },
+  {
+    key: "inboxCount",
+    label: "Boîte de réception",
+    tone: "text-brand-600",
+    Icon: InboxIcon,
+    query: DEFAULT_QUERY,
+  },
+  {
+    key: "unreadCount",
+    label: "Non lus",
+    tone: "text-caution-700",
+    Icon: Mail,
+    query: "in:inbox is:unread",
+  },
+  {
+    key: "totalMessages",
+    label: "Total",
+    tone: "text-ink-700",
+    Icon: Archive,
+    query: "in:anywhere",
+    gmailOnly: true,
+  },
+  {
+    key: "spamCount",
+    label: "Spam",
+    tone: "text-danger-600",
+    Icon: Shield,
+    query: "in:spam",
+    gmailOnly: true,
+  },
 ];
 
 function Inbox() {
@@ -247,9 +355,25 @@ function Inbox() {
   const hotel = useHotel();
   const confirm = useConfirm();
   const {
-    emails, senders, subscriptions, suggestions, stats, pagination, error, activeQuery,
-    loading, loadingMore, errorRetryable, fetchData, loadMoreEmails, removeEmails, patchEmail,
-    addSuggestion, removeSuggestion, restoreSuggestions, markUnsubscribed,
+    emails,
+    senders,
+    subscriptions,
+    suggestions,
+    stats,
+    pagination,
+    error,
+    activeQuery,
+    loading,
+    loadingMore,
+    errorRetryable,
+    fetchData,
+    loadMoreEmails,
+    removeEmails,
+    patchEmail,
+    addSuggestion,
+    removeSuggestion,
+    restoreSuggestions,
+    markUnsubscribed,
   } = useEmails();
   const { selfHosted } = useInstance();
   // Over IMAP reading, archiving, deleting, read and the star on one mail, the
@@ -272,12 +396,15 @@ function Inbox() {
     onTriaged: (n) => bumpGamify(n),
     // The plan can open mail the list does not hold, so leaving the list is not
     // enough to close the reader on a message the plan just moved.
-    onMoved: (ids) => setSelectedEmail((prev) => (prev && ids.includes(prev.messageId) ? null : prev)),
+    onMoved: (ids) =>
+      setSelectedEmail((prev) =>
+        prev && ids.includes(prev.messageId) ? null : prev,
+      ),
   });
 
   const [aiAnalyzingId, setAiAnalyzingId] = useState(null);
 
-  const [view, setView] = useState('emails');
+  const [view, setView] = useState("emails");
   const [selectedEmails, setSelectedEmails] = useState([]);
   const [selectedEmail, setSelectedEmail] = useState(null);
   const [triageMode, setTriageMode] = useState(false);
@@ -287,9 +414,9 @@ function Inbox() {
   const [syncing, setSyncing] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState("");
   const [localSenders, setLocalSenders] = useState([]);
-  const [senderFilter, setSenderFilter] = useState('');
+  const [senderFilter, setSenderFilter] = useState("");
   const [analyzingSender, setAnalyzingSender] = useState(null);
   const [unsubscribing, setUnsubscribing] = useState(null);
   const [focusedIndex, setFocusedIndex] = useState(-1);
@@ -300,7 +427,7 @@ function Inbox() {
   const [savedSearches, setSavedSearches] = useState([]);
   const [savingSearch, setSavingSearch] = useState(null);
   const [job, setJob] = useState(null);
-  const [announcement, setAnnouncement] = useState('');
+  const [announcement, setAnnouncement] = useState("");
 
   const searchRef = useRef(null);
   const rowRefs = useRef([]);
@@ -316,11 +443,14 @@ function Inbox() {
   const showSyncNotice = (result) => {
     if (result?.syncNotice) toast.info(result.syncNotice);
   };
-  const syncAgain = () => fetchData({ forceRefresh: true, sync: true, notice: true }).then(showSyncNotice);
+  const syncAgain = () =>
+    fetchData({ forceRefresh: true, sync: true, notice: true }).then(
+      showSyncNotice,
+    );
 
   useEffect(() => {
-    if (!localStorage.getItem('userEmail')) {
-      navigate('/');
+    if (!localStorage.getItem("userEmail")) {
+      navigate("/");
       return;
     }
     fetchData({ notice: true }).then(showSyncNotice);
@@ -330,7 +460,8 @@ function Inbox() {
   useEffect(() => setLocalSenders(senders), [senders]);
 
   useEffect(() => {
-    if (focusedIndex >= 0) rowRefs.current[focusedIndex]?.scrollIntoView({ block: 'nearest' });
+    if (focusedIndex >= 0)
+      rowRefs.current[focusedIndex]?.scrollIntoView({ block: "nearest" });
   }, [focusedIndex]);
 
   useEffect(() => () => clearTimeout(pollRef.current), []);
@@ -340,18 +471,20 @@ function Inbox() {
   // to `false` would mount the desktop panel for one frame on a phone, then swap
   // containers, remounting the reader and fetching the message twice.
   const [isNarrow, setIsNarrow] = useState(
-    () => typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches
+    () =>
+      typeof window !== "undefined" &&
+      window.matchMedia("(max-width: 1023px)").matches,
   );
   useEffect(() => {
-    const mq = window.matchMedia('(max-width: 1023px)');
+    const mq = window.matchMedia("(max-width: 1023px)");
     const sync = () => setIsNarrow(mq.matches);
     sync();
     // Rotating a phone, or dragging a desktop window across the breakpoint, must
     // hand scrolling back rather than leave the page frozen.
-    if (mq.addEventListener) mq.addEventListener('change', sync);
+    if (mq.addEventListener) mq.addEventListener("change", sync);
     else mq.addListener(sync);
     return () => {
-      if (mq.removeEventListener) mq.removeEventListener('change', sync);
+      if (mq.removeEventListener) mq.removeEventListener("change", sync);
       else mq.removeListener(sync);
     };
   }, []);
@@ -366,7 +499,8 @@ function Inbox() {
   // and a dialog opened on a guess grew from two levers to four, renumbering
   // the hotel's plaques under the reader's eyes.
   useEffect(() => {
-    if (known && !localStorage.getItem('mailsorter_onboarded')) setShowWelcome(true);
+    if (known && !localStorage.getItem("mailsorter_onboarded"))
+      setShowWelcome(true);
   }, [known]);
 
   // A selection is scoped to the list that produced it. Keeping it across a
@@ -395,11 +529,15 @@ function Inbox() {
       const next = prev.filter((id) => live.has(id));
       return next.length === prev.length ? prev : next;
     });
-    setSelectedEmail((prev) => (prev && listed.has(prev.messageId) && !live.has(prev.messageId) ? null : prev));
+    setSelectedEmail((prev) =>
+      prev && listed.has(prev.messageId) && !live.has(prev.messageId)
+        ? null
+        : prev,
+    );
   }, [emails]);
 
   const dismissWelcome = () => {
-    localStorage.setItem('mailsorter_onboarded', '1');
+    localStorage.setItem("mailsorter_onboarded", "1");
     setShowWelcome(false);
   };
 
@@ -408,12 +546,15 @@ function Inbox() {
     if (!q) return localSenders;
     return localSenders.filter(
       (s) =>
-        (s.senderEmail || '').toLowerCase().includes(q) ||
-        (s.senderName || '').toLowerCase().includes(q)
+        (s.senderEmail || "").toLowerCase().includes(q) ||
+        (s.senderName || "").toLowerCase().includes(q),
     );
   }, [localSenders, senderFilter]);
 
-  const activeSubs = useMemo(() => subscriptions.filter((s) => !s.unsubscribed), [subscriptions]);
+  const activeSubs = useMemo(
+    () => subscriptions.filter((s) => !s.unsubscribed),
+    [subscriptions],
+  );
 
   // The hotel also puts each proposal on the row of the message it is about.
   // Not "keep": the plan has stopped treating it as a task (it moves nothing),
@@ -422,33 +563,45 @@ function Inbox() {
   const suggestionByEmail = useMemo(() => {
     const map = new Map();
     suggestions.forEach((s) => {
-      if (s.action !== 'keep' && canApplyVerdict(s.action, known)) map.set(s.emailId, s);
+      if (s.action !== "keep" && canApplyVerdict(s.action, known))
+        map.set(s.emailId, s);
     });
     return map;
   }, [suggestions, known]);
 
   // Avatars: the classic fills, or the hotel's inked discs with initials.
   const avatarTone = (seed) => (hotel ? hotelTone(seed) : toneFor(seed));
-  const avatarText = (name) => (hotel ? initials(name) : name[0]?.toUpperCase());
+  const avatarText = (name) =>
+    hotel ? initials(name) : name[0]?.toUpperCase();
 
   const bumpGamify = (n) => setGamify(recordTriage(n));
 
   const formatNumber = (num) => {
-    if (!num) return '0';
+    if (!num) return "0";
     if (num >= 1000) return `${(num / 1000).toFixed(1)}k`;
     return num.toString();
   };
 
   const formatDate = (dateStr) => {
-    if (!dateStr) return '';
+    if (!dateStr) return "";
     const date = new Date(dateStr);
-    if (Number.isNaN(date.getTime())) return '';
+    if (Number.isNaN(date.getTime())) return "";
     const now = new Date();
     if (date.toDateString() === now.toDateString())
-      return date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+      return date.toLocaleTimeString("fr-FR", {
+        hour: "2-digit",
+        minute: "2-digit",
+      });
     if (date.getFullYear() === now.getFullYear())
-      return date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
-    return date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: '2-digit' });
+      return date.toLocaleDateString("fr-FR", {
+        day: "numeric",
+        month: "short",
+      });
+    return date.toLocaleDateString("fr-FR", {
+      day: "numeric",
+      month: "short",
+      year: "2-digit",
+    });
   };
 
   // --- Undo helper ---------------------------------------------------------
@@ -460,10 +613,10 @@ function Inbox() {
       toast.success(message);
       return;
     }
-    toast.action(message, 'Annuler', async () => {
+    toast.action(message, "Annuler", async () => {
       try {
         await emailService.action(messageId, UNDO_VERB[action]);
-        toast.success('Action annulée');
+        toast.success("Action annulée");
         fetchData({ forceRefresh: true, sync: false });
       } catch (err) {
         // The failures the server words for the user: another mail client
@@ -505,9 +658,9 @@ function Inbox() {
   const isSaved = (query) => savedSearches.some((s) => s.query === query);
 
   const runSavedSearch = (saved) => {
-    setSearchQuery('');
+    setSearchQuery("");
     runQuery(saved.query);
-    track('saved_search_used');
+    track("saved_search_used");
     // Fire-and-forget: the counter only orders the bar, and a failed increment
     // must never cost the user their search.
     searchService.markUsed(saved.id).catch(() => {});
@@ -516,9 +669,12 @@ function Inbox() {
   const saveSearch = async (name, query) => {
     try {
       const { data } = await searchService.save(name, query);
-      setSavedSearches((prev) => [data, ...prev.filter((s) => s.id !== data.id)]);
+      setSavedSearches((prev) => [
+        data,
+        ...prev.filter((s) => s.id !== data.id),
+      ]);
       setSavingSearch(null);
-      track('saved_search_created');
+      track("saved_search_created");
       toast.success(`« ${data.name} » ajoutée à vos filtres.`);
       return true;
     } catch (err) {
@@ -533,7 +689,7 @@ function Inbox() {
     try {
       await searchService.remove(saved.id);
     } catch (err) {
-      toast.error(apiError(err, 'Suppression impossible.'));
+      toast.error(apiError(err, "Suppression impossible."));
       loadSavedSearches();
     }
   };
@@ -543,9 +699,13 @@ function Inbox() {
     // sync: true forces the round-trip to the mailbox. Previously this button
     // reused the five-minute sync throttle, so pressing it twice in a row
     // reported "Boîte synchronisée" without having synchronised anything.
-    const result = await fetchData({ forceRefresh: true, sync: true, notice: true });
+    const result = await fetchData({
+      forceRefresh: true,
+      sync: true,
+      notice: true,
+    });
     setSyncing(false);
-    track('inbox_sync');
+    track("inbox_sync");
     // Success only on success. A failed sync used to be swallowed and
     // announced as done; a failed listing is already on screen as an error.
     // The list of an IMAP mailbox is the stored copy, so it is the last sync's.
@@ -554,21 +714,26 @@ function Inbox() {
       // The mailbox to connect again: the server's sentence, and the way
       // (the new password form, or the connect screen).
       const { label, to } = result.syncReconnect;
-      toast.action(result.syncError, label, () => navigate(to), { variant: 'error' });
+      toast.action(result.syncError, label, () => navigate(to), {
+        variant: "error",
+      });
     } else if (result?.syncSaid) {
       // The server's own sentence says it all: alone, one sentence.
       toast.error(result.syncError);
     } else if (result?.syncError) {
       toast.error(
         `La synchronisation a échoué. ${result.syncError}${
-          isImap ? ' Les emails affichés sont ceux de la dernière synchronisation réussie.' : ''
-        }`
+          isImap
+            ? " Les emails affichés sont ceux de la dernière synchronisation réussie."
+            : ""
+        }`,
       );
     } else if (!result?.listError) {
       // Rules that could not run on some new mails do not make the sync a
       // failure: the mails were read and are listed. Told as information.
-      if (result?.syncNotice) toast.info(`Boîte synchronisée. ${result.syncNotice}`);
-      else toast.success('Boîte synchronisée');
+      if (result?.syncNotice)
+        toast.info(`Boîte synchronisée. ${result.syncNotice}`);
+      else toast.success("Boîte synchronisée");
     }
   };
 
@@ -579,57 +744,72 @@ function Inbox() {
     // Stay in the inbox unless the user explicitly says otherwise. Typing
     // "facture" used to search the entire account (archive, spam and trash
     // included) while the header still claimed to show the inbox.
-    const scoped = /\b(?:in|label)\s*:|\bis\s*:\s*(?:sent|draft|trash|spam)\b/i.test(raw)
-      ? raw
-      : `${DEFAULT_QUERY} ${raw}`;
+    const scoped =
+      /\b(?:in|label)\s*:|\bis\s*:\s*(?:sent|draft|trash|spam)\b/i.test(raw)
+        ? raw
+        : `${DEFAULT_QUERY} ${raw}`;
     runQuery(scoped);
   };
 
   const clearSearch = () => {
-    setSearchQuery('');
+    setSearchQuery("");
     runQuery(DEFAULT_QUERY);
   };
 
   const handleSelectEmail = (email) =>
     setSelectedEmails((prev) =>
-      prev.includes(email.messageId) ? prev.filter((id) => id !== email.messageId) : [...prev, email.messageId]
+      prev.includes(email.messageId)
+        ? prev.filter((id) => id !== email.messageId)
+        : [...prev, email.messageId],
     );
 
   const handleSelectAll = () => {
     // Computed outside the updater on purpose: React double-invokes state
     // updaters in StrictMode, so queueing another setState from inside one fires
     // it twice and makes the updater impure.
-    const next = selectedEmails.length === emails.length ? [] : emails.map((e) => e.messageId);
+    const next =
+      selectedEmails.length === emails.length
+        ? []
+        : emails.map((e) => e.messageId);
     setSelectedEmails(next);
     setAnnouncement(
       next.length === 0
-        ? 'Sélection vidée'
-        : `${next.length} email${next.length > 1 ? 's' : ''} sélectionné${next.length > 1 ? 's' : ''}`
+        ? "Sélection vidée"
+        : `${next.length} email${next.length > 1 ? "s" : ""} sélectionné${next.length > 1 ? "s" : ""}`,
     );
   };
 
   const handleAnalyze = async () => {
-    const ids = selectedEmails.length > 0 ? selectedEmails : emails.map((e) => e.messageId);
+    const ids =
+      selectedEmails.length > 0
+        ? selectedEmails
+        : emails.map((e) => e.messageId);
     if (ids.length === 0) {
-      toast.error('Aucun email à analyser');
+      toast.error("Aucun email à analyser");
       return;
     }
     const async = ids.length > ASYNC_THRESHOLD;
-    track('ai_analyze', { mode: async ? 'async' : 'sync', count: ids.length });
+    track("ai_analyze", { mode: async ? "async" : "sync", count: ids.length });
     if (async) runAsyncAnalyze(ids);
     else runSyncAnalyze(ids);
   };
 
-  const announceResult = ({ suggestionsCreated = 0, autoApplied = 0, cachedHits = 0 }) => {
+  const announceResult = ({
+    suggestionsCreated = 0,
+    autoApplied = 0,
+    cachedHits = 0,
+  }) => {
     if (autoApplied > 0) {
       bumpGamify(autoApplied);
-      toast.success(`${autoApplied} email${autoApplied > 1 ? 's' : ''} auto-trié${autoApplied > 1 ? 's' : ''} (auto-pilote)`);
+      toast.success(
+        `${autoApplied} email${autoApplied > 1 ? "s" : ""} auto-trié${autoApplied > 1 ? "s" : ""} (auto-pilote)`,
+      );
     }
-    const extra = cachedHits > 0 ? ` · ${cachedHits} depuis le cache` : '';
+    const extra = cachedHits > 0 ? ` · ${cachedHits} depuis le cache` : "";
     toast.success(
       suggestionsCreated
-        ? `${suggestionsCreated} suggestion${suggestionsCreated > 1 ? 's' : ''} générée${suggestionsCreated > 1 ? 's' : ''}${extra}`
-        : 'Analyse terminée'
+        ? `${suggestionsCreated} suggestion${suggestionsCreated > 1 ? "s" : ""} générée${suggestionsCreated > 1 ? "s" : ""}${extra}`
+        : "Analyse terminée",
     );
   };
 
@@ -645,7 +825,8 @@ function Inbox() {
       });
       setSelectedEmails([]);
     } catch (err) {
-      if (!handleQuotaError(err)) toast.error(aiError(err, "L'analyse a échoué. Réessayez."));
+      if (!handleQuotaError(err))
+        toast.error(aiError(err, "L'analyse a échoué. Réessayez."));
     } finally {
       setAnalyzing(false);
     }
@@ -653,13 +834,14 @@ function Inbox() {
 
   const runAsyncAnalyze = async (ids) => {
     setAnalyzing(true);
-    setJob({ status: 'queued', processed: 0, total: ids.length });
+    setJob({ status: "queued", processed: 0, total: ids.length });
     try {
       const { data } = await aiService.analyzeAsync(ids);
       setSelectedEmails([]);
       pollJob(data.jobId);
     } catch (err) {
-      if (!handleQuotaError(err)) toast.error(aiError(err, "Impossible de lancer l'analyse."));
+      if (!handleQuotaError(err))
+        toast.error(aiError(err, "Impossible de lancer l'analyse."));
       setJob(null);
       setAnalyzing(false);
     }
@@ -667,7 +849,12 @@ function Inbox() {
 
   const handleQuotaError = (err) => {
     if (err.response?.status === 402) {
-      toast.action('Quota mensuel atteint.', 'Voir Pro', () => navigate('/pricing'), { variant: 'error' });
+      toast.action(
+        "Quota mensuel atteint.",
+        "Voir Pro",
+        () => navigate("/pricing"),
+        { variant: "error" },
+      );
       return true;
     }
     return false;
@@ -677,11 +864,12 @@ function Inbox() {
     try {
       const { data } = await aiService.getJob(jobId);
       setJob(data);
-      if (data.status === 'done' || data.status === 'error') {
+      if (data.status === "done" || data.status === "error") {
         setJob(null);
         setAnalyzing(false);
         await fetchData({ forceRefresh: true, sync: false });
-        if (data.status === 'error') toast.error('Analyse interrompue. Réessayez.');
+        if (data.status === "error")
+          toast.error("Analyse interrompue. Réessayez.");
         else announceResult(data);
         return;
       }
@@ -697,23 +885,31 @@ function Inbox() {
     removeSuggestion(id);
     try {
       const { data } = await aiService.applySuggestion(id);
-      if (data?.status === 'already') {
+      if (data?.status === "already") {
         // It had already left the inbox (tidied by hand, or from another
         // device): nothing was done, so nothing to count or undo.
         removeEmails(suggestion.emailId);
-        setSelectedEmail((prev) => (prev?.messageId === suggestion.emailId ? null : prev));
-        toast.success('Ce mail était déjà rangé.');
+        setSelectedEmail((prev) =>
+          prev?.messageId === suggestion.emailId ? null : prev,
+        );
+        toast.success("Ce mail était déjà rangé.");
         return;
       }
-      track('suggestion_applied', { action: act });
+      track("suggestion_applied", { action: act });
       bumpGamify(1);
-      if (act !== 'keep') {
+      if (act !== "keep") {
         removeEmails(suggestion.emailId);
-        setSelectedEmail((prev) => (prev?.messageId === suggestion.emailId ? null : prev));
+        setSelectedEmail((prev) =>
+          prev?.messageId === suggestion.emailId ? null : prev,
+        );
       }
       // Over IMAP a label is a folder: "Classé dans « Factures »".
       const msg = `${actionMeta(act, { folders: isImap }).past}${
-        act === 'label' ? labelPlace(data?.labelName || suggestion.labelName, { folders: isImap }) : ''
+        act === "label"
+          ? labelPlace(data?.labelName || suggestion.labelName, {
+              folders: isImap,
+            })
+          : ""
       }`;
       if (isReversible(act, isImap)) undoToast(suggestion.emailId, act, msg);
       else toast.success(msg);
@@ -732,7 +928,7 @@ function Inbox() {
       toast.error(
         [410, 422].includes(err?.response?.status)
           ? apiError(err, "Action impossible. L'email reste en place.")
-          : "Action impossible. L'email reste en place."
+          : "Action impossible. L'email reste en place.",
       );
     }
   };
@@ -766,11 +962,15 @@ function Inbox() {
         toast.success("Recommandation IA prête", { duration: 1800 });
       } else {
         await fetchData({ forceRefresh: true, sync: false });
-        toast.error("Impossible d'obtenir une recommandation IA pour cet email.");
+        toast.error(
+          "Impossible d'obtenir une recommandation IA pour cet email.",
+        );
       }
     } catch (err) {
       if (!handleQuotaError(err)) {
-        toast.error(aiError(err, apiError(err, "L'analyse IA a échoué. Réessayez.")));
+        toast.error(
+          aiError(err, apiError(err, "L'analyse IA a échoué. Réessayez.")),
+        );
       }
     } finally {
       setAiAnalyzingId(null);
@@ -780,7 +980,7 @@ function Inbox() {
   const handleTriageApplySuggestion = async (suggestion) => {
     const act = suggestion.action;
     await handleApplySuggestion(suggestion);
-    if (act !== 'keep') {
+    if (act !== "keep") {
       const currentId = suggestion.emailId;
       setSelectedEmails((prev) => prev.filter((id) => id !== currentId));
       const nextIds = triageIds.filter((id) => id !== currentId);
@@ -789,14 +989,18 @@ function Inbox() {
       if (nextIds.length === 0) {
         setTriageMode(false);
         setSelectedEmail(null);
-        toast.success('Tri terminé ! Tous les emails sélectionnés ont été traités.');
+        toast.success(
+          "Tri terminé ! Tous les emails sélectionnés ont été traités.",
+        );
         return;
       }
 
       const nextIdx = Math.min(triageIndex, nextIds.length - 1);
       setTriageIndex(nextIdx);
       const nextId = nextIds[nextIdx];
-      const nextEmail = emails.find((e) => e.messageId === nextId) || { messageId: nextId };
+      const nextEmail = emails.find((e) => e.messageId === nextId) || {
+        messageId: nextId,
+      };
       setSelectedEmail(nextEmail);
     }
   };
@@ -812,7 +1016,7 @@ function Inbox() {
         subject: suggestion.subject,
         from: suggestion.from,
         snippet: suggestion.snippet,
-      }
+      },
     );
   };
 
@@ -821,18 +1025,18 @@ function Inbox() {
   // the AI analysis: there was no way to archive, trash, label or mark a
   // selection as read without going through the model (and its quota).
   const runBulk = useCallback(
-    async (action, labelName = '') => {
+    async (action, labelName = "") => {
       const ids = selectedEmails;
       if (ids.length === 0) return;
 
       const meta = actionMeta(action);
       if (meta.destructive) {
         const ok = await confirm({
-          title: `Supprimer ${ids.length} email${ids.length > 1 ? 's' : ''} ?`,
-          message: 'Ils partent dans la corbeille de votre boîte.',
+          title: `Supprimer ${ids.length} email${ids.length > 1 ? "s" : ""} ?`,
+          message: "Ils partent dans la corbeille de votre boîte.",
           detail:
-            'Récupérables dans la corbeille de votre fournisseur (30 jours chez Gmail), et annulables tout de suite depuis la notification.',
-          confirmLabel: 'Supprimer',
+            "Récupérables dans la corbeille de votre fournisseur (30 jours chez Gmail), et annulables tout de suite depuis la notification.",
+          confirmLabel: "Supprimer",
           danger: true,
         });
         if (!ok) return;
@@ -845,7 +1049,8 @@ function Inbox() {
         // than that trivially reachable, so chunk here rather than let the user
         // meet a raw 400.
         const chunks = [];
-        for (let i = 0; i < ids.length; i += BATCH_LIMIT) chunks.push(ids.slice(i, i + BATCH_LIMIT));
+        for (let i = 0; i < ids.length; i += BATCH_LIMIT)
+          chunks.push(ids.slice(i, i + BATCH_LIMIT));
 
         const applied = [];
         let failed = 0;
@@ -858,7 +1063,11 @@ function Inbox() {
           // already done in Gmail: those emails stayed on screen, unselected
           // from nothing, with no way to undo work that had actually happened.
           try {
-            const { data } = await emailService.batchAction(chunk, action, labelName);
+            const { data } = await emailService.batchAction(
+              chunk,
+              action,
+              labelName,
+            );
             applied.push(...(data.applied || []));
             failed += data.failed || 0;
             protectedSkipped += data.protectedSkipped || 0;
@@ -869,18 +1078,21 @@ function Inbox() {
           }
         }
         const data = { applied, failed, protectedSkipped, reversible };
-        track('bulk_selection', { action, applied: applied.length });
+        track("bulk_selection", { action, applied: applied.length });
         bumpGamify(applied.length);
 
         // Archiving and trashing take the message out of the inbox view; a
         // label or a read flag does not.
-        if (action === 'archive' || action === 'delete') {
+        if (action === "archive" || action === "delete") {
           removeEmails(applied);
           plan.settle(applied);
-        } else if (action === 'read') applied.forEach((id) => patchEmail(id, { isRead: true }));
-        else if (action === 'unread') applied.forEach((id) => patchEmail(id, { isRead: false }));
-        else if (action === 'star') applied.forEach((id) => patchEmail(id, { isStarred: true }));
-        else if (action === 'unstar') {
+        } else if (action === "read")
+          applied.forEach((id) => patchEmail(id, { isRead: true }));
+        else if (action === "unread")
+          applied.forEach((id) => patchEmail(id, { isRead: false }));
+        else if (action === "star")
+          applied.forEach((id) => patchEmail(id, { isStarred: true }));
+        else if (action === "unstar") {
           // Under "Favoris" they leave the list, as one mail does (leavesList).
           if (leavesList(action, activeQuery)) removeEmails(applied);
           else applied.forEach((id) => patchEmail(id, { isStarred: false }));
@@ -888,37 +1100,51 @@ function Inbox() {
 
         setSelectedEmails([]);
 
-        const parts = [`${applied.length} email${plural(applied.length)} ${pastParticiple(action, applied.length)}`];
+        const parts = [
+          `${applied.length} email${plural(applied.length)} ${pastParticiple(action, applied.length)}`,
+        ];
         if (data.protectedSkipped)
-          parts.push(`${data.protectedSkipped} protégé${plural(data.protectedSkipped)} ignoré${plural(data.protectedSkipped)}`);
-        const message = parts.join(' · ');
+          parts.push(
+            `${data.protectedSkipped} protégé${plural(data.protectedSkipped)} ignoré${plural(data.protectedSkipped)}`,
+          );
+        const message = parts.join(" · ");
 
         if (applied.length === 0) {
           toast.error(
             hardError
               ? apiError(hardError, "L'action groupée a échoué.")
               : data.protectedSkipped
-              ? 'Aucun email traité : tous sont protégés.'
-              : "Aucun email n'a pu être traité."
+                ? "Aucun email traité : tous sont protégés."
+                : "Aucun email n'a pu être traité.",
           );
         } else if (data.reversible) {
-          toast.action(message, 'Annuler', async () => {
+          toast.action(message, "Annuler", async () => {
             try {
               // Same cap as the forward path: undoing 400 archives is two calls.
               // The label name travels back too: taking a label off needs to
               // know which one, and only this closure still remembers.
               // A mail another mail client moved meanwhile does not come back:
               // the server says so, and the screen does not claim a full undo.
-              let reason = '';
+              let reason = "";
               let missing = 0;
               for (let i = 0; i < applied.length; i += BATCH_LIMIT) {
-                const { data: undone } = await emailService.batchUndo(applied.slice(i, i + BATCH_LIMIT), action, labelName);
+                const { data: undone } = await emailService.batchUndo(
+                  applied.slice(i, i + BATCH_LIMIT),
+                  action,
+                  labelName,
+                );
                 if (undone?.message) reason = undone.message;
-                missing += Math.max(0, (undone?.total || 0) - (undone?.restored || 0));
+                missing += Math.max(
+                  0,
+                  (undone?.total || 0) - (undone?.restored || 0),
+                );
               }
               if (reason) toast.error(reason);
-              else if (missing) toast.error(`${missing} email${plural(missing)} n'${missing > 1 ? 'ont' : 'a'} pas pu être remis.`);
-              else toast.success('Action annulée');
+              else if (missing)
+                toast.error(
+                  `${missing} email${plural(missing)} n'${missing > 1 ? "ont" : "a"} pas pu être remis.`,
+                );
+              else toast.success("Action annulée");
               fetchData({ forceRefresh: true, sync: false });
             } catch (err) {
               showMailboxError(err, "Impossible d'annuler.");
@@ -928,7 +1154,9 @@ function Inbox() {
           toast.success(message);
         }
         if (data.failed && applied.length > 0) {
-          toast.error(`${data.failed} email${plural(data.failed)} n'${data.failed > 1 ? 'ont' : 'a'} pas pu être traité${plural(data.failed)}`);
+          toast.error(
+            `${data.failed} email${plural(data.failed)} n'${data.failed > 1 ? "ont" : "a"} pas pu être traité${plural(data.failed)}`,
+          );
         }
       } catch (err) {
         showMailboxError(err, "L'action groupée a échoué.");
@@ -937,7 +1165,7 @@ function Inbox() {
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [selectedEmails, confirm, activeQuery]
+    [selectedEmails, confirm, activeQuery],
   );
 
   // Snooze the whole selection to one wake time. Same chunking as runBulk (the
@@ -967,32 +1195,45 @@ function Inbox() {
           }
         }
 
-        track('bulk_snooze', { preset: choice.preset || 'custom', snoozed: snoozed.length });
+        track("bulk_snooze", {
+          preset: choice.preset || "custom",
+          snoozed: snoozed.length,
+        });
         bumpGamify(snoozed.length);
         removeEmails(snoozed);
         plan.settle(snoozed);
         setSelectedEmails([]);
 
         if (snoozed.length === 0) {
-          if (hardError) showMailboxError(hardError, "Aucun email n'a pu être reporté.");
+          if (hardError)
+            showMailboxError(hardError, "Aucun email n'a pu être reporté.");
           else
             toast.error(
-              protectedSkipped ? 'Aucun email reporté : tous sont protégés.' : "Aucun email n'a pu être reporté."
+              protectedSkipped
+                ? "Aucun email reporté : tous sont protégés."
+                : "Aucun email n'a pu être reporté.",
             );
           return;
         }
-        const parts = [`${snoozed.length} email${plural(snoozed.length)} reporté${plural(snoozed.length)}`];
-        if (protectedSkipped) parts.push(`${protectedSkipped} protégé${plural(protectedSkipped)} ignoré${plural(protectedSkipped)}`);
-        toast.success(parts.join(' · '));
+        const parts = [
+          `${snoozed.length} email${plural(snoozed.length)} reporté${plural(snoozed.length)}`,
+        ];
+        if (protectedSkipped)
+          parts.push(
+            `${protectedSkipped} protégé${plural(protectedSkipped)} ignoré${plural(protectedSkipped)}`,
+          );
+        toast.success(parts.join(" · "));
         if (failed) {
-          toast.error(`${failed} email${plural(failed)} n'${failed > 1 ? 'ont' : 'a'} pas pu être reporté${plural(failed)}`);
+          toast.error(
+            `${failed} email${plural(failed)} n'${failed > 1 ? "ont" : "a"} pas pu être reporté${plural(failed)}`,
+          );
         }
       } finally {
         setBulkBusy(false);
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [selectedEmails]
+    [selectedEmails],
   );
 
   // Direct action on a single email (used by reader buttons + keyboard).
@@ -1004,20 +1245,27 @@ function Inbox() {
     try {
       const { data } = await emailService.action(email.messageId, action);
       plan.settle(email.messageId);
-      if (data?.status === 'already') {
+      if (data?.status === "already") {
         // It had already left the inbox (from another device, or a click
         // just before): nothing moved, so nothing to count or undo.
-        toast.success('Ce mail avait déjà quitté la boîte de réception.');
+        toast.success("Ce mail avait déjà quitté la boîte de réception.");
         return;
       }
       bumpGamify(1);
-      undoToast(email.messageId, action, action === 'archive' ? 'Email archivé' : 'Email déplacé vers la corbeille');
+      undoToast(
+        email.messageId,
+        action,
+        action === "archive"
+          ? "Email archivé"
+          : "Email déplacé vers la corbeille",
+      );
     } catch (err) {
       // The server's sentence. A mailbox changed since the page was loaded is
       // loaded again as a whole (whenMailboxChanged): this list is not
       // refreshed nor the row put back, they are the other mailbox's.
       showMailboxError(err, "L'action a échoué");
-      if (!isMailboxChanged(err)) fetchData({ forceRefresh: true, sync: false });
+      if (!isMailboxChanged(err))
+        fetchData({ forceRefresh: true, sync: false });
     }
   };
 
@@ -1034,7 +1282,11 @@ function Inbox() {
       toast.success(actionMeta(action).past, { duration: 1800 });
       if (!leavesList(action, activeQuery)) return;
       removeEmails(email.messageId);
-      setSelectedEmail((prev) => (prev && prev.messageId === email.messageId ? { ...prev, ...optimistic } : prev));
+      setSelectedEmail((prev) =>
+        prev && prev.messageId === email.messageId
+          ? { ...prev, ...optimistic }
+          : prev,
+      );
     };
     // Over IMAP the batch route does not exist yet (501), while the single
     // action does read, unread and the star: that one is used there, and
@@ -1046,7 +1298,8 @@ function Inbox() {
         await emailService.action(email.messageId, action);
         settle();
       } catch (err) {
-        if (rollback && !isMailboxChanged(err)) patchEmail(email.messageId, rollback);
+        if (rollback && !isMailboxChanged(err))
+          patchEmail(email.messageId, rollback);
         showMailboxError(err, "L'action a échoué");
         // 404: it is no longer in the inbox (moved from another device):
         // the row goes, as it would at the next sync.
@@ -1055,19 +1308,27 @@ function Inbox() {
       return;
     }
     try {
-      const { data } = await emailService.batchAction([email.messageId], action);
+      const { data } = await emailService.batchAction(
+        [email.messageId],
+        action,
+      );
       // The endpoint answers 200 while counting per-message failures, so a
       // rejected promise is not the only failure mode: without this the UI
       // announced "Lu" for a message Gmail had refused to touch, and the
       // optimistic patch was never rolled back.
       if (!(data.applied || []).length) {
         if (rollback) patchEmail(email.messageId, rollback);
-        toast.error(data.protectedSkipped ? 'Expéditeur protégé : action ignorée.' : "L'action a échoué");
+        toast.error(
+          data.protectedSkipped
+            ? "Expéditeur protégé : action ignorée."
+            : "L'action a échoué",
+        );
         return;
       }
       settle();
     } catch (err) {
-      if (rollback && !isMailboxChanged(err)) patchEmail(email.messageId, rollback);
+      if (rollback && !isMailboxChanged(err))
+        patchEmail(email.messageId, rollback);
       showMailboxError(err, "L'action a échoué");
     }
   };
@@ -1087,18 +1348,19 @@ function Inbox() {
       // Over IMAP the mail had already left the inbox (reported a moment ago,
       // or moved by another mail program): nothing was reported, so the
       // screen does not say it was.
-      if (data?.status === 'already') {
+      if (data?.status === "already") {
         toast.info("Ce mail n'est plus dans votre boîte de réception.");
         return;
       }
       // `custom` rather than the instant itself: an exact wake time is personal
       // data and product analytics only needs to know the affordance was used.
-      track('snooze', { preset: choice.preset || 'custom' });
+      track("snooze", { preset: choice.preset || "custom" });
       bumpGamify(1);
-      toast.success('Email reporté, il reviendra au bon moment');
+      toast.success("Email reporté, il reviendra au bon moment");
     } catch (err) {
-      showMailboxError(err, 'Report impossible. Réessayez.');
-      if (!isMailboxChanged(err)) fetchData({ forceRefresh: true, sync: false });
+      showMailboxError(err, "Report impossible. Réessayez.");
+      if (!isMailboxChanged(err))
+        fetchData({ forceRefresh: true, sync: false });
     }
   };
 
@@ -1108,15 +1370,19 @@ function Inbox() {
     setTriageMode(true);
     setTriageIndex(0);
     setTriageIds([...selectedEmails]);
-    const first = emails.find((e) => e.messageId === selectedEmails[0]) || { messageId: selectedEmails[0] };
+    const first = emails.find((e) => e.messageId === selectedEmails[0]) || {
+      messageId: selectedEmails[0],
+    };
     setSelectedEmail(first);
-    track('step_triage_start', { count: selectedEmails.length });
-    setAnnouncement(`Tri pas-à-pas démarré pour ${selectedEmails.length} emails`);
+    track("step_triage_start", { count: selectedEmails.length });
+    setAnnouncement(
+      `Tri pas-à-pas démarré pour ${selectedEmails.length} emails`,
+    );
   };
 
   const handleExitTriage = useCallback(() => {
     setTriageMode(false);
-    setAnnouncement('Tri pas-à-pas terminé');
+    setAnnouncement("Tri pas-à-pas terminé");
   }, []);
 
   const handleTriageNext = useCallback(() => {
@@ -1124,7 +1390,9 @@ function Inbox() {
       const nextIdx = triageIndex + 1;
       setTriageIndex(nextIdx);
       const nextId = triageIds[nextIdx];
-      const nextEmail = emails.find((e) => e.messageId === nextId) || { messageId: nextId };
+      const nextEmail = emails.find((e) => e.messageId === nextId) || {
+        messageId: nextId,
+      };
       setSelectedEmail(nextEmail);
     }
   }, [triageIndex, triageIds, emails]);
@@ -1134,7 +1402,9 @@ function Inbox() {
       const prevIdx = triageIndex - 1;
       setTriageIndex(prevIdx);
       const prevId = triageIds[prevIdx];
-      const prevEmail = emails.find((e) => e.messageId === prevId) || { messageId: prevId };
+      const prevEmail = emails.find((e) => e.messageId === prevId) || {
+        messageId: prevId,
+      };
       setSelectedEmail(prevEmail);
     }
   }, [triageIndex, triageIds, emails]);
@@ -1143,7 +1413,9 @@ function Inbox() {
     async (action) => {
       const currentId = triageIds[triageIndex];
       if (!currentId) return;
-      const cur = emails.find((e) => e.messageId === currentId) || { messageId: currentId };
+      const cur = emails.find((e) => e.messageId === currentId) || {
+        messageId: currentId,
+      };
 
       directAction(cur, action);
 
@@ -1154,54 +1426,67 @@ function Inbox() {
       if (nextIds.length === 0) {
         setTriageMode(false);
         setSelectedEmail(null);
-        toast.success('Tri terminé ! Tous les emails sélectionnés ont été traités.');
+        toast.success(
+          "Tri terminé ! Tous les emails sélectionnés ont été traités.",
+        );
         return;
       }
 
       const nextIdx = Math.min(triageIndex, nextIds.length - 1);
       setTriageIndex(nextIdx);
       const nextId = nextIds[nextIdx];
-      const nextEmail = emails.find((e) => e.messageId === nextId) || { messageId: nextId };
+      const nextEmail = emails.find((e) => e.messageId === nextId) || {
+        messageId: nextId,
+      };
       setSelectedEmail(nextEmail);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [triageIds, triageIndex, emails, directAction]
+    [triageIds, triageIndex, emails, directAction],
   );
 
-  const handleTriageKeep = useCallback(() => {
-    const currentId = triageIds[triageIndex];
-    if (!currentId) return;
-    const cur = emails.find((e) => e.messageId === currentId) || { messageId: currentId };
+  const handleTriageKeep = useCallback(
+    () => {
+      const currentId = triageIds[triageIndex];
+      if (!currentId) return;
+      const cur = emails.find((e) => e.messageId === currentId) || {
+        messageId: currentId,
+      };
 
-    flagAction(cur, 'read');
+      flagAction(cur, "read");
 
-    setSelectedEmails((prev) => prev.filter((id) => id !== currentId));
-    const nextIds = triageIds.filter((id) => id !== currentId);
-    setTriageIds(nextIds);
-    toast.info('Email conservé dans la boîte');
+      setSelectedEmails((prev) => prev.filter((id) => id !== currentId));
+      const nextIds = triageIds.filter((id) => id !== currentId);
+      setTriageIds(nextIds);
+      toast.info("Email conservé dans la boîte");
 
-    if (nextIds.length === 0) {
-      setTriageMode(false);
-      setSelectedEmail(null);
-      toast.success('Tri terminé ! Tous les emails sélectionnés ont été traités.');
-      return;
-    }
+      if (nextIds.length === 0) {
+        setTriageMode(false);
+        setSelectedEmail(null);
+        toast.success(
+          "Tri terminé ! Tous les emails sélectionnés ont été traités.",
+        );
+        return;
+      }
 
-    const nextIdx = Math.min(triageIndex, nextIds.length - 1);
-    setTriageIndex(nextIdx);
-    const nextId = nextIds[nextIdx];
-    const nextEmail = emails.find((e) => e.messageId === nextId) || { messageId: nextId };
-    setSelectedEmail(nextEmail);
-  },
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  [triageIds, triageIndex, emails, flagAction]
+      const nextIdx = Math.min(triageIndex, nextIds.length - 1);
+      setTriageIndex(nextIdx);
+      const nextId = nextIds[nextIdx];
+      const nextEmail = emails.find((e) => e.messageId === nextId) || {
+        messageId: nextId,
+      };
+      setSelectedEmail(nextEmail);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [triageIds, triageIndex, emails, flagAction],
   );
 
   const handleTriageSnooze = useCallback(
     async (choice) => {
       const currentId = triageIds[triageIndex];
       if (!currentId) return;
-      const cur = emails.find((e) => e.messageId === currentId) || { messageId: currentId };
+      const cur = emails.find((e) => e.messageId === currentId) || {
+        messageId: currentId,
+      };
 
       await handleSnooze(cur, choice);
 
@@ -1212,26 +1497,32 @@ function Inbox() {
       if (nextIds.length === 0) {
         setTriageMode(false);
         setSelectedEmail(null);
-        toast.success('Tri terminé ! Tous les emails sélectionnés ont été traités.');
+        toast.success(
+          "Tri terminé ! Tous les emails sélectionnés ont été traités.",
+        );
         return;
       }
 
       const nextIdx = Math.min(triageIndex, nextIds.length - 1);
       setTriageIndex(nextIdx);
       const nextId = nextIds[nextIdx];
-      const nextEmail = emails.find((e) => e.messageId === nextId) || { messageId: nextId };
+      const nextEmail = emails.find((e) => e.messageId === nextId) || {
+        messageId: nextId,
+      };
       setSelectedEmail(nextEmail);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [triageIds, triageIndex, emails, handleSnooze]
+    [triageIds, triageIndex, emails, handleSnooze],
   );
 
   const handleProtect = async (email) => {
     try {
       const { data } = await protectService.add(email.from);
-      toast.action(`${data.value} est désormais protégé.`, 'Gérer', () => navigate('/settings'));
+      toast.action(`${data.value} est désormais protégé.`, "Gérer", () =>
+        navigate("/settings"),
+      );
     } catch (err) {
-      toast.error(apiError(err, 'Protection impossible.'));
+      toast.error(apiError(err, "Protection impossible."));
     }
   };
 
@@ -1239,25 +1530,36 @@ function Inbox() {
     if (!messageId) return;
     setUnsubscribing(key || messageId);
     try {
-      const { data } = await subscriptionService.unsubscribe(messageId, alsoArchive);
-      const archivedNote = data.archived ? ` · ${data.archived} email${data.archived > 1 ? 's' : ''} archivé${data.archived > 1 ? 's' : ''}` : '';
+      const { data } = await subscriptionService.unsubscribe(
+        messageId,
+        alsoArchive,
+      );
+      const archivedNote = data.archived
+        ? ` · ${data.archived} email${data.archived > 1 ? "s" : ""} archivé${data.archived > 1 ? "s" : ""}`
+        : "";
       if (data.done) {
-        track('unsubscribe', { mode: 'oneclick' });
+        track("unsubscribe", { mode: "oneclick" });
         toast.success(`Désabonné en un clic${archivedNote}`);
       } else if (data.url) {
-        track('unsubscribe', { mode: 'url' });
-        window.open(data.url, '_blank', 'noopener,noreferrer');
-        toast.info(`Page de désabonnement ouverte dans un nouvel onglet${archivedNote}`);
+        track("unsubscribe", { mode: "url" });
+        window.open(data.url, "_blank", "noopener,noreferrer");
+        toast.info(
+          `Page de désabonnement ouverte dans un nouvel onglet${archivedNote}`,
+        );
       } else if (data.mailto) {
-        track('unsubscribe', { mode: 'mailto' });
+        track("unsubscribe", { mode: "mailto" });
         window.location.href = data.mailto;
-        toast.info('Email de désabonnement préparé');
+        toast.info("Email de désabonnement préparé");
       }
       if (data.sender) markUnsubscribed(data.sender);
-      if (alsoArchive || data.archived) fetchData({ forceRefresh: true, sync: false });
+      if (alsoArchive || data.archived)
+        fetchData({ forceRefresh: true, sync: false });
     } catch (err) {
-      if (err.response?.status === 422) toast.error("Cet expéditeur ne propose pas de désabonnement automatique");
-      else showMailboxError(err, 'Désabonnement impossible. Réessayez.');
+      if (err.response?.status === 422)
+        toast.error(
+          "Cet expéditeur ne propose pas de désabonnement automatique",
+        );
+      else showMailboxError(err, "Désabonnement impossible. Réessayez.");
     } finally {
       setUnsubscribing(null);
     }
@@ -1285,14 +1587,22 @@ function Inbox() {
       await senderService.updatePreference(pref.id, {
         autoApply: next,
         defaultAction: pref.defaultAction,
-        defaultLabel: pref.defaultLabel || '',
+        defaultLabel: pref.defaultLabel || "",
       });
       setLocalSenders((prev) =>
-        prev.map((s) => (s.senderEmail === sender.senderEmail ? { ...s, preference: { ...pref, autoApply: next } } : s))
+        prev.map((s) =>
+          s.senderEmail === sender.senderEmail
+            ? { ...s, preference: { ...pref, autoApply: next } }
+            : s,
+        ),
       );
-      toast.success(next ? 'Auto-pilote activé pour cet expéditeur' : 'Auto-pilote désactivé');
+      toast.success(
+        next
+          ? "Auto-pilote activé pour cet expéditeur"
+          : "Auto-pilote désactivé",
+      );
     } catch (err) {
-      toast.error('Mise à jour impossible');
+      toast.error("Mise à jour impossible");
     }
   };
 
@@ -1301,38 +1611,44 @@ function Inbox() {
     const meta = actionMeta(action);
     const ok = await confirm({
       title: `${meta.label} tous les emails de ${who} ?`,
-      message: `${sender.emailCount} email${sender.emailCount > 1 ? 's' : ''} déjà reçu${sender.emailCount > 1 ? 's' : ''} ${meta.destructive ? 'partiront à la corbeille' : 'seront archivés'}.`,
+      message: `${sender.emailCount} email${sender.emailCount > 1 ? "s" : ""} déjà reçu${sender.emailCount > 1 ? "s" : ""} ${meta.destructive ? "partiront à la corbeille" : "seront archivés"}.`,
       detail: meta.destructive
         ? "Cette action porte sur tout l'historique de cet expéditeur, pas seulement les emails affichés."
-        : 'Les futurs emails ne sont pas concernés : pour cela, créez une règle.',
+        : "Les futurs emails ne sont pas concernés : pour cela, créez une règle.",
       confirmLabel: meta.label,
       danger: meta.destructive,
-      typeToConfirm: meta.destructive ? 'supprimer' : null,
+      typeToConfirm: meta.destructive ? "supprimer" : null,
     });
     if (!ok) return;
 
     try {
-      const response = await aiService.applyBulk(sender.senderEmail, action, sender.preference?.defaultLabel || '');
-      track('bulk_by_sender', { action, applied: response.data.applied || 0 });
+      const response = await aiService.applyBulk(
+        sender.senderEmail,
+        action,
+        sender.preference?.defaultLabel || "",
+      );
+      track("bulk_by_sender", { action, applied: response.data.applied || 0 });
       bumpGamify(response.data.applied || 0);
-      toast.success(`${response.data.applied} email${response.data.applied > 1 ? 's' : ''} traité${response.data.applied > 1 ? 's' : ''}`);
+      toast.success(
+        `${response.data.applied} email${response.data.applied > 1 ? "s" : ""} traité${response.data.applied > 1 ? "s" : ""}`,
+      );
       fetchData({ forceRefresh: true, sync: false });
     } catch (err) {
-      showMailboxError(err, 'Traitement en masse impossible');
+      showMailboxError(err, "Traitement en masse impossible");
     }
   };
 
   const handleCreateSenderRule = async (sender) => {
     try {
-      await senderService.createRule(sender.senderEmail, 'archive');
-      track('rule_created', { source: 'sender' });
+      await senderService.createRule(sender.senderEmail, "archive");
+      track("rule_created", { source: "sender" });
       toast.action(
         `Règle créée : les emails de ${sender.senderName || sender.senderEmail} seront archivés.`,
-        'Voir les règles',
-        () => navigate('/rules')
+        "Voir les règles",
+        () => navigate("/rules"),
       );
     } catch (err) {
-      toast.error(apiError(err, 'Création de la règle impossible'));
+      toast.error(apiError(err, "Création de la règle impossible"));
     }
   };
 
@@ -1341,16 +1657,21 @@ function Inbox() {
   // optimistic patch (read, starred) landed in the list and left the reader
   // showing the old state, so its own favourite toggle never flipped.
   const openEmail = selectedEmail
-    ? emails.find((e) => e.messageId === selectedEmail.messageId) || selectedEmail
+    ? emails.find((e) => e.messageId === selectedEmail.messageId) ||
+      selectedEmail
     : null;
 
   // --- Keyboard shortcuts --------------------------------------------------
   useEffect(() => {
     const onKey = (e) => {
       const el = document.activeElement;
-      const typing = el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
+      const typing =
+        el &&
+        (el.tagName === "INPUT" ||
+          el.tagName === "TEXTAREA" ||
+          el.isContentEditable);
 
-      if (e.key === 'Escape') {
+      if (e.key === "Escape") {
         // Escape inside a field means "leave this field", not "throw away my
         // selection": pressing it in the search box used to silently discard
         // everything the user had ticked.
@@ -1372,48 +1693,61 @@ function Inbox() {
 
       // In triage mode, single keystrokes act on the currently inspected email
       if (triageMode && openEmail) {
-        if (e.key === 'e' || e.key === 'E') {
+        if (e.key === "e" || e.key === "E") {
           e.preventDefault();
-          handleTriageAction('archive');
+          handleTriageAction("archive");
           return;
         }
-        if (e.key === '#' || e.key === 'Delete' || e.key === 'Backspace') {
+        if (e.key === "#" || e.key === "Delete" || e.key === "Backspace") {
           e.preventDefault();
-          handleTriageAction('delete');
+          handleTriageAction("delete");
           return;
         }
-        if (e.key === 'c' || e.key === 'C') {
+        if (e.key === "c" || e.key === "C") {
           e.preventDefault();
           handleTriageKeep();
           return;
         }
-        if (e.key === 'i' || e.key === 'I') {
+        if (e.key === "i" || e.key === "I") {
           e.preventDefault();
           handleAiAnalyzeSingle(openEmail);
           return;
         }
-        if (e.key === 'j' || e.key === 'ArrowRight') {
+        if (e.key === "j" || e.key === "ArrowRight") {
           e.preventDefault();
           handleTriageNext();
           return;
         }
-        if (e.key === 'k' || e.key === 'ArrowLeft') {
+        if (e.key === "k" || e.key === "ArrowLeft") {
           e.preventDefault();
           handleTriagePrev();
           return;
         }
       }
 
-      if (openEmail && (e.key === 'i' || e.key === 'I')) {
+      if (openEmail && (e.key === "i" || e.key === "I")) {
         e.preventDefault();
         handleAiAnalyzeSingle(openEmail);
         return;
       }
-      if (e.key === '?') { setShowShortcuts((s) => !s); return; }
-      if (e.key === '/') { e.preventDefault(); searchRef.current?.focus(); return; }
-      if (e.key === 'r') { handleSync(); return; }
-      if (e.key === 'a' && plan.totals.sure > 0) { plan.applyAll(); return; }
-      if (view !== 'emails' || emails.length === 0) return;
+      if (e.key === "?") {
+        setShowShortcuts((s) => !s);
+        return;
+      }
+      if (e.key === "/") {
+        e.preventDefault();
+        searchRef.current?.focus();
+        return;
+      }
+      if (e.key === "r") {
+        handleSync();
+        return;
+      }
+      if (e.key === "a" && plan.totals.sure > 0) {
+        plan.applyAll();
+        return;
+      }
+      if (view !== "emails" || emails.length === 0) return;
 
       const cur = emails[focusedIndex];
       // Archiving removes the row, so the same index now points at the NEXT
@@ -1421,61 +1755,83 @@ function Inbox() {
       const stay = () => setFocusedIndex((i) => Math.min(i, emails.length - 2));
 
       switch (e.key) {
-        case 'j':
+        case "j":
           e.preventDefault();
-          setFocusedIndex((i) => Math.min((i < 0 ? -1 : i) + 1, emails.length - 1));
+          setFocusedIndex((i) =>
+            Math.min((i < 0 ? -1 : i) + 1, emails.length - 1),
+          );
           break;
-        case 'k':
+        case "k":
           e.preventDefault();
           setFocusedIndex((i) => Math.max((i < 0 ? 1 : i) - 1, 0));
           break;
-        case 'Enter':
+        case "Enter":
           if (cur) setSelectedEmail(cur);
           break;
-        case 'x':
+        case "x":
           if (cur) handleSelectEmail(cur);
           break;
-        case 'e':
-          if (cur) { directAction(cur, 'archive'); stay(); }
+        case "e":
+          if (cur) {
+            directAction(cur, "archive");
+            stay();
+          }
           break;
-        case 'u':
-          if (cur) flagAction(cur, 'read');
+        case "u":
+          if (cur) flagAction(cur, "read");
           break;
-        case 's':
-          if (cur && known) flagAction(cur, 'star');
+        case "s":
+          if (cur && known) flagAction(cur, "star");
           break;
         // '#' is Gmail's delete key but needs Alt+3 on a French AZERTY layout,
         // and Alt-modified events are filtered out above, so it was simply
         // unreachable for the app's own audience. Delete/Backspace work anywhere.
-        case '#':
-        case 'Delete':
-        case 'Backspace':
-          if (cur) { e.preventDefault(); directAction(cur, 'delete'); stay(); }
+        case "#":
+        case "Delete":
+        case "Backspace":
+          if (cur) {
+            e.preventDefault();
+            directAction(cur, "delete");
+            stay();
+          }
           break;
         default:
           break;
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [emails, focusedIndex, view, plan, selectedEmail, selectedEmails, triageMode, triageIndex, triageIds, openEmail, fullFeatures, known]);
+  }, [
+    emails,
+    focusedIndex,
+    view,
+    plan,
+    selectedEmail,
+    selectedEmails,
+    triageMode,
+    triageIndex,
+    triageIds,
+    openEmail,
+    fullFeatures,
+    known,
+  ]);
 
-  const allSelected = emails.length > 0 && selectedEmails.length === emails.length;
+  const allSelected =
+    emails.length > 0 && selectedEmails.length === emails.length;
   const goalHit = gamify.today >= gamify.goal;
   const hasSelection = selectedEmails.length > 0;
   rowRefs.current = [];
 
   const activeFilter = quickFilters.find((f) => f.query === activeQuery);
 
-
-
   const openEmailSuggestion = openEmail
     ? suggestions.find((s) => s.emailId === openEmail.messageId)
     : null;
   // A label waits until the mailbox is known: shown with its reason and
   // "Ignorer", without the button.
-  const openSuggestionApplicable = !openEmailSuggestion || canApplyVerdict(openEmailSuggestion.action, known);
+  const openSuggestionApplicable =
+    !openEmailSuggestion || canApplyVerdict(openEmailSuggestion.action, known);
 
   // One element, rendered into whichever of the two containers the breakpoint
   // shows. Only one is ever visible, so React mounts a single EmailReader.
@@ -1487,16 +1843,33 @@ function Inbox() {
         if (triageMode) setTriageMode(false);
       }}
       onRead={(id) => patchEmail(id, { isRead: true })}
-      onArchive={() => (triageMode ? handleTriageAction('archive') : handleReaderAction(openEmail, 'archive'))}
-      onDelete={() => (triageMode ? handleTriageAction('delete') : handleReaderAction(openEmail, 'delete'))}
+      onArchive={() =>
+        triageMode
+          ? handleTriageAction("archive")
+          : handleReaderAction(openEmail, "archive")
+      }
+      onDelete={() =>
+        triageMode
+          ? handleTriageAction("delete")
+          : handleReaderAction(openEmail, "delete")
+      }
       onSnooze={
-        can('snooze') ? (choice) => (triageMode ? handleTriageSnooze(choice) : handleSnooze(openEmail, choice)) : undefined
+        can("snooze")
+          ? (choice) =>
+              triageMode
+                ? handleTriageSnooze(choice)
+                : handleSnooze(openEmail, choice)
+          : undefined
       }
       onFlag={(action) => flagAction(openEmail, action)}
       canStar={known}
       hasLabels={fullFeatures}
       onProtect={() => handleProtect(openEmail)}
-      onUnsubscribe={can('unsubscribe') ? () => handleUnsubscribe({ messageId: openEmail.messageId }) : undefined}
+      onUnsubscribe={
+        can("unsubscribe")
+          ? () => handleUnsubscribe({ messageId: openEmail.messageId })
+          : undefined
+      }
       unsubscribing={unsubscribing === openEmail.messageId}
       aiSuggestion={openEmailSuggestion}
       onAiAnalyze={handleAiAnalyzeSingle}
@@ -1504,7 +1877,11 @@ function Inbox() {
       folders={isImap}
       suggestionHeld={!openSuggestionApplicable}
       onApplySuggestion={
-        openSuggestionApplicable ? (triageMode ? handleTriageApplySuggestion : handleApplySuggestion) : undefined
+        openSuggestionApplicable
+          ? triageMode
+            ? handleTriageApplySuggestion
+            : handleApplySuggestion
+          : undefined
       }
       onRejectSuggestion={handleRejectSuggestion}
       triage={
@@ -1530,13 +1907,20 @@ function Inbox() {
   // The search box and the two tools beside it, shared by the classic command
   // bar and the hotel's floor head.
   const searchForm = (
-    <form onSubmit={handleSearch} className="relative flex-1 sm:flex-none" role="search">
-      <Search size={18} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-subtle" />
+    <form
+      onSubmit={handleSearch}
+      className="relative flex-1 sm:flex-none"
+      role="search"
+    >
+      <Search
+        size={18}
+        className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-subtle"
+      />
       <input
         ref={searchRef}
         value={searchQuery}
         onChange={(e) => setSearchQuery(e.target.value)}
-        placeholder={hotel ? 'Rechercher ( / )' : 'Rechercher...  ( / )'}
+        placeholder={hotel ? "Rechercher ( / )" : "Rechercher...  ( / )"}
         aria-label="Rechercher dans la boîte de réception"
         className="input w-full pl-10 pr-9 sm:w-64"
       />
@@ -1554,11 +1938,22 @@ function Inbox() {
   );
   const toolButtons = (
     <>
-      <button onClick={() => setShowShortcuts(true)} className="btn-secondary btn-icon" aria-label="Raccourcis clavier" title="Raccourcis clavier (?)">
+      <button
+        onClick={() => setShowShortcuts(true)}
+        className="btn-secondary btn-icon"
+        aria-label="Raccourcis clavier"
+        title="Raccourcis clavier (?)"
+      >
         <Keyboard size={18} />
       </button>
-      <button onClick={handleSync} disabled={syncing} className="btn-secondary btn-icon" aria-label="Synchroniser" title="Synchroniser (r)">
-        <Refresh size={18} className={syncing ? 'animate-spin' : ''} />
+      <button
+        onClick={handleSync}
+        disabled={syncing}
+        className="btn-secondary btn-icon"
+        aria-label="Synchroniser"
+        title="Synchroniser (r)"
+      >
+        <Refresh size={18} className={syncing ? "animate-spin" : ""} />
       </button>
     </>
   );
@@ -1575,12 +1970,12 @@ function Inbox() {
           sub={
             stats
               ? [
-                  `${formatNumber(stats.unreadCount)} non lu${stats.unreadCount > 1 ? 's' : ''}`,
+                  `${formatNumber(stats.unreadCount)} non lu${stats.unreadCount > 1 ? "s" : ""}`,
                   plan.totals.toTidy > 0 && `${plan.totals.toTidy} à ranger`,
                 ]
                   .filter(Boolean)
-                  .join(', ')
-              : 'Synchronisez pour commencer le tri.'
+                  .join(", ")
+              : "Synchronisez pour commencer le tri."
           }
         >
           {searchForm}
@@ -1594,8 +1989,8 @@ function Inbox() {
             </h1>
             <p className="mt-0.5 text-sm text-muted">
               {stats?.inboxCount
-                ? `${formatNumber(stats.inboxCount)} email${stats.inboxCount > 1 ? 's' : ''} en attente de tri.`
-                : 'Synchronisez pour commencer le tri intelligent.'}
+                ? `${formatNumber(stats.inboxCount)} email${stats.inboxCount > 1 ? "s" : ""} en attente de tri.`
+                : "Synchronisez pour commencer le tri intelligent."}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -1608,49 +2003,92 @@ function Inbox() {
       {/* Stats: each one is also the filter it describes */}
       {stats &&
         (hotel ? (
-          <HotelStats stats={stats} cards={statCards} activeQuery={activeQuery} onPick={runQuery} formatNumber={formatNumber} />
+          <HotelStats
+            stats={stats}
+            cards={statCards}
+            activeQuery={activeQuery}
+            onPick={runQuery}
+            formatNumber={formatNumber}
+          />
         ) : (
-            <div className={cn('mb-4 grid grid-cols-2 gap-2.5', statCards.length > 2 ? 'sm:grid-cols-4' : 'sm:grid-cols-2')}>
-              {statCards.map(({ key, label, tone, Icon, query }) => (
-                <button
-                  key={key}
-                  onClick={() => runQuery(query)}
-                  aria-pressed={activeQuery === query}
+          <div
+            className={cn(
+              "mb-4 grid grid-cols-2 gap-2.5",
+              statCards.length > 2 ? "sm:grid-cols-4" : "sm:grid-cols-2",
+            )}
+          >
+            {statCards.map(({ key, label, tone, Icon, query }) => (
+              <button
+                key={key}
+                onClick={() => runQuery(query)}
+                aria-pressed={activeQuery === query}
+                className={cn(
+                  "card flex items-center gap-3 p-3 text-left transition-colors hover:border-ink-300",
+                  activeQuery === query &&
+                    "border-brand-500 ring-1 ring-brand-500",
+                )}
+              >
+                <span
                   className={cn(
-                    'card flex items-center gap-3 p-3 text-left transition-colors hover:border-ink-300',
-                    activeQuery === query && 'border-brand-500 ring-1 ring-brand-500'
+                    "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface-sunken",
+                    tone,
                   )}
                 >
-                  <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface-sunken', tone)}>
-                    <Icon size={18} />
+                  <Icon size={18} />
+                </span>
+                <span className="min-w-0">
+                  <span
+                    className={cn(
+                      "block font-display text-lg font-extrabold leading-none",
+                      tone,
+                    )}
+                  >
+                    {formatNumber(stats[key])}
                   </span>
-                  <span className="min-w-0">
-                    <span className={cn('block font-display text-lg font-extrabold leading-none', tone)}>
-                      {formatNumber(stats[key])}
-                    </span>
-                    <span className="mt-1 block truncate text-xs font-medium text-muted">{label}</span>
+                  <span className="mt-1 block truncate text-xs font-medium text-muted">
+                    {label}
                   </span>
-                </button>
-              ))}
-            </div>
+                </span>
+              </button>
+            ))}
+          </div>
         ))}
 
       {/* Streak, folded into one compact strip. It used to occupy a full card
           of its own above the fold, pushing the first actual email off screen. */}
       <div className="card mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5">
         <span className="flex items-center gap-2">
-          <Flame size={16} className={gamify.streak > 0 ? 'text-caution-600' : 'text-subtle'} />
+          <Flame
+            size={16}
+            className={gamify.streak > 0 ? "text-caution-600" : "text-subtle"}
+          />
           <span className="text-sm font-bold text-ink-900">
-            {gamify.streak > 0 ? `Série de ${gamify.streak} j` : 'Lancez votre série'}
+            {gamify.streak > 0
+              ? `Série de ${gamify.streak} j`
+              : "Lancez votre série"}
           </span>
         </span>
         <div className="flex min-w-[140px] flex-1 items-center gap-2">
-          <Progress value={gamify.today} max={gamify.goal} tone={goalHit ? 'positive' : 'brand'} label="Objectif du jour" />
-          <span className={cn('shrink-0 text-xs font-semibold', goalHit ? 'text-positive-700' : 'text-muted')}>
+          <Progress
+            value={gamify.today}
+            max={gamify.goal}
+            tone={goalHit ? "positive" : "brand"}
+            label="Objectif du jour"
+          />
+          <span
+            className={cn(
+              "shrink-0 text-xs font-semibold",
+              goalHit ? "text-positive-700" : "text-muted",
+            )}
+          >
             {gamify.today}/{gamify.goal}
           </span>
         </div>
-        {goalHit && <span className="text-xs font-semibold text-positive-700">Objectif atteint 🎉</span>}
+        {goalHit && (
+          <span className="text-xs font-semibold text-positive-700">
+            Objectif atteint 🎉
+          </span>
+        )}
       </div>
 
       {/* View toggle + primary action */}
@@ -1659,40 +2097,63 @@ function Inbox() {
             the whole page wider than a 390px phone, and the browser widened the
             layout viewport to match: every fixed toast, "Annuler" included, was
             laid out off the bottom of the screen. */}
-        <div className="inline-flex max-w-full overflow-x-auto rounded-xl border border-hairline bg-surface p-1 shadow-soft" role="tablist">
+        <div
+          className="inline-flex max-w-full overflow-x-auto rounded-xl border border-hairline bg-surface p-1 shadow-soft"
+          role="tablist"
+        >
           {/* The Abonnements tab exists to unsubscribe, which an IMAP mailbox
               cannot do yet: the tab is hidden there rather than left as a list
               with nothing to press. */}
           {[
-            { id: 'emails', label: 'Emails', Icon: InboxIcon },
-            { id: 'senders', label: `Expéditeurs · ${localSenders.length}`, Icon: Users },
-            can('unsubscribe') && { id: 'subs', label: `Abonnements · ${activeSubs.length}`, Icon: BellOff },
-          ].filter(Boolean).map(({ id, label, Icon }) => (
-            <button
-              key={id}
-              role="tab"
-              aria-selected={view === id}
-              onClick={() => setView(id)}
-              className={cn(
-                'flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-sm font-semibold transition-colors sm:px-3',
-                view === id ? 'bg-brand-fill text-white shadow-soft' : 'text-muted hover:text-ink-900'
-              )}
-            >
-              <Icon size={16} className="hidden sm:block" /> {label}
-            </button>
-          ))}
+            { id: "emails", label: "Emails", Icon: InboxIcon },
+            {
+              id: "senders",
+              label: `Expéditeurs · ${localSenders.length}`,
+              Icon: Users,
+            },
+            can("unsubscribe") && {
+              id: "subs",
+              label: `Abonnements · ${activeSubs.length}`,
+              Icon: BellOff,
+            },
+          ]
+            .filter(Boolean)
+            .map(({ id, label, Icon }) => (
+              <button
+                key={id}
+                role="tab"
+                aria-selected={view === id}
+                onClick={() => setView(id)}
+                className={cn(
+                  "flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-sm font-semibold transition-colors sm:px-3",
+                  view === id
+                    ? "bg-brand-fill text-white shadow-soft"
+                    : "text-muted hover:text-ink-900",
+                )}
+              >
+                <Icon size={16} className="hidden sm:block" /> {label}
+              </button>
+            ))}
         </div>
 
-        {view === 'emails' && (
-          <button onClick={handleAnalyze} disabled={analyzing} className="btn-primary ml-auto">
+        {view === "emails" && (
+          <button
+            onClick={handleAnalyze}
+            disabled={analyzing}
+            className="btn-primary ml-auto"
+          >
             {analyzing ? <Spinner size={18} /> : <Sparkles size={18} />}
-            {analyzing ? 'Analyse...' : hasSelection ? `Trier avec l'IA · ${selectedEmails.length}` : 'Trier ma boîte'}
+            {analyzing
+              ? "Analyse..."
+              : hasSelection
+                ? `Trier avec l'IA · ${selectedEmails.length}`
+                : "Trier ma boîte"}
           </button>
         )}
       </div>
 
       {/* Quick filters */}
-      {view === 'emails' &&
+      {view === "emails" &&
         (hotel ? (
           <HotelFilters
             filters={quickFilters}
@@ -1701,81 +2162,94 @@ function Inbox() {
             activeFilter={activeFilter}
             defaultQuery={DEFAULT_QUERY}
             isSaved={isSaved}
-            onFilter={(query) => { setSearchQuery(''); runQuery(query); }}
+            onFilter={(query) => {
+              setSearchQuery("");
+              runQuery(query);
+            }}
             onSaved={runSavedSearch}
             onRemoveSaved={removeSavedSearch}
             onSave={() => setSavingSearch(activeQuery)}
             onClear={clearSearch}
           />
         ) : (
-            <div className="mb-4 flex flex-wrap items-center gap-1.5">
-              <Filter size={14} className="text-subtle" aria-hidden />
-              {quickFilters.map(({ id, label, query }) => (
-                <button
-                  key={id}
-                  onClick={() => { setSearchQuery(''); runQuery(query); }}
-                  aria-pressed={activeQuery === query}
-                  className={cn(
-                    'chip transition-colors',
-                    activeQuery === query
-                      ? 'bg-brand-fill text-white'
-                      : 'bg-ink-100 text-ink-700 hover:bg-ink-200'
-                  )}
-                >
-                  {label}
-                </button>
-              ))}
-              {/* Les recherches de l'utilisateur, à la suite des filtres intégrés :
+          <div className="mb-4 flex flex-wrap items-center gap-1.5">
+            <Filter size={14} className="text-subtle" aria-hidden />
+            {quickFilters.map(({ id, label, query }) => (
+              <button
+                key={id}
+                onClick={() => {
+                  setSearchQuery("");
+                  runQuery(query);
+                }}
+                aria-pressed={activeQuery === query}
+                className={cn(
+                  "chip transition-colors",
+                  activeQuery === query
+                    ? "bg-brand-fill text-white"
+                    : "bg-ink-100 text-ink-700 hover:bg-ink-200",
+                )}
+              >
+                {label}
+              </button>
+            ))}
+            {/* Les recherches de l'utilisateur, à la suite des filtres intégrés :
                   ce sont les mêmes objets pour qui les utilise, une requête à un
                   clic. Seul le nom vient de lui. */}
-              {savedSearches.map((s) => (
-                <span
-                  key={s.id}
-                  className={cn(
-                    'chip group transition-colors',
-                    activeQuery === s.query ? 'bg-brand-fill text-white' : 'bg-brand-50 text-brand-700 hover:bg-brand-100'
-                  )}
+            {savedSearches.map((s) => (
+              <span
+                key={s.id}
+                className={cn(
+                  "chip group transition-colors",
+                  activeQuery === s.query
+                    ? "bg-brand-fill text-white"
+                    : "bg-brand-50 text-brand-700 hover:bg-brand-100",
+                )}
+              >
+                <button
+                  onClick={() => runSavedSearch(s)}
+                  aria-pressed={activeQuery === s.query}
+                  title={s.query}
+                  className="flex items-center gap-1.5"
                 >
-                  <button
-                    onClick={() => runSavedSearch(s)}
-                    aria-pressed={activeQuery === s.query}
-                    title={s.query}
-                    className="flex items-center gap-1.5"
-                  >
-                    <Search size={12} /> {s.name}
-                  </button>
-                  <button
-                    onClick={() => removeSavedSearch(s)}
-                    aria-label={`Supprimer la recherche « ${s.name} »`}
-                    className="ml-0.5 rounded-full p-0.5 opacity-0 transition-opacity hover:bg-brand-200 focus:opacity-100 group-hover:opacity-100"
-                  >
-                    <X size={12} />
-                  </button>
-                </span>
-              ))}
+                  <Search size={12} /> {s.name}
+                </button>
+                <button
+                  onClick={() => removeSavedSearch(s)}
+                  aria-label={`Supprimer la recherche « ${s.name} »`}
+                  className="ml-0.5 rounded-full p-0.5 opacity-0 transition-opacity hover:bg-brand-200 focus:opacity-100 group-hover:opacity-100"
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            ))}
 
-              {!activeFilter && activeQuery !== DEFAULT_QUERY && (
-                <span className="chip bg-brand-50 text-brand-700">
-                  <Search size={12} /> {activeQuery.replace(`${DEFAULT_QUERY} `, '')}
-                  {/* Une recherche qu'on vient d'écrire ne vaut souvent d'être
+            {!activeFilter && activeQuery !== DEFAULT_QUERY && (
+              <span className="chip bg-brand-50 text-brand-700">
+                <Search size={12} />{" "}
+                {activeQuery.replace(`${DEFAULT_QUERY} `, "")}
+                {/* Une recherche qu'on vient d'écrire ne vaut souvent d'être
                       gardée qu'une fois qu'elle a donné le bon résultat : le bouton
                       est donc ici, sur le filtre actif, et pas dans le champ. */}
-                  {!isSaved(activeQuery) && (
-                    <button
-                      onClick={() => setSavingSearch(activeQuery)}
-                      aria-label="Enregistrer cette recherche"
-                      title="Enregistrer cette recherche"
-                      className="ml-0.5 rounded-full p-0.5 hover:bg-brand-100"
-                    >
-                      <Star size={12} />
-                    </button>
-                  )}
-                  <button onClick={clearSearch} aria-label="Effacer le filtre" className="ml-0.5 rounded-full p-0.5 hover:bg-brand-100">
-                    <X size={12} />
+                {!isSaved(activeQuery) && (
+                  <button
+                    onClick={() => setSavingSearch(activeQuery)}
+                    aria-label="Enregistrer cette recherche"
+                    title="Enregistrer cette recherche"
+                    className="ml-0.5 rounded-full p-0.5 hover:bg-brand-100"
+                  >
+                    <Star size={12} />
                   </button>
-                </span>
-              )}
-            </div>
+                )}
+                <button
+                  onClick={clearSearch}
+                  aria-label="Effacer le filtre"
+                  className="ml-0.5 rounded-full p-0.5 hover:bg-brand-100"
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            )}
+          </div>
         ))}
 
       {savingSearch && (
@@ -1795,17 +2269,23 @@ function Inbox() {
             </span>
             <div>
               <div className="text-sm font-bold text-ink-900">
-                {job.status === 'queued' ? 'Analyse en file...' : "L'IA trie votre boîte..."}
+                {job.status === "queued"
+                  ? "Analyse en file..."
+                  : "L'IA trie votre boîte..."}
               </div>
               <div className="text-xs text-muted">
                 {job.processed || 0}/{job.total || 0} traités
-                {job.cachedHits ? ` · ${job.cachedHits} en cache` : ''}
-                {job.autoApplied ? ` · ${job.autoApplied} auto` : ''}
+                {job.cachedHits ? ` · ${job.cachedHits} en cache` : ""}
+                {job.autoApplied ? ` · ${job.autoApplied} auto` : ""}
               </div>
             </div>
           </div>
           <div className="flex-1">
-            <Progress value={job.processed || 0} max={job.total || 1} label="Progression de l'analyse" />
+            <Progress
+              value={job.processed || 0}
+              max={job.total || 1}
+              label="Progression de l'analyse"
+            />
           </div>
         </div>
       )}
@@ -1813,20 +2293,22 @@ function Inbox() {
       {/* The AI's proposals, one decision per sender rather than one row per
           email. It used to be a flat list of every verdict, which turned eight
           notifications from one sender into eight identical rows. */}
-      {view === 'emails' && <TriagePlan plan={plan} onOpenEmail={openSuggestedEmail} />}
+      {view === "emails" && (
+        <TriagePlan plan={plan} onOpenEmail={openSuggestedEmail} />
+      )}
 
       {/* Main content */}
       <div
         className={cn(
-          'grid gap-4',
+          "grid gap-4",
           triageMode
-            ? 'lg:grid-cols-[minmax(320px,360px)_1fr]'
+            ? "lg:grid-cols-[minmax(320px,360px)_1fr]"
             : selectedEmail
-            ? 'lg:grid-cols-[1fr_minmax(380px,460px)]'
-            : 'grid-cols-1'
+              ? "lg:grid-cols-[1fr_minmax(380px,460px)]"
+              : "grid-cols-1",
         )}
       >
-        {view === 'emails' ? (
+        {view === "emails" ? (
           <div className="card overflow-hidden">
             {/* List toolbar: selection lives here, and so do the actions on it */}
             {triageMode ? (
@@ -1836,9 +2318,12 @@ function Inbox() {
                     <Sparkles size={13} />
                   </span>
                   <div className="min-w-0">
-                    <div className="text-xs font-bold text-brand-900 truncate">Tri pas-à-pas</div>
+                    <div className="text-xs font-bold text-brand-900 truncate">
+                      Tri pas-à-pas
+                    </div>
                     <div className="text-[11px] text-brand-700">
-                      {triageIds.length} email{plural(triageIds.length)} restant{plural(triageIds.length)}
+                      {triageIds.length} email{plural(triageIds.length)} restant
+                      {plural(triageIds.length)}
                     </div>
                   </div>
                 </div>
@@ -1856,26 +2341,35 @@ function Inbox() {
                 <button
                   onClick={handleSelectAll}
                   role="checkbox"
-                  aria-checked={allSelected ? 'true' : hasSelection ? 'mixed' : 'false'}
+                  aria-checked={
+                    allSelected ? "true" : hasSelection ? "mixed" : "false"
+                  }
                   disabled={emails.length === 0}
                   className="flex items-center gap-2 rounded-lg px-1.5 py-1 text-xs font-semibold text-muted hover:bg-ink-100 hover:text-ink-900 disabled:opacity-40"
                 >
                   <span
                     className={cn(
-                      'flex h-4 w-4 items-center justify-center rounded border',
-                      allSelected || hasSelection ? 'border-brand-600 bg-brand-fill text-white' : 'border-ink-300'
+                      "flex h-4 w-4 items-center justify-center rounded border",
+                      allSelected || hasSelection
+                        ? "border-brand-600 bg-brand-fill text-white"
+                        : "border-ink-300",
                     )}
                     aria-hidden
                   >
-                    {allSelected ? <Check size={11} /> : hasSelection ? <span className="h-0.5 w-2 rounded bg-white" /> : null}
+                    {allSelected ? (
+                      <Check size={11} />
+                    ) : hasSelection ? (
+                      <span className="h-0.5 w-2 rounded bg-white" />
+                    ) : null}
                   </span>
-                  {allSelected ? 'Tout désélectionner' : 'Tout sélectionner'}
+                  {allSelected ? "Tout désélectionner" : "Tout sélectionner"}
                 </button>
 
                 {hasSelection ? (
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="chip bg-brand-100 text-brand-700 font-semibold">
-                      {selectedEmails.length} sélectionné{selectedEmails.length > 1 ? 's' : ''}
+                      {selectedEmails.length} sélectionné
+                      {selectedEmails.length > 1 ? "s" : ""}
                     </span>
                     <button
                       type="button"
@@ -1891,51 +2385,72 @@ function Inbox() {
                         route, which an IMAP mailbox cannot use yet: there, the
                         selection is for "Trier un par un", the AI and
                         "Reporter", which has a route of its own. */}
-                    {known && <div className="h-4 w-px bg-hairline mx-1 hidden sm:block" />}
-                  {fullFeatures && BULK_ACTIONS.map((key) => {
-                    const meta = actionMeta(key);
-                    return (
-                      <button
-                        key={key}
-                        onClick={() => (key === 'label' ? setLabelPickerOpen(true) : runBulk(key))}
-                        disabled={bulkBusy}
-                        className={cn(
-                          'btn-ghost btn-sm',
-                          meta.destructive && 'text-danger-600 hover:bg-danger-50'
-                        )}
-                        title={meta.label}
-                      >
-                        {bulkBusy ? <Spinner size={14} /> : <meta.Icon size={15} />}
-                        <span className="hidden sm:inline">{meta.label}</span>
-                      </button>
-                    );
-                  })}
-                  {/* Snooze is the one bulk action that needs a "until when",
+                    {known && (
+                      <div className="h-4 w-px bg-hairline mx-1 hidden sm:block" />
+                    )}
+                    {fullFeatures &&
+                      BULK_ACTIONS.map((key) => {
+                        const meta = actionMeta(key);
+                        return (
+                          <button
+                            key={key}
+                            onClick={() =>
+                              key === "label"
+                                ? setLabelPickerOpen(true)
+                                : runBulk(key)
+                            }
+                            disabled={bulkBusy}
+                            className={cn(
+                              "btn-ghost btn-sm",
+                              meta.destructive &&
+                                "text-danger-600 hover:bg-danger-50",
+                            )}
+                            title={meta.label}
+                          >
+                            {bulkBusy ? (
+                              <Spinner size={14} />
+                            ) : (
+                              <meta.Icon size={15} />
+                            )}
+                            <span className="hidden sm:inline">
+                              {meta.label}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    {/* Snooze is the one bulk action that needs a "until when",
                       so it carries its own menu instead of a flat button. It
                       works on both transports (over IMAP the mails wait in
                       the folder « Plus tard »), once the mailbox is known. */}
-                  {known && (
-                  <SnoozeButton
-                    onSnooze={runBulkSnooze}
-                    disabled={bulkBusy}
-                    label={<span className="hidden sm:inline">Reporter</span>}
-                    ariaLabel="Reporter la sélection"
-                    title="Reporter la sélection (sortir de la boîte, revenir plus tard)"
-                    className="btn-ghost btn-sm"
-                    iconSize={15}
-                  />
-                  )}
-                  <button onClick={() => setSelectedEmails([])} className="btn-ghost btn-sm btn-icon" aria-label="Vider la sélection">
-                    <X size={15} />
-                  </button>
-                </div>
-              ) : (
-                <span className="ml-auto text-xs font-medium text-muted">
-                  {emails.length} affiché{emails.length > 1 ? 's' : ''}
-                  {pagination.resultSizeEstimate > 0 && ` · ~${formatNumber(pagination.resultSizeEstimate)} au total`}
-                </span>
-              )}
-            </div>
+                    {known && (
+                      <SnoozeButton
+                        onSnooze={runBulkSnooze}
+                        disabled={bulkBusy}
+                        label={
+                          <span className="hidden sm:inline">Reporter</span>
+                        }
+                        ariaLabel="Reporter la sélection"
+                        title="Reporter la sélection (sortir de la boîte, revenir plus tard)"
+                        className="btn-ghost btn-sm"
+                        iconSize={15}
+                      />
+                    )}
+                    <button
+                      onClick={() => setSelectedEmails([])}
+                      className="btn-ghost btn-sm btn-icon"
+                      aria-label="Vider la sélection"
+                    >
+                      <X size={15} />
+                    </button>
+                  </div>
+                ) : (
+                  <span className="ml-auto text-xs font-medium text-muted">
+                    {emails.length} affiché{emails.length > 1 ? "s" : ""}
+                    {pagination.resultSizeEstimate > 0 &&
+                      ` · ~${formatNumber(pagination.resultSizeEstimate)} au total`}
+                  </span>
+                )}
+              </div>
             )}
 
             {/* An error with results still on screen: the list stays (it is
@@ -1960,7 +2475,10 @@ function Inbox() {
                      not exist on this mailbox. Getting back to one that works is what
                      the user actually needs. */
                   <button
-                    onClick={() => { setSearchQuery(''); runQuery(DEFAULT_QUERY); }}
+                    onClick={() => {
+                      setSearchQuery("");
+                      runQuery(DEFAULT_QUERY);
+                    }}
                     className="btn-secondary btn-sm"
                   >
                     Revenir à la boîte
@@ -1992,18 +2510,30 @@ function Inbox() {
               <EmptyState
                 Icon={Check}
                 tone="positive"
-                scene={activeQuery === DEFAULT_QUERY ? { prop: 'dnd', color: '#2F6F73' } : { prop: 'signpost', color: '#7A2E3B' }}
-                hotelTitle={activeQuery === DEFAULT_QUERY ? 'Boîte vide. Respect.' : 'Rien sous ce filtre.'}
+                scene={
+                  activeQuery === DEFAULT_QUERY
+                    ? { prop: "dnd", color: "#2F6F73" }
+                    : { prop: "signpost", color: "#7A2E3B" }
+                }
+                hotelTitle={
+                  activeQuery === DEFAULT_QUERY
+                    ? "Boîte vide. Respect."
+                    : "Rien sous ce filtre."
+                }
                 hotelDescription={
                   activeQuery === DEFAULT_QUERY
-                    ? 'Rien à trier ici. Synchronisez pour relever le nouveau courrier.'
-                    : 'Essayez un autre filtre, ou revenez à la boîte complète.'
+                    ? "Rien à trier ici. Synchronisez pour relever le nouveau courrier."
+                    : "Essayez un autre filtre, ou revenez à la boîte complète."
                 }
-                title={activeQuery === DEFAULT_QUERY ? 'Boîte de réception vide 🎉' : 'Aucun email pour ce filtre'}
+                title={
+                  activeQuery === DEFAULT_QUERY
+                    ? "Boîte de réception vide 🎉"
+                    : "Aucun email pour ce filtre"
+                }
                 description={
                   activeQuery === DEFAULT_QUERY
-                    ? 'Plus rien à trier ici. Synchronisez pour récupérer de nouveaux emails.'
-                    : 'Essayez un autre filtre, ou revenez à la boîte complète.'
+                    ? "Plus rien à trier ici. Synchronisez pour récupérer de nouveaux emails."
+                    : "Essayez un autre filtre, ou revenez à la boîte complète."
                 }
                 action={
                   activeQuery === DEFAULT_QUERY ? (
@@ -2018,12 +2548,22 @@ function Inbox() {
                 }
               />
             ) : (
-              <ul className={hotel ? 'hd-list' : 'divide-y divide-[rgb(var(--hairline))]'}>
+              <ul
+                className={
+                  hotel ? "hd-list" : "divide-y divide-[rgb(var(--hairline))]"
+                }
+              >
                 {(triageMode
-                  ? triageIds.map((id) => emails.find((e) => e.messageId === id) || { messageId: id, subject: 'Chargement...' })
+                  ? triageIds.map(
+                      (id) =>
+                        emails.find((e) => e.messageId === id) || {
+                          messageId: id,
+                          subject: "Chargement...",
+                        },
+                    )
                   : emails
                 ).map((email, idx) => {
-                  const name = senderLabel(email.from) || '?';
+                  const name = senderLabel(email.from) || "?";
                   const isActive = selectedEmail?.messageId === email.messageId;
                   const isChecked = selectedEmails.includes(email.messageId);
                   const isFocused = idx === focusedIndex;
@@ -2052,9 +2592,17 @@ function Inbox() {
                         when={formatDate(email.receivedDate)}
                         onToggle={() => handleSelectEmail(email)}
                         onOpen={openRow}
-                        onArchive={triageMode ? null : () => directAction(email, 'archive')}
-                        onDelete={() => directAction(email, 'delete')}
-                        onApply={triageMode ? handleTriageApplySuggestion : handleApplySuggestion}
+                        onArchive={
+                          triageMode
+                            ? null
+                            : () => directAction(email, "archive")
+                        }
+                        onDelete={() => directAction(email, "delete")}
+                        onApply={
+                          triageMode
+                            ? handleTriageApplySuggestion
+                            : handleApplySuggestion
+                        }
                         onIgnore={plan.ignoreEmail}
                       />
                     );
@@ -2064,41 +2612,55 @@ function Inbox() {
                       key={email.messageId}
                       ref={(el) => (rowRefs.current[idx] = el)}
                       className={cn(
-                        'group flex items-center gap-3 px-3 py-2.5 transition-colors sm:px-4',
-                        isActive ? 'bg-brand-50' : 'hover:bg-surface-sunken',
-                        isChecked && 'bg-brand-50/60',
-                        isFocused && 'ring-2 ring-inset ring-brand-500'
+                        "group flex items-center gap-3 px-3 py-2.5 transition-colors sm:px-4",
+                        isActive ? "bg-brand-50" : "hover:bg-surface-sunken",
+                        isChecked && "bg-brand-50/60",
+                        isFocused && "ring-2 ring-inset ring-brand-500",
                       )}
                     >
                       <button
                         onClick={() => handleSelectEmail(email)}
                         role="checkbox"
                         aria-checked={isChecked}
-                        aria-label={`Sélectionner : ${email.subject || 'sans sujet'}, de ${name}`}
+                        aria-label={`Sélectionner : ${email.subject || "sans sujet"}, de ${name}`}
                         className={cn(
-                          'flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-all',
-                          isChecked ? 'border-brand-600 bg-brand-fill text-white' : 'border-ink-300 group-hover:border-ink-400'
+                          "flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-all",
+                          isChecked
+                            ? "border-brand-600 bg-brand-fill text-white"
+                            : "border-ink-300 group-hover:border-ink-400",
                         )}
                       >
                         {isChecked && <Check size={13} />}
                       </button>
                       <span
                         className={cn(
-                          'relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white',
-                          toneFor(email.from)
+                          "relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white",
+                          toneFor(email.from),
                         )}
                         aria-hidden
                       >
-                        {name[0]?.toUpperCase() || '?'}
+                        {name[0]?.toUpperCase() || "?"}
                         {!email.isRead && (
                           <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-[rgb(var(--surface))] bg-brand-500" />
                         )}
                       </span>
-                      <button onClick={openRow} className="min-w-0 flex-1 text-left">
+                      <button
+                        onClick={openRow}
+                        className="min-w-0 flex-1 text-left"
+                      >
                         <span className="flex items-baseline justify-between gap-2">
-                          <span className={cn('truncate text-sm', email.isRead ? 'font-medium text-ink-700' : 'font-bold text-ink-900')}>
+                          <span
+                            className={cn(
+                              "truncate text-sm",
+                              email.isRead
+                                ? "font-medium text-ink-700"
+                                : "font-bold text-ink-900",
+                            )}
+                          >
                             {name}
-                            {!email.isRead && <span className="sr-only"> (non lu)</span>}
+                            {!email.isRead && (
+                              <span className="sr-only"> (non lu)</span>
+                            )}
                           </span>
                           <span className="flex shrink-0 items-center gap-1.5">
                             {triageMode && isActive && (
@@ -2108,33 +2670,47 @@ function Inbox() {
                             )}
                             {/* Starring had no visible effect at all: the action
                                 fired, and the row looked exactly the same. */}
-                            {(email.isStarred || (email.labelIds || []).includes('STARRED')) && (
-                              <Star size={13} className="text-caution-600" aria-label="Favori" />
+                            {(email.isStarred ||
+                              (email.labelIds || []).includes("STARRED")) && (
+                              <Star
+                                size={13}
+                                className="text-caution-600"
+                                aria-label="Favori"
+                              />
                             )}
-                            <span className="text-xs text-muted">{formatDate(email.receivedDate)}</span>
+                            <span className="text-xs text-muted">
+                              {formatDate(email.receivedDate)}
+                            </span>
                           </span>
                         </span>
                         <span
-                          className={cn('block truncate text-sm', email.isRead ? 'font-bold text-ink-900 border-l-2 border-brand-500 pl-3' : 'font-semibold text-ink-800')}
+                          className={cn(
+                            "block truncate text-sm",
+                            email.isRead
+                              ? "font-bold text-ink-900 border-l-2 border-brand-500 pl-3"
+                              : "font-semibold text-ink-800",
+                          )}
                         >
-                          {email.subject || '(Sans sujet)'}
+                          {email.subject || "(Sans sujet)"}
                         </span>
-                        <span className="block truncate text-xs text-muted">{email.snippet}</span>
+                        <span className="block truncate text-xs text-muted">
+                          {email.snippet}
+                        </span>
                       </button>
                       {/* Per-row quick actions, revealed on hover/focus */}
                       <span className="hidden shrink-0 items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 sm:flex">
                         <button
-                          onClick={() => directAction(email, 'archive')}
+                          onClick={() => directAction(email, "archive")}
                           className="btn-ghost btn-sm btn-icon"
-                          aria-label={`Archiver : ${email.subject || 'sans sujet'}`}
+                          aria-label={`Archiver : ${email.subject || "sans sujet"}`}
                           title="Archiver"
                         >
                           <Archive size={16} />
                         </button>
                         <button
-                          onClick={() => directAction(email, 'delete')}
+                          onClick={() => directAction(email, "delete")}
                           className="btn-ghost btn-sm btn-icon text-danger-600 hover:bg-danger-50"
-                          aria-label={`Supprimer : ${email.subject || 'sans sujet'}`}
+                          aria-label={`Supprimer : ${email.subject || "sans sujet"}`}
                           title="Supprimer"
                         >
                           <Trash size={16} />
@@ -2146,20 +2722,27 @@ function Inbox() {
 
                 {pagination.nextPageToken && !triageMode && (
                   <li className="p-3">
-                    <button onClick={loadMoreEmails} disabled={loadingMore} className="btn-secondary w-full">
+                    <button
+                      onClick={loadMoreEmails}
+                      disabled={loadingMore}
+                      className="btn-secondary w-full"
+                    >
                       {loadingMore ? <Spinner size={18} /> : null}
-                      {loadingMore ? 'Chargement...' : "Charger plus d'emails"}
+                      {loadingMore ? "Chargement..." : "Charger plus d'emails"}
                     </button>
                   </li>
                 )}
               </ul>
             )}
           </div>
-        ) : view === 'senders' ? (
+        ) : view === "senders" ? (
           <div className="space-y-3">
             {localSenders.length > 4 && (
               <div className="relative">
-                <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-subtle" />
+                <Search
+                  size={16}
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-subtle"
+                />
                 <input
                   value={senderFilter}
                   onChange={(e) => setSenderFilter(e.target.value)}
@@ -2173,11 +2756,15 @@ function Inbox() {
               <div className="card">
                 <EmptyState
                   Icon={Users}
-                  title={senderFilter ? 'Aucun expéditeur ne correspond' : "Aucun expéditeur pour l'instant"}
+                  title={
+                    senderFilter
+                      ? "Aucun expéditeur ne correspond"
+                      : "Aucun expéditeur pour l'instant"
+                  }
                   description={
                     senderFilter
-                      ? 'Essayez un autre terme.'
-                      : 'Synchronisez votre boîte pour voir qui vous écrit le plus.'
+                      ? "Essayez un autre terme."
+                      : "Synchronisez votre boîte pour voir qui vous écrit le plus."
                   }
                 />
               </div>
@@ -2186,32 +2773,53 @@ function Inbox() {
                 const pref = sender.preference;
                 const prefMeta = pref ? actionMeta(pref.defaultAction) : null;
                 return (
-                  <div key={sender.senderEmail} className="card flex flex-wrap items-center gap-3 p-4">
-                    <span className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white', avatarTone(sender.senderEmail))} aria-hidden>
+                  <div
+                    key={sender.senderEmail}
+                    className="card flex flex-wrap items-center gap-3 p-4"
+                  >
+                    <span
+                      className={cn(
+                        "flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white",
+                        avatarTone(sender.senderEmail),
+                      )}
+                      aria-hidden
+                    >
                       {avatarText(sender.senderName || sender.senderEmail)}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <div className="truncate font-semibold text-ink-900">{sender.senderName || sender.senderEmail.split('@')[0]}</div>
-                      <div className="truncate text-xs text-muted">{sender.senderEmail}</div>
+                      <div className="truncate font-semibold text-ink-900">
+                        {sender.senderName || sender.senderEmail.split("@")[0]}
+                      </div>
+                      <div className="truncate text-xs text-muted">
+                        {sender.senderEmail}
+                      </div>
                     </div>
-                    <span className="chip bg-ink-100 text-ink-700">{sender.emailCount} emails</span>
+                    <span className="chip bg-ink-100 text-ink-700">
+                      {sender.emailCount} emails
+                    </span>
                     {pref ? (
                       <>
-                        <span className={cn('chip', prefMeta.chip)}>
+                        <span className={cn("chip", prefMeta.chip)}>
                           <prefMeta.Icon size={13} />
                           {prefMeta.label}
                         </span>
                         {/* Applying by sender, by hand or at each sort, is
                             Gmail-only for now: hidden over IMAP. */}
                         {fullFeatures && (
-                        <button
-                          onClick={() => handleToggleAutoApply(sender)}
-                          aria-pressed={Boolean(pref.autoApply)}
-                          className={cn('chip transition-colors', pref.autoApply ? 'bg-positive-100 text-positive-700' : 'bg-ink-100 text-ink-700 hover:bg-ink-200')}
-                          title="Appliquer automatiquement à chaque tri"
-                        >
-                          <Bolt size={13} /> Auto-pilote {pref.autoApply ? 'activé' : 'désactivé'}
-                        </button>
+                          <button
+                            onClick={() => handleToggleAutoApply(sender)}
+                            aria-pressed={Boolean(pref.autoApply)}
+                            className={cn(
+                              "chip transition-colors",
+                              pref.autoApply
+                                ? "bg-positive-100 text-positive-700"
+                                : "bg-ink-100 text-ink-700 hover:bg-ink-200",
+                            )}
+                            title="Appliquer automatiquement à chaque tri"
+                          >
+                            <Bolt size={13} /> Auto-pilote{" "}
+                            {pref.autoApply ? "activé" : "désactivé"}
+                          </button>
                         )}
                       </>
                     ) : (
@@ -2220,37 +2828,41 @@ function Inbox() {
                         disabled={analyzingSender === sender.senderEmail}
                         className="btn-secondary btn-sm"
                       >
-                        {analyzingSender === sender.senderEmail ? <Spinner size={16} /> : <Sparkles size={16} />}
+                        {analyzingSender === sender.senderEmail ? (
+                          <Spinner size={16} />
+                        ) : (
+                          <Sparkles size={16} />
+                        )}
                         Analyser
                       </button>
                     )}
                     {fullFeatures && (
-                    <div className="flex items-center gap-0.5">
-                      <button
-                        onClick={() => handleCreateSenderRule(sender)}
-                        className="btn-ghost btn-sm btn-icon text-brand-600 hover:bg-brand-50"
-                        aria-label={`Créer une règle pour ${sender.senderEmail}`}
-                        title="Créer une règle : toujours archiver les futurs emails de cet expéditeur"
-                      >
-                        <Bolt size={17} />
-                      </button>
-                      <button
-                        onClick={() => handleApplyBulk(sender, 'archive')}
-                        className="btn-ghost btn-sm btn-icon"
-                        aria-label={`Tout archiver de ${sender.senderEmail}`}
-                        title="Tout archiver (emails existants)"
-                      >
-                        <Archive size={17} />
-                      </button>
-                      <button
-                        onClick={() => handleApplyBulk(sender, 'delete')}
-                        className="btn-ghost btn-sm btn-icon text-danger-600 hover:bg-danger-50"
-                        aria-label={`Tout supprimer de ${sender.senderEmail}`}
-                        title="Tout supprimer (emails existants)"
-                      >
-                        <Trash size={17} />
-                      </button>
-                    </div>
+                      <div className="flex items-center gap-0.5">
+                        <button
+                          onClick={() => handleCreateSenderRule(sender)}
+                          className="btn-ghost btn-sm btn-icon text-brand-600 hover:bg-brand-50"
+                          aria-label={`Créer une règle pour ${sender.senderEmail}`}
+                          title="Créer une règle : toujours archiver les futurs emails de cet expéditeur"
+                        >
+                          <Bolt size={17} />
+                        </button>
+                        <button
+                          onClick={() => handleApplyBulk(sender, "archive")}
+                          className="btn-ghost btn-sm btn-icon"
+                          aria-label={`Tout archiver de ${sender.senderEmail}`}
+                          title="Tout archiver (emails existants)"
+                        >
+                          <Archive size={17} />
+                        </button>
+                        <button
+                          onClick={() => handleApplyBulk(sender, "delete")}
+                          className="btn-ghost btn-sm btn-icon text-danger-600 hover:bg-danger-50"
+                          aria-label={`Tout supprimer de ${sender.senderEmail}`}
+                          title="Tout supprimer (emails existants)"
+                        >
+                          <Trash size={17} />
+                        </button>
+                      </div>
                     )}
                   </div>
                 );
@@ -2264,7 +2876,7 @@ function Inbox() {
                 <EmptyState
                   Icon={BellOff}
                   tone="caution"
-                  scene={{ prop: 'dnd', color: '#7A2E3B' }}
+                  scene={{ prop: "dnd", color: "#7A2E3B" }}
                   title="Aucun abonnement détecté"
                   description="Synchronisez votre boîte : Mailsorter repère vos newsletters et listes de diffusion pour un désabonnement en un clic."
                 />
@@ -2277,25 +2889,48 @@ function Inbox() {
                   </span>
                   <p className="text-sm text-ink-700">
                     <span className="font-bold text-ink-900">
-                      {activeSubs.length} newsletter{activeSubs.length > 1 ? 's' : ''}
-                    </span>{' '}
-                    encombrent votre boîte. Coupez le robinet, et archivez le passé d'un seul geste.
+                      {activeSubs.length} newsletter
+                      {activeSubs.length > 1 ? "s" : ""}
+                    </span>{" "}
+                    encombrent votre boîte. Coupez le robinet, et archivez le
+                    passé d'un seul geste.
                   </p>
                 </div>
                 {subscriptions.map((sub) => {
                   const busy = unsubscribing === sub.senderEmail;
                   return (
-                    <div key={sub.senderEmail} className={cn('card flex flex-wrap items-center gap-3 p-4', sub.unsubscribed && 'opacity-60')}>
-                      <span className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white', avatarTone(sub.senderEmail))} aria-hidden>
+                    <div
+                      key={sub.senderEmail}
+                      className={cn(
+                        "card flex flex-wrap items-center gap-3 p-4",
+                        sub.unsubscribed && "opacity-60",
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white",
+                          avatarTone(sub.senderEmail),
+                        )}
+                        aria-hidden
+                      >
                         {avatarText(sub.senderName || sub.senderEmail)}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <div className="truncate font-semibold text-ink-900">{sub.senderName || sub.senderEmail.split('@')[0]}</div>
-                        <div className="truncate text-xs text-muted">{sub.senderEmail}</div>
+                        <div className="truncate font-semibold text-ink-900">
+                          {sub.senderName || sub.senderEmail.split("@")[0]}
+                        </div>
+                        <div className="truncate text-xs text-muted">
+                          {sub.senderEmail}
+                        </div>
                       </div>
-                      <span className="chip bg-ink-100 text-ink-700">{sub.emailCount} email{sub.emailCount > 1 ? 's' : ''}</span>
+                      <span className="chip bg-ink-100 text-ink-700">
+                        {sub.emailCount} email{sub.emailCount > 1 ? "s" : ""}
+                      </span>
                       {sub.oneClick && !sub.unsubscribed && (
-                        <span className="chip bg-positive-100 text-positive-700" title="Désabonnement instantané supporté">
+                        <span
+                          className="chip bg-positive-100 text-positive-700"
+                          title="Désabonnement instantané supporté"
+                        >
                           <Bolt size={13} /> 1-clic
                         </span>
                       )}
@@ -2306,14 +2941,30 @@ function Inbox() {
                       ) : (
                         <div className="flex items-center gap-1.5">
                           <button
-                            onClick={() => handleUnsubscribe({ messageId: sub.sampleMessageId, key: sub.senderEmail })}
+                            onClick={() =>
+                              handleUnsubscribe({
+                                messageId: sub.sampleMessageId,
+                                key: sub.senderEmail,
+                              })
+                            }
                             disabled={busy}
                             className="btn-secondary btn-sm"
                           >
-                            {busy ? <Spinner size={16} /> : <BellOff size={16} />} Se désabonner
+                            {busy ? (
+                              <Spinner size={16} />
+                            ) : (
+                              <BellOff size={16} />
+                            )}{" "}
+                            Se désabonner
                           </button>
                           <button
-                            onClick={() => handleUnsubscribe({ messageId: sub.sampleMessageId, alsoArchive: true, key: sub.senderEmail })}
+                            onClick={() =>
+                              handleUnsubscribe({
+                                messageId: sub.sampleMessageId,
+                                alsoArchive: true,
+                                key: sub.senderEmail,
+                              })
+                            }
                             disabled={busy}
                             className="btn-ghost btn-sm btn-icon"
                             aria-label={`Se désabonner et archiver tous les emails de ${sub.senderEmail}`}
@@ -2354,13 +3005,15 @@ function Inbox() {
             <div
               role="dialog"
               aria-modal="true"
-              aria-label={`Email : ${selectedEmail.subject || 'sans sujet'}`}
+              aria-label={`Email : ${selectedEmail.subject || "sans sujet"}`}
               className="fixed inset-0 z-[90] bg-surface lg:hidden"
             >
               {readerPanel}
             </div>
           ) : (
-            <div className="card sticky top-20 h-[calc(100vh-7rem)] overflow-hidden">{readerPanel}</div>
+            <div className="card sticky top-20 h-[calc(100vh-7rem)] overflow-hidden">
+              {readerPanel}
+            </div>
           ))}
       </div>
 
@@ -2378,7 +3031,7 @@ function Inbox() {
             const currentId = triageIds[triageIndex];
             if (currentId) {
               try {
-                await emailService.batchAction([currentId], 'label', name);
+                await emailService.batchAction([currentId], "label", name);
                 toast.success(`Étiquette "${name}" appliquée`);
                 handleTriageNext();
               } catch {
@@ -2387,7 +3040,7 @@ function Inbox() {
             }
           } else {
             setLabelPickerOpen(false);
-            runBulk('label', name);
+            runBulk("label", name);
           }
         }}
       />
@@ -2397,16 +3050,27 @@ function Inbox() {
         open={showWelcome}
         onClose={dismissWelcome}
         size="lg"
-        title={hotel ? 'Bienvenue dans Mailsorter' : 'Bienvenue dans Mailsorter 👋'}
+        title={
+          hotel ? "Bienvenue dans Mailsorter" : "Bienvenue dans Mailsorter 👋"
+        }
         description="L'IA propose le tri, vous validez. Voici l'essentiel."
         footer={
           <>
-            <button onClick={dismissWelcome} className="btn-secondary w-full sm:w-auto">Explorer d'abord</button>
             <button
-              onClick={() => { dismissWelcome(); emails.length ? handleAnalyze() : handleSync(); }}
+              onClick={dismissWelcome}
+              className="btn-secondary w-full sm:w-auto"
+            >
+              Explorer d'abord
+            </button>
+            <button
+              onClick={() => {
+                dismissWelcome();
+                emails.length ? handleAnalyze() : handleSync();
+              }}
               className="btn-primary w-full sm:w-auto"
             >
-              <Sparkles size={18} /> {emails.length ? 'Trier ma boîte' : 'Synchroniser ma boîte'}
+              <Sparkles size={18} />{" "}
+              {emails.length ? "Trier ma boîte" : "Synchroniser ma boîte"}
             </button>
           </>
         }
@@ -2437,21 +3101,30 @@ function Inbox() {
       </Modal>
 
       {/* Keyboard shortcuts */}
-      <Modal open={showShortcuts} onClose={() => setShowShortcuts(false)} title="Raccourcis clavier" size="md">
+      <Modal
+        open={showShortcuts}
+        onClose={() => setShowShortcuts(false)}
+        title="Raccourcis clavier"
+        size="md"
+      >
         <div className="space-y-1">
-          {SHORTCUTS.filter(([, , needs]) => !needs || known).map(([keys, desc]) => (
-            <div key={keys} className="flex items-center justify-between gap-4 rounded-lg px-2 py-1.5 text-sm hover:bg-surface-sunken">
-              <span className="text-ink-700">{desc}</span>
-              <kbd className="shrink-0 rounded-md border border-hairline bg-surface-sunken px-2 py-0.5 font-mono text-xs font-semibold text-ink-800">
-                {keys}
-              </kbd>
-            </div>
-          ))}
+          {SHORTCUTS.filter(([, , needs]) => !needs || known).map(
+            ([keys, desc]) => (
+              <div
+                key={keys}
+                className="flex items-center justify-between gap-4 rounded-lg px-2 py-1.5 text-sm hover:bg-surface-sunken"
+              >
+                <span className="text-ink-700">{desc}</span>
+                <kbd className="shrink-0 rounded-md border border-hairline bg-surface-sunken px-2 py-0.5 font-mono text-xs font-semibold text-ink-800">
+                  {keys}
+                </kbd>
+              </div>
+            ),
+          )}
         </div>
       </Modal>
     </div>
   );
-
 }
 
 // LabelPicker offers the user's real Gmail labels while still allowing a new
@@ -2459,47 +3132,58 @@ function Inbox() {
 // name blind and hoping it matched.
 function LabelPicker({ open, count, onClose, onPick }) {
   const [labels, setLabels] = useState(null);
-  const [value, setValue] = useState('');
+  const [value, setValue] = useState("");
   const inputRef = useRef(null);
 
   useEffect(() => {
     if (!open) return;
-    setValue('');
+    setValue("");
     labelService
       .list()
       .then(({ data }) =>
         setLabels(
           (data || [])
-            .filter((l) => l?.type === 'user' && l?.name)
+            .filter((l) => l?.type === "user" && l?.name)
             .map((l) => l.name)
-            .sort((a, b) => a.localeCompare(b, 'fr'))
-        )
+            .sort((a, b) => a.localeCompare(b, "fr")),
+        ),
       )
       .catch(() => setLabels([]));
   }, [open]);
 
   const trimmed = value.trim();
-  const isNew = trimmed && labels && !labels.some((l) => l.toLowerCase() === trimmed.toLowerCase());
+  const isNew =
+    trimmed &&
+    labels &&
+    !labels.some((l) => l.toLowerCase() === trimmed.toLowerCase());
 
   return (
     <Modal
       open={open}
       onClose={onClose}
       title="Étiqueter la sélection"
-      description={`${count} email${count > 1 ? 's' : ''} recevront ce libellé.`}
+      description={`${count} email${count > 1 ? "s" : ""} recevront ce libellé.`}
       size="sm"
       initialFocusRef={inputRef}
       footer={
         <>
-          <button onClick={onClose} className="btn-secondary w-full sm:w-auto">Annuler</button>
-          <button onClick={() => onPick(trimmed)} disabled={!trimmed} className="btn-primary w-full sm:w-auto">
+          <button onClick={onClose} className="btn-secondary w-full sm:w-auto">
+            Annuler
+          </button>
+          <button
+            onClick={() => onPick(trimmed)}
+            disabled={!trimmed}
+            className="btn-primary w-full sm:w-auto"
+          >
             <Tag size={16} /> Étiqueter
           </button>
         </>
       }
     >
       <label className="block">
-        <span className="mb-1.5 block text-sm font-semibold text-ink-700">Libellé</span>
+        <span className="mb-1.5 block text-sm font-semibold text-ink-700">
+          Libellé
+        </span>
         <input
           ref={inputRef}
           list="mailsorter-labels"
@@ -2507,9 +3191,11 @@ function LabelPicker({ open, count, onClose, onPick }) {
           value={value}
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && trimmed) onPick(trimmed);
+            if (e.key === "Enter" && trimmed) onPick(trimmed);
           }}
-          placeholder={labels === null ? 'Chargement...' : 'Choisir ou créer...'}
+          placeholder={
+            labels === null ? "Chargement..." : "Choisir ou créer..."
+          }
           autoComplete="off"
         />
         <datalist id="mailsorter-labels">
@@ -2520,13 +3206,20 @@ function LabelPicker({ open, count, onClose, onPick }) {
       </label>
       {isNew && (
         <p className="mt-2 text-xs text-muted">
-          <span className="font-semibold text-caution-700">Nouveau libellé</span> : « {trimmed} » sera créé dans votre boîte.
+          <span className="font-semibold text-caution-700">
+            Nouveau libellé
+          </span>{" "}
+          : « {trimmed} » sera créé dans votre boîte.
         </p>
       )}
       {labels && labels.length > 0 && (
         <div className="mt-4 flex flex-wrap gap-1.5">
           {labels.slice(0, 8).map((l) => (
-            <button key={l} onClick={() => setValue(l)} className="chip bg-ink-100 text-ink-700 hover:bg-ink-200">
+            <button
+              key={l}
+              onClick={() => setValue(l)}
+              className="chip bg-ink-100 text-ink-700 hover:bg-ink-200"
+            >
               <Tag size={12} /> {l}
             </button>
           ))}

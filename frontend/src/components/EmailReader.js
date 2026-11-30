@@ -1,18 +1,34 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import DOMPurify from 'dompurify';
-import { emailService, labelService, apiError } from '../services/api';
-import { X, Archive, Trash, Mail, BellOff, Shield, Paperclip, Star, Download, ChevronLeft, ChevronRight, Check, Sparkles, Tag, Alert } from '../ui/icons';
-import Spinner from '../ui/Spinner';
-import { ErrorState } from '../ui/primitives';
-import { isSure } from './inbox/planGroups';
-import { actionMeta, labelPlace } from '../ui/actions';
-import { useToast } from '../ui/Toast';
-import SnoozeButton from '../ui/SnoozeMenu';
-import { cn } from '../ui/cn';
-import { toneFor } from '../ui/avatar';
-import { useHotel } from '../ui/hotel/HotelTheme';
-import { hotelTone, initials } from './hotel/avatar';
-import { proposalText } from './hotel/InboxBits';
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import DOMPurify from "dompurify";
+import { emailService, labelService, apiError } from "../services/api";
+import {
+  X,
+  Archive,
+  Trash,
+  Mail,
+  BellOff,
+  Shield,
+  Paperclip,
+  Star,
+  Download,
+  ChevronLeft,
+  ChevronRight,
+  Check,
+  Sparkles,
+  Tag,
+  Alert,
+} from "../ui/icons";
+import Spinner from "../ui/Spinner";
+import { ErrorState } from "../ui/primitives";
+import { isSure } from "./inbox/planGroups";
+import { actionMeta, labelPlace } from "../ui/actions";
+import { useToast } from "../ui/Toast";
+import SnoozeButton from "../ui/SnoozeMenu";
+import { cn } from "../ui/cn";
+import { toneFor } from "../ui/avatar";
+import { useHotel } from "../ui/hotel/HotelTheme";
+import { hotelTone, initials } from "./hotel/avatar";
+import { proposalText } from "./hotel/InboxBits";
 
 function extractEmail(from) {
   const match = from?.match(/<(.+)>/);
@@ -20,23 +36,39 @@ function extractEmail(from) {
 }
 function extractName(from) {
   const match = from?.match(/^(.+?)\s*</);
-  return match ? match[1].replace(/"/g, '').trim() : from;
+  return match ? match[1].replace(/"/g, "").trim() : from;
 }
 
 // Gmail's own labels are noise in a reader: the user knows the message is in
 // their inbox and whether they have read it.
 const SYSTEM_LABELS = new Set([
-  'INBOX', 'UNREAD', 'STARRED', 'IMPORTANT', 'SENT', 'DRAFT', 'SPAM', 'TRASH', 'CHAT',
+  "INBOX",
+  "UNREAD",
+  "STARRED",
+  "IMPORTANT",
+  "SENT",
+  "DRAFT",
+  "SPAM",
+  "TRASH",
+  "CHAT",
 ]);
 
 const prettyLabel = (id, byId) => {
   const known = byId?.[id];
   if (known) return known;
-  if (id.startsWith('CATEGORY_')) {
-    const c = id.slice('CATEGORY_'.length).toLowerCase();
-    return { personal: 'Personnel', social: 'Réseaux', promotions: 'Promotions', updates: 'Mises à jour', forums: 'Forums' }[c] || c;
+  if (id.startsWith("CATEGORY_")) {
+    const c = id.slice("CATEGORY_".length).toLowerCase();
+    return (
+      {
+        personal: "Personnel",
+        social: "Réseaux",
+        promotions: "Promotions",
+        updates: "Mises à jour",
+        forums: "Forums",
+      }[c] || c
+    );
   }
-  return id.replace(/^Label_/, '');
+  return id.replace(/^Label_/, "");
 };
 
 const formatBytes = (n) => {
@@ -57,22 +89,30 @@ const cidKey = (ref) => {
   } catch {
     id = ref;
   }
-  return id.trim().replace(/^</, '').replace(/>$/, '').trim().toLowerCase();
+  return id.trim().replace(/^</, "").replace(/>$/, "").trim().toLowerCase();
 };
 
 // Only pictures a browser shows without running anything, the types the
 // server serves for this: anything else is not put in the text, an SVG least
 // of all, a document that can carry script.
-const DRAWN_TYPES = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/gif', 'image/webp', 'image/bmp']);
+const DRAWN_TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/jpg",
+  "image/gif",
+  "image/webp",
+  "image/bmp",
+]);
 
 // IMG_CID finds, in the HTML as sent, the src of an <img> that is a cid: URL,
 // the way the server reads it (attachment.ShownBy). drawnOrder ranks those
 // cids in their order in the HTML, so the top of the mail is drawn first.
-const IMG_CID = /<img\b[^>]*?\ssrc\s*=\s*(?:"\s*cid:([^"]*)"|'\s*cid:([^']*)'|cid:([^\s>]+))/gi;
+const IMG_CID =
+  /<img\b[^>]*?\ssrc\s*=\s*(?:"\s*cid:([^"]*)"|'\s*cid:([^']*)'|cid:([^\s>]+))/gi;
 const drawnOrder = (html) => {
   const rank = new Map();
-  Array.from(String(html || '').matchAll(IMG_CID)).forEach((m) => {
-    const key = cidKey(m[1] ?? m[2] ?? m[3] ?? '');
+  Array.from(String(html || "").matchAll(IMG_CID)).forEach((m) => {
+    const key = cidKey(m[1] ?? m[2] ?? m[3] ?? "");
     if (key && !rank.has(key)) rank.set(key, rank.size);
   });
   return rank;
@@ -98,33 +138,44 @@ const DRAWING_AT_ONCE = 3;
 function renderHtml(html, drawn = new Map(), served = new Set()) {
   const clean = DOMPurify.sanitize(html, {
     USE_PROFILES: { html: true },
-    FORBID_TAGS: ['style', 'form', 'input', 'button', 'iframe', 'object', 'embed'],
-    FORBID_ATTR: ['srcset', 'formaction', 'ping'],
+    FORBID_TAGS: [
+      "style",
+      "form",
+      "input",
+      "button",
+      "iframe",
+      "object",
+      "embed",
+    ],
+    FORBID_ATTR: ["srcset", "formaction", "ping"],
   });
-  const doc = new DOMParser().parseFromString(`<div>${clean}</div>`, 'text/html');
-  doc.querySelectorAll('a[href]').forEach((a) => {
-    a.setAttribute('target', '_blank');
-    a.setAttribute('rel', 'noopener noreferrer nofollow');
+  const doc = new DOMParser().parseFromString(
+    `<div>${clean}</div>`,
+    "text/html",
+  );
+  doc.querySelectorAll("a[href]").forEach((a) => {
+    a.setAttribute("target", "_blank");
+    a.setAttribute("rel", "noopener noreferrer nofollow");
   });
   // Remote images are the classic read-receipt beacon. They still load (blocking
   // them silently breaks most newsletters) but never get to carry credentials.
   let hidden = 0;
-  doc.querySelectorAll('img').forEach((img) => {
-    img.setAttribute('loading', 'lazy');
-    img.setAttribute('referrerpolicy', 'no-referrer');
-    const src = (img.getAttribute('src') || '').trim();
+  doc.querySelectorAll("img").forEach((img) => {
+    img.setAttribute("loading", "lazy");
+    img.setAttribute("referrerpolicy", "no-referrer");
+    const src = (img.getAttribute("src") || "").trim();
     if (/^cid:/i.test(src)) {
       const key = cidKey(src.slice(4));
       const url = drawn.get(key);
       if (url) {
-        img.setAttribute('src', url);
+        img.setAttribute("src", url);
       } else if (!served.has(key)) {
         img.remove();
         hidden += 1;
       }
     }
   });
-  return { html: doc.body.firstChild?.innerHTML || '', hidden };
+  return { html: doc.body.firstChild?.innerHTML || "", hidden };
 }
 
 function EmailReader({
@@ -163,7 +214,7 @@ function EmailReader({
   const hotel = useHotel();
   const [full, setFull] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [loadError, setLoadError] = useState('');
+  const [loadError, setLoadError] = useState("");
   const [downloading, setDownloading] = useState(null);
   const [labelsById, setLabelsById] = useState(null);
   const [drawn, setDrawn] = useState(() => new Map());
@@ -188,7 +239,7 @@ function EmailReader({
       const run = ++loadSeqRef.current;
       const stale = () => run !== loadSeqRef.current;
       setFull(null);
-      setLoadError('');
+      setLoadError("");
       setLoading(true);
       emailService
         .getEmail(id, { markRead: true })
@@ -209,7 +260,7 @@ function EmailReader({
     },
     // onRead is read through a ref: depending on it would rebuild this callback
     // on every parent render, refetching the message and re-marking it read.
-    []
+    [],
   );
 
   useEffect(() => {
@@ -238,7 +289,9 @@ function EmailReader({
     if (!messageId || loadedId !== messageId) return undefined;
     const rank = drawnOrder(bodyHtml);
     const at = (cid) => (rank.has(cid) ? rank.get(cid) : rank.size);
-    const queue = Object.entries(inlineImages || {}).sort(([a], [b]) => at(a) - at(b));
+    const queue = Object.entries(inlineImages || {}).sort(
+      ([a], [b]) => at(a) - at(b),
+    );
     if (queue.length === 0) return undefined;
     const controller = new AbortController();
     const urls = [];
@@ -249,7 +302,11 @@ function EmailReader({
       emailService
         .downloadAttachment(loadedId, id, { signal: controller.signal })
         .then(({ data }) => {
-          if (controller.signal.aborted || !DRAWN_TYPES.has(String(data?.type || '').toLowerCase())) return;
+          if (
+            controller.signal.aborted ||
+            !DRAWN_TYPES.has(String(data?.type || "").toLowerCase())
+          )
+            return;
           const url = URL.createObjectURL(data);
           urls.push(url);
           setDrawn((prev) => new Map(prev).set(cid, url));
@@ -261,7 +318,11 @@ function EmailReader({
         });
     };
     next = () => {
-      while (!controller.signal.aborted && running < DRAWING_AT_ONCE && queue.length > 0) {
+      while (
+        !controller.signal.aborted &&
+        running < DRAWING_AT_ONCE &&
+        queue.length > 0
+      ) {
         start(queue.shift());
       }
     };
@@ -304,7 +365,10 @@ function EmailReader({
   // may have set it since the sync), and over the Gmail API carries the
   // STARRED label instead. Reading the loaded message first would undo a
   // "Retirer des favoris" on screen until the reader was opened again.
-  const starred = email.isStarred ?? full?.isStarred ?? (merged.labelIds || []).includes('STARRED');
+  const starred =
+    email.isStarred ??
+    full?.isStarred ??
+    (merged.labelIds || []).includes("STARRED");
 
   // The download goes through axios because the route is session-authenticated:
   // a plain <a href> would send no Authorization header and get a 401. So the
@@ -314,11 +378,14 @@ function EmailReader({
     if (!attachment?.attachmentId || !messageId) return;
     setDownloading(attachment.attachmentId);
     try {
-      const { data } = await emailService.downloadAttachment(messageId, attachment.attachmentId);
+      const { data } = await emailService.downloadAttachment(
+        messageId,
+        attachment.attachmentId,
+      );
       const objectUrl = URL.createObjectURL(data);
-      const link = document.createElement('a');
+      const link = document.createElement("a");
       link.href = objectUrl;
-      link.download = attachment.filename || 'piece-jointe';
+      link.download = attachment.filename || "piece-jointe";
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -330,48 +397,54 @@ function EmailReader({
       // The error body is a Blob here (responseType), so the shared reader
       // would find no message: read it, and show what the server said (a
       // missing attachment, a mailbox that does not answer).
-      let said = '';
+      let said = "";
       const body = err?.response?.data;
       if (body instanceof Blob) {
         try {
-          said = JSON.parse(await body.text())?.error || '';
+          said = JSON.parse(await body.text())?.error || "";
         } catch {
-          said = '';
+          said = "";
         }
       }
-      toast.error(said || apiError(err, 'Téléchargement impossible.'));
+      toast.error(said || apiError(err, "Téléchargement impossible."));
     } finally {
       setDownloading(null);
     }
   };
 
   const formatDate = (dateStr) => {
-    if (!dateStr) return '';
+    if (!dateStr) return "";
     const d = new Date(dateStr);
-    if (Number.isNaN(d.getTime())) return '';
-    return d.toLocaleDateString('fr-FR', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
+    if (Number.isNaN(d.getTime())) return "";
+    return d.toLocaleDateString("fr-FR", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
     });
   };
 
-  const name = extractName(merged.from) || 'Expéditeur inconnu';
+  const name = extractName(merged.from) || "Expéditeur inconnu";
   const rendered = full?.bodyHtml
-    ? renderHtml(full.bodyHtml, drawn, new Set(Object.keys(full.inlineImages || {})))
+    ? renderHtml(
+        full.bodyHtml,
+        drawn,
+        new Set(Object.keys(full.inlineImages || {})),
+      )
     : null;
   const html = rendered?.html || null;
   const hiddenPictures = rendered?.hidden || 0;
-  const text = full?.body || '';
-  const visibleLabels = (merged.labelIds || []).filter((l) => !SYSTEM_LABELS.has(l));
+  const text = full?.body || "";
+  const visibleLabels = (merged.labelIds || []).filter(
+    (l) => !SYSTEM_LABELS.has(l),
+  );
 
   return (
     <aside
       className="flex h-full w-full flex-col overflow-hidden bg-surface"
-      aria-label={`Email : ${merged.subject || 'sans sujet'}`}
+      aria-label={`Email : ${merged.subject || "sans sujet"}`}
     >
       {triage && (
         <div className="flex flex-col gap-1.5 border-b border-hairline bg-brand-50/60 px-3 py-2 sm:px-5">
@@ -380,7 +453,9 @@ function EmailReader({
               <span className="flex h-5 w-5 items-center justify-center rounded bg-brand-600 text-white font-bold text-[10px]">
                 <Sparkles size={11} />
               </span>
-              <span className="text-xs font-bold text-brand-900">Tri pas-à-pas</span>
+              <span className="text-xs font-bold text-brand-900">
+                Tri pas-à-pas
+              </span>
               <span className="rounded-full bg-brand-100 px-2 py-0.5 text-xs font-semibold text-brand-800">
                 {triage.current} / {triage.total}
               </span>
@@ -422,7 +497,9 @@ function EmailReader({
           <div className="h-1 w-full overflow-hidden rounded-full bg-brand-100">
             <div
               className="h-full bg-brand-600 transition-all duration-300 ease-out"
-              style={{ width: `${Math.max(6, Math.round((triage.current / triage.total) * 100))}%` }}
+              style={{
+                width: `${Math.max(6, Math.round((triage.current / triage.total) * 100))}%`,
+              }}
             />
           </div>
         </div>
@@ -433,8 +510,12 @@ function EmailReader({
           ref={closeRef}
           onClick={onClose}
           className="btn-ghost btn-sm btn-icon"
-          aria-label={triage ? 'Quitter le tri pas-à-pas' : 'Fermer le lecteur'}
-          title={triage ? 'Quitter le tri pas-à-pas (Échap)' : 'Fermer le lecteur (Échap)'}
+          aria-label={triage ? "Quitter le tri pas-à-pas" : "Fermer le lecteur"}
+          title={
+            triage
+              ? "Quitter le tri pas-à-pas (Échap)"
+              : "Fermer le lecteur (Échap)"
+          }
         >
           <X size={18} />
         </button>
@@ -445,14 +526,19 @@ function EmailReader({
               onClick={() => onAiAnalyze(merged)}
               disabled={aiAnalyzing}
               className={cn(
-                'btn-ghost btn-sm',
+                "btn-ghost btn-sm",
                 triage
-                  ? 'flex items-center gap-1.5 px-2.5 font-medium text-brand-700 hover:bg-brand-50'
-                  : 'btn-icon text-brand-600 hover:bg-brand-50 hover:text-brand-700',
-                aiSuggestion && 'bg-brand-50 text-brand-700 ring-1 ring-brand-200'
+                  ? "flex items-center gap-1.5 px-2.5 font-medium text-brand-700 hover:bg-brand-50"
+                  : "btn-icon text-brand-600 hover:bg-brand-50 hover:text-brand-700",
+                aiSuggestion &&
+                  "bg-brand-50 text-brand-700 ring-1 ring-brand-200",
               )}
               aria-label="Demander un tri IA"
-              title={aiSuggestion ? 'Recommandation IA disponible' : 'Demander un tri IA (I)'}
+              title={
+                aiSuggestion
+                  ? "Recommandation IA disponible"
+                  : "Demander un tri IA (I)"
+              }
             >
               {aiAnalyzing ? (
                 <Spinner size={18} className="text-brand-600" />
@@ -460,14 +546,18 @@ function EmailReader({
                 <Sparkles
                   size={18}
                   className={cn(
-                    aiSuggestion ? 'fill-brand-600 text-brand-600' : 'fill-brand-100 text-brand-600'
+                    aiSuggestion
+                      ? "fill-brand-600 text-brand-600"
+                      : "fill-brand-100 text-brand-600",
                   )}
                 />
               )}
               {triage && <span className="hidden sm:inline">Tri IA</span>}
             </button>
           )}
-          {onSnooze && <SnoozeButton onSnooze={onSnooze} ariaLabel="Reporter cet email" />}
+          {onSnooze && (
+            <SnoozeButton onSnooze={onSnooze} ariaLabel="Reporter cet email" />
+          )}
           {triage?.onLabel && (
             <button
               onClick={triage.onLabel}
@@ -486,20 +576,27 @@ function EmailReader({
                   the list's keyboard shortcuts, i.e. not while reading. */}
               {canStar && (
                 <button
-                  onClick={() => onFlag(starred ? 'unstar' : 'star')}
+                  onClick={() => onFlag(starred ? "unstar" : "star")}
                   className={cn(
-                    'btn-ghost btn-sm btn-icon',
-                    starred ? 'text-caution-600 hover:bg-caution-50' : 'hover:bg-ink-100'
+                    "btn-ghost btn-sm btn-icon",
+                    starred
+                      ? "text-caution-600 hover:bg-caution-50"
+                      : "hover:bg-ink-100",
                   )}
                   aria-pressed={starred}
-                  aria-label={starred ? 'Retirer des favoris' : 'Mettre en favori'}
-                  title={starred ? 'Retirer des favoris' : 'Mettre en favori'}
+                  aria-label={
+                    starred ? "Retirer des favoris" : "Mettre en favori"
+                  }
+                  title={starred ? "Retirer des favoris" : "Mettre en favori"}
                 >
-                  <Star size={18} className={starred ? 'fill-current' : undefined} />
+                  <Star
+                    size={18}
+                    className={starred ? "fill-current" : undefined}
+                  />
                 </button>
               )}
               <button
-                onClick={() => onFlag('unread')}
+                onClick={() => onFlag("unread")}
                 className="btn-ghost btn-sm btn-icon"
                 aria-label="Marquer comme non lu"
                 title="Marquer comme non lu (le remettre dans la pile)"
@@ -521,8 +618,10 @@ function EmailReader({
           <button
             onClick={onArchive}
             className={cn(
-              'btn-ghost btn-sm',
-              triage ? 'flex items-center gap-1 px-2.5 font-medium text-ink-800 hover:bg-brand-50 hover:text-brand-700' : 'btn-icon'
+              "btn-ghost btn-sm",
+              triage
+                ? "flex items-center gap-1 px-2.5 font-medium text-ink-800 hover:bg-brand-50 hover:text-brand-700"
+                : "btn-icon",
             )}
             aria-label="Archiver"
             title="Archiver (E)"
@@ -533,8 +632,10 @@ function EmailReader({
           <button
             onClick={onDelete}
             className={cn(
-              'btn-ghost btn-sm text-danger-600 hover:bg-danger-50',
-              triage ? 'flex items-center gap-1 px-2.5 font-medium' : 'btn-icon'
+              "btn-ghost btn-sm text-danger-600 hover:bg-danger-50",
+              triage
+                ? "flex items-center gap-1 px-2.5 font-medium"
+                : "btn-icon",
             )}
             aria-label="Supprimer"
             title="Supprimer (Suppr)"
@@ -546,23 +647,31 @@ function EmailReader({
       </div>
 
       <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6 sm:py-6">
-        <h2 className={hotel ? 'hd-reader-title' : 'text-lg font-bold leading-snug text-ink-900 sm:text-xl'}>
-          {merged.subject || '(Sans sujet)'}
+        <h2
+          className={
+            hotel
+              ? "hd-reader-title"
+              : "text-lg font-bold leading-snug text-ink-900 sm:text-xl"
+          }
+        >
+          {merged.subject || "(Sans sujet)"}
         </h2>
 
         <div className="mt-4 flex items-center gap-3">
           <span
             className={cn(
-              'flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-base font-bold text-white',
-              hotel ? hotelTone(merged.from) : toneFor(merged.from)
+              "flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-base font-bold text-white",
+              hotel ? hotelTone(merged.from) : toneFor(merged.from),
             )}
             aria-hidden
           >
-            {hotel ? initials(name) : name[0]?.toUpperCase() || '?'}
+            {hotel ? initials(name) : name[0]?.toUpperCase() || "?"}
           </span>
           <div className="min-w-0 flex-1">
             <div className="truncate font-semibold text-ink-900">{name}</div>
-            <div className="truncate text-sm text-muted">{extractEmail(merged.from)}</div>
+            <div className="truncate text-sm text-muted">
+              {extractEmail(merged.from)}
+            </div>
           </div>
           {merged.receivedDate && (
             <time
@@ -588,46 +697,58 @@ function EmailReader({
             </div>
           </div>
         )}
-        {hotel && !aiAnalyzing && aiSuggestion && (() => {
-          const meta = actionMeta(aiSuggestion.action, { folders });
-          return (
-            <div className="hd-reader-prop">
-              <div className={cn('ht-prop', aiSuggestion.action === 'keep' && 'is-safe')}>
-                <Sparkles size={26} />
-                <div className="min-w-0">
-                  <small>Mailsorter propose</small>
-                  <b>{proposalText(aiSuggestion)}</b>
-                  {!isSure(aiSuggestion.confidence) && (
-                    <span className="chip mt-1.5 bg-caution-50 py-0.5 text-caution-700">
-                      <Alert size={12} aria-hidden /> À vérifier
-                    </span>
+        {hotel &&
+          !aiAnalyzing &&
+          aiSuggestion &&
+          (() => {
+            const meta = actionMeta(aiSuggestion.action, { folders });
+            return (
+              <div className="hd-reader-prop">
+                <div
+                  className={cn(
+                    "ht-prop",
+                    aiSuggestion.action === "keep" && "is-safe",
                   )}
-                  {aiSuggestion.reasoning && <p>{aiSuggestion.reasoning}</p>}
-                  {suggestionHeld && <p>Indisponible pour le moment.</p>}
+                >
+                  <Sparkles size={26} />
+                  <div className="min-w-0">
+                    <small>Mailsorter propose</small>
+                    <b>{proposalText(aiSuggestion)}</b>
+                    {!isSure(aiSuggestion.confidence) && (
+                      <span className="chip mt-1.5 bg-caution-50 py-0.5 text-caution-700">
+                        <Alert size={12} aria-hidden /> À vérifier
+                      </span>
+                    )}
+                    {aiSuggestion.reasoning && <p>{aiSuggestion.reasoning}</p>}
+                    {suggestionHeld && <p>Indisponible pour le moment.</p>}
+                  </div>
                 </div>
+                {(onApplySuggestion || onRejectSuggestion) && (
+                  <div className="hd-reader-prop__acts">
+                    {onApplySuggestion && (
+                      <button
+                        type="button"
+                        onClick={() => onApplySuggestion(aiSuggestion)}
+                        className="btn-primary btn-sm"
+                        aria-label={`${proposalText(aiSuggestion)} : appliquer la recommandation`}
+                      >
+                        <meta.Icon size={14} aria-hidden /> {meta.label}
+                      </button>
+                    )}
+                    {onRejectSuggestion && (
+                      <button
+                        type="button"
+                        onClick={() => onRejectSuggestion(aiSuggestion)}
+                        className="btn-secondary btn-sm"
+                      >
+                        Ignorer
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
-              {(onApplySuggestion || onRejectSuggestion) && (
-                <div className="hd-reader-prop__acts">
-                  {onApplySuggestion && (
-                    <button
-                      type="button"
-                      onClick={() => onApplySuggestion(aiSuggestion)}
-                      className="btn-primary btn-sm"
-                      aria-label={`${proposalText(aiSuggestion)} : appliquer la recommandation`}
-                    >
-                      <meta.Icon size={14} aria-hidden /> {meta.label}
-                    </button>
-                  )}
-                  {onRejectSuggestion && (
-                    <button type="button" onClick={() => onRejectSuggestion(aiSuggestion)} className="btn-secondary btn-sm">
-                      Ignorer
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-          );
-        })()}
+            );
+          })()}
 
         {/* AI Analyzing banner */}
         {!hotel && aiAnalyzing && (
@@ -636,8 +757,12 @@ function EmailReader({
               <Sparkles size={18} className="animate-spin" />
             </span>
             <div className="min-w-0 flex-1">
-              <div className="text-sm font-bold text-brand-900">Analyse IA en cours...</div>
-              <div className="text-xs text-brand-700/80">Recherche de la meilleure action pour cet email</div>
+              <div className="text-sm font-bold text-brand-900">
+                Analyse IA en cours...
+              </div>
+              <div className="text-xs text-brand-700/80">
+                Recherche de la meilleure action pour cet email
+              </div>
             </div>
           </div>
         )}
@@ -648,62 +773,83 @@ function EmailReader({
             generic "Appliquer", a gradient the design system rules out (its
             white middle band glared in the dark theme), and accents that had
             been saved as literal "?" bytes. */}
-        {!hotel && !aiAnalyzing && aiSuggestion && (() => {
-          const meta = actionMeta(aiSuggestion.action, { folders });
-          const verdict =
-            aiSuggestion.action === 'label' ? `${meta.label}${labelPlace(aiSuggestion.labelName, { folders })}` : meta.label;
-          return (
-            <div className="mt-4 rounded-xl border border-brand-200/80 bg-brand-50/60 p-4">
-              <div className="flex items-start gap-3">
-                <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg', meta.chip)} aria-hidden>
-                  <meta.Icon size={18} />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-brand-700">
-                      <Sparkles size={13} aria-hidden /> Recommandation IA
-                    </span>
-                    {!isSure(aiSuggestion.confidence) && (
-                      <span className="chip bg-caution-50 py-0.5 text-caution-700">
-                        <Alert size={12} aria-hidden /> À vérifier
+        {!hotel &&
+          !aiAnalyzing &&
+          aiSuggestion &&
+          (() => {
+            const meta = actionMeta(aiSuggestion.action, { folders });
+            const verdict =
+              aiSuggestion.action === "label"
+                ? `${meta.label}${labelPlace(aiSuggestion.labelName, { folders })}`
+                : meta.label;
+            return (
+              <div className="mt-4 rounded-xl border border-brand-200/80 bg-brand-50/60 p-4">
+                <div className="flex items-start gap-3">
+                  <span
+                    className={cn(
+                      "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
+                      meta.chip,
+                    )}
+                    aria-hidden
+                  >
+                    <meta.Icon size={18} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-brand-700">
+                        <Sparkles size={13} aria-hidden /> Recommandation IA
                       </span>
+                      {!isSure(aiSuggestion.confidence) && (
+                        <span className="chip bg-caution-50 py-0.5 text-caution-700">
+                          <Alert size={12} aria-hidden /> À vérifier
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1 font-semibold text-ink-900">{verdict}</p>
+                    {aiSuggestion.reasoning && (
+                      <p className="mt-0.5 text-sm leading-relaxed text-ink-700">
+                        {aiSuggestion.reasoning}
+                      </p>
+                    )}
+                    {suggestionHeld && (
+                      <p className="mt-1 text-xs text-muted">
+                        Indisponible pour le moment.
+                      </p>
                     )}
                   </div>
-                  <p className="mt-1 font-semibold text-ink-900">{verdict}</p>
-                  {aiSuggestion.reasoning && (
-                    <p className="mt-0.5 text-sm leading-relaxed text-ink-700">{aiSuggestion.reasoning}</p>
-                  )}
-                  {suggestionHeld && <p className="mt-1 text-xs text-muted">Indisponible pour le moment.</p>}
                 </div>
+                {(onApplySuggestion || onRejectSuggestion) && (
+                  <div className="mt-3 flex items-center justify-end gap-1.5">
+                    {onRejectSuggestion && (
+                      <button
+                        type="button"
+                        onClick={() => onRejectSuggestion(aiSuggestion)}
+                        className="btn-ghost h-9 rounded-lg px-3"
+                        title="Ignorer cette recommandation"
+                      >
+                        Ignorer
+                      </button>
+                    )}
+                    {onApplySuggestion && (
+                      <button
+                        type="button"
+                        onClick={() => onApplySuggestion(aiSuggestion)}
+                        className={cn(
+                          "btn h-9 rounded-lg px-3",
+                          meta.quiet ||
+                            "bg-ink-100 text-ink-700 hover:bg-ink-200",
+                        )}
+                        aria-label={`${verdict} : appliquer la recommandation`}
+                      >
+                        <meta.Icon size={15} aria-hidden />
+                        {meta.label}
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
-              {(onApplySuggestion || onRejectSuggestion) && (
-                <div className="mt-3 flex items-center justify-end gap-1.5">
-                  {onRejectSuggestion && (
-                    <button
-                      type="button"
-                      onClick={() => onRejectSuggestion(aiSuggestion)}
-                      className="btn-ghost h-9 rounded-lg px-3"
-                      title="Ignorer cette recommandation"
-                    >
-                      Ignorer
-                    </button>
-                  )}
-                  {onApplySuggestion && (
-                    <button
-                      type="button"
-                      onClick={() => onApplySuggestion(aiSuggestion)}
-                      className={cn('btn h-9 rounded-lg px-3', meta.quiet || 'bg-ink-100 text-ink-700 hover:bg-ink-200')}
-                      aria-label={`${verdict} : appliquer la recommandation`}
-                    >
-                      <meta.Icon size={15} aria-hidden />
-                      {meta.label}
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-          );
-        })()}
+            );
+          })()}
 
         {canUnsubscribe && onUnsubscribe && (
           <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-caution-100 bg-caution-50 px-4 py-3">
@@ -711,10 +857,12 @@ function EmailReader({
               <BellOff size={18} />
             </span>
             <div className="min-w-0 flex-1">
-              <div className="text-sm font-bold text-ink-900">Vous recevez trop d'emails de cet expéditeur ?</div>
+              <div className="text-sm font-bold text-ink-900">
+                Vous recevez trop d'emails de cet expéditeur ?
+              </div>
               <div className="text-xs text-muted">
                 {merged.unsubOneClick
-                  ? 'Désabonnement instantané, sans quitter Mailsorter.'
+                  ? "Désabonnement instantané, sans quitter Mailsorter."
                   : "On ouvre la page de désabonnement pour vous."}
               </div>
             </div>
@@ -723,7 +871,8 @@ function EmailReader({
               disabled={unsubscribing}
               className="btn-secondary btn-sm shrink-0 border-caution-100 text-caution-700 hover:bg-caution-100"
             >
-              {unsubscribing ? <Spinner size={16} /> : <BellOff size={16} />} Se désabonner
+              {unsubscribing ? <Spinner size={16} /> : <BellOff size={16} />} Se
+              désabonner
             </button>
           </div>
         )}
@@ -735,10 +884,14 @@ function EmailReader({
               // payload; there is nothing to fetch, so it stays a plain chip
               // rather than a button that could only fail.
               const downloadable = Boolean(a.attachmentId);
-              const label = `${a.filename} · ${a.mimeType || 'fichier'}`;
+              const label = `${a.filename} · ${a.mimeType || "fichier"}`;
               if (!downloadable) {
                 return (
-                  <span key={`${a.filename}-${i}`} className="chip bg-ink-100 text-ink-700" title={label}>
+                  <span
+                    key={`${a.filename}-${i}`}
+                    className="chip bg-ink-100 text-ink-700"
+                    title={label}
+                  >
                     <Paperclip size={13} />
                     <span className="max-w-[180px] truncate">{a.filename}</span>
                     <span className="text-muted">{formatBytes(a.size)}</span>
@@ -766,7 +919,11 @@ function EmailReader({
 
         <div className="mt-6 border-t border-hairline pt-6">
           {loading ? (
-            <div className="space-y-3" aria-label="Chargement du message" role="status">
+            <div
+              className="space-y-3"
+              aria-label="Chargement du message"
+              role="status"
+            >
               <div className="skeleton h-3 w-11/12" />
               <div className="skeleton h-3 w-full" />
               <div className="skeleton h-3 w-9/12" />
@@ -781,12 +938,17 @@ function EmailReader({
               onRetry={() => loadMessage(messageId)}
             />
           ) : html ? (
-            <div className="email-body" dangerouslySetInnerHTML={{ __html: html }} />
+            <div
+              className="email-body"
+              dangerouslySetInnerHTML={{ __html: html }}
+            />
           ) : text ? (
             <div className="email-body-plain">{text}</div>
           ) : (
             <div className="space-y-4">
-              <p className="text-sm leading-relaxed text-ink-700">{merged.snippet}</p>
+              <p className="text-sm leading-relaxed text-ink-700">
+                {merged.snippet}
+              </p>
               <div className="flex items-center gap-2 rounded-xl bg-surface-sunken px-4 py-3 text-xs text-muted">
                 <Mail size={16} />
                 Cet email ne contient pas de texte affichable.
@@ -818,7 +980,9 @@ function EmailReader({
             )}
             {visibleLabels.map((label) => (
               <span key={label} className="chip bg-ink-100 text-ink-700">
-                <span className="max-w-[200px] truncate">{prettyLabel(label, labelsById)}</span>
+                <span className="max-w-[200px] truncate">
+                  {prettyLabel(label, labelsById)}
+                </span>
               </span>
             ))}
           </div>
