@@ -28,6 +28,10 @@ func (h *Handler) SetupRoutes() http.Handler {
 	// once, not at its natural expiry). Public prefix, the handler checks the
 	// token itself.
 	r.HandleFunc("/api/auth/logout", h.Logout).Methods("POST")
+	// Forgotten password: a link by mail, then a new password from it. Public
+	// by the /api/auth/ prefix, throttled like sign-in (password_reset.go).
+	r.HandleFunc("/api/auth/password/forgot", h.ForgotPassword).Methods("POST")
+	r.HandleFunc("/api/auth/password/reset", h.ResetPassword).Methods("POST")
 	r.HandleFunc("/api/auth/url", h.GetAuthURL).Methods("GET")
 	r.HandleFunc("/api/auth/callback", h.HandleAuthCallback).Methods("GET")
 	// Signing in with a mailbox, which is also how an account is created. Public

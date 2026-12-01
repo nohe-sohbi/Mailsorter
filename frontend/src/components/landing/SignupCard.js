@@ -1,4 +1,5 @@
 import React from "react";
+import { Link } from "react-router-dom";
 import Spinner from "../../ui/Spinner";
 import { useInstance } from "../../contexts/InstanceContext";
 import { Google } from "../../ui/icons";
@@ -12,7 +13,7 @@ export default function SignupCard({ auth, isConfigured }) {
   const register = auth.mode === "register";
   // Installed at home there is no monthly cap and nothing to pay: the hosted
   // offer's fine print would be false there.
-  const { selfHosted } = useInstance();
+  const { selfHosted, passwordReset } = useInstance();
   const locked = auth.busy || auth.googleBusy;
   return (
     <form className="hl-fiche" id="auth-card" onSubmit={auth.submit}>
@@ -47,6 +48,11 @@ export default function SignupCard({ auth, isConfigured }) {
         onChange={(e) => auth.setPassword(e.target.value)}
         placeholder={register ? "8 caractères minimum" : "Votre mot de passe"}
       />
+      {!register && passwordReset && (
+        <p className="hl-fiche__alt">
+          <Link to="/reinitialiser">Mot de passe oublié ?</Link>
+        </p>
+      )}
       <button
         type="submit"
         className="ht-btn ht-btn-primary hl-fiche__go"

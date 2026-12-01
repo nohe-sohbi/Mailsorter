@@ -155,6 +155,50 @@ the email under its own key). Over it: `429` with `Retry-After: 3`.
 
 ---
 
+### Forgotten password
+
+#### POST /api/auth/password/forgot
+
+Sends a link to choose a new password to the address, if it has a password
+account. Public, throttled like sign-in (per visitor and per address). The
+answer is the same, byte for byte, whether or not the address has an account,
+and the lookup and the sending happen after it, so its timing says nothing
+either. An account that signs in with Google or with its mailbox gets no link.
+
+**Request body:** `{ "email": "anne@exemple.fr" }`
+
+**Response:** `202 Accepted` -> `{ "status": "sent" }`
+
+The mail goes through the instance's SMTP server (`SMTP_*`), From `SMTP_FROM`,
+and carries `<APP_BASE_URL>/reinitialiser?jeton=<token>`. The token is random;
+only its SHA-256 is stored, in `password_resets`. It works once and for 30
+minutes; asking again kills the previous one.
+
+**Error Responses:**
+
+- `400 Bad Request`: "Adresse email invalide."
+- `429 Too Many Requests`: "Trop de tentatives. Patientez quelques instants."
+- `503 Service Unavailable`: "La réinitialisation du mot de passe n'est pas
+  disponible sur cette instance." when no sending server is configured
+
+#### POST /api/auth/password/reset
+
+Sets a new password from a link. On success every session issued before is
+revoked, as by a sign-out.
+
+**Request body:** `{ "token": "<the jeton of the link>", "password": "nouveau-mdp-42" }`
+
+**Response:** `200 OK` -> `{ "status": "reset" }`
+
+**Error Responses:**
+
+- `400 Bad Request`: the register's password rules (8 to 72 bytes), or "Ce lien
+  n'est plus valable. Demandez-en un nouveau." for a token unknown, used or
+  older than 30 minutes
+- `429 Too Many Requests`, `503 Service Unavailable`: as above
+
+---
+
 ### Login Account
 
 #### POST /api/auth/login
@@ -3421,11 +3465,15 @@ is running, and which landing to render. It is the only public route under
 {
   "isConfigured": true,
   "mailboxSignIn": true,
+  "passwordReset": false,
   "billingOn": false,
   "edition": "self-hosted",
   "uiTheme": "hotel"
 }
 ```
+
+`passwordReset` says whether the landing offers "Mot de passe oublié ?": the
+instance has a sending server of its own (`SMTP_HOST`).
 
 `mailboxSignIn` says whether a mailbox can be connected over IMAP here: it is
 true when the running edition's catalog carries at least one IMAP route

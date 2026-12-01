@@ -13,6 +13,7 @@ import (
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
 	"golang.org/x/crypto/bcrypt"
+	"sync"
 )
 
 // isValidEmail checks basic RFC 5322 address syntax and structure.
@@ -148,6 +149,9 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	var user models.User
 	err := h.db.Users().FindOne(ctx, bson.M{"email": email}).Decode(&user)
 	if errors.Is(err, mongo.ErrNoDocuments) {
+		// The same bcrypt work as a known address: answering faster here
+		// told anyone timing the request which addresses have an account.
+		_ = bcrypt.CompareHashAndPassword(unknownAccountHash(), []byte(password))
 		writeError(w, http.StatusUnauthorized, "Identifiants incorrects.")
 		return
 	} else if err != nil {
@@ -171,3 +175,17 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		UserEmail:   email,
 	})
 }
+
+// unknownAccountHash is a bcrypt hash at the cost real accounts use, matching
+// no password anyone has: Login compares against it when the address has no
+// account, so both answers cost the same time. Built once, on first use.
+var unknownAccountHash = sync.OnceValue(func() []byte {
+	hash, err := bcrypt.GenerateFromPassword([]byte("no account answers to this address"), bcrypt.DefaultCost)
+	if err != nil {
+		// GenerateFromPassword fails only on a password over 72 bytes or a
+		// cost out of range, neither possible here. Logged rather than fatal:
+		// the cost of the impossible case is a faster "no", not a crash.
+		log.Printf("login: building the unknown-account hash failed: %v", err)
+	}
+	return hash
+})

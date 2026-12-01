@@ -914,6 +914,7 @@ func (h *Handler) GetConfigStatus(w http.ResponseWriter, r *http.Request) {
 	status := models.InstanceStatus{
 		IsConfigured:  h.gmailService.IsConfigured(),
 		MailboxSignIn: mailboxSignInAvailable(),
+		PasswordReset: h.resetMail != nil,
 		BillingOn:     h.billingEnabled(),
 		Edition:       string(Edition),
 		UITheme:       string(UITheme),
