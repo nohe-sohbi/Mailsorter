@@ -11,6 +11,7 @@ package api
 // reached through a public-looking name: acceptance_intranet_test.go.
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -98,6 +99,45 @@ func TestScenarios_OwnAIKey(t *testing.T) {
 				}
 				if page := app.ownAIKeyPage(); strings.Contains(page, key.APIKey) {
 					app.failf("Réglages montre ta clé IA en clair (%q) : %s", key.APIKey, page)
+				}
+			},
+		},
+		{
+			phrase: "Supprimer ta clé IA personnelle quand la base ne répond pas répond une erreur, et pas « supprimée ».",
+			status: validated,
+			run: func(t *testing.T, app *testApp) {
+				key := ownAIKey{
+					Provider: "openai-compatible",
+					APIKey:   "sk-perso-0123456789abcdef",
+					Model:    "modele-perso",
+					BaseURL:  "https://" + intranetPublicHost + "/v1/chat/completions",
+				}
+				app.ownAIKeyAlreadySaved(key)
+				if shown := app.ownAIKeyShown(); shown["configured"] != true {
+					app.fatalf("Réglages devrait montrer ta clé IA personnelle avant que tu la supprimes, il montre celle de l'instance (fournisseur : %v) : le scénario ne prouve rien", shown["provider"])
+				}
+
+				restore := app.ownAIKeyStoreFails()
+				code, body := app.deleteOwnAIKey()
+				if code >= 200 && code < 300 {
+					app.failf("supprimer ta clé IA personnelle quand la base ne répond pas devrait répondre une erreur, la réponse est %d : %s", code, body)
+				}
+				var out map[string]interface{}
+				if json.Unmarshal([]byte(body), &out) == nil && out["status"] == "deleted" {
+					app.failf("quand la base ne répond pas, la réponse à la suppression de ta clé IA personnelle ne devrait pas dire « supprimée », elle dit %q : %s", out["status"], body)
+				}
+
+				// Control: the same delete, once the datastore takes it,
+				// succeeds and the key is gone. Without it, an app that
+				// refused every delete would pass.
+				restore()
+				if code, body := app.deleteOwnAIKey(); code < 200 || code >= 300 {
+					app.failf("une fois la base revenue, supprimer ta clé IA personnelle devrait réussir, la réponse est %d : %s", code, body)
+				}
+				// The provider's name proves nothing here: the instance's AI is
+				// an "openai-compatible" one too. What is yours is the address.
+				if shown := app.ownAIKeyShown(); shown["configured"] == true || shown["baseUrl"] == key.BaseURL {
+					app.failf("une fois ta clé IA personnelle supprimée, Réglages devrait montrer l'IA de l'instance, il montre encore ta clé (personnel : %v, adresse : %v)", shown["configured"], shown["baseUrl"])
 				}
 			},
 		},
