@@ -49,6 +49,7 @@ import {
   isSure,
   RULE_ACTION,
 } from "./planGroups";
+import AddressLine from "../../ui/AddressLine";
 
 // Mirrors maxBatchActionSize in backend/internal/api/batch.go (batch-undo) and
 // maxRejectBatchSize in backend/internal/api/ai_handlers.go.
@@ -460,9 +461,9 @@ function GroupRow({ group, plan, expanded, onToggle, onOpenEmail }) {
   const ruleAction = RULE_ACTION[group.action];
   const canRule = Boolean(
     plan.rulesAvailable &&
-      ruleAction &&
-      group.address &&
-      (group.action !== "label" || group.labelName),
+    ruleAction &&
+    group.address &&
+    (group.action !== "label" || group.labelName),
   );
   const ruled = plan.ruled.has(group.key);
 
@@ -482,9 +483,16 @@ function GroupRow({ group, plan, expanded, onToggle, onOpenEmail }) {
           <Avatar group={group} />
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-2">
-              <span className="truncate font-semibold text-ink-900">
-                {group.name}
-              </span>
+              {group.nameIsAddress ? (
+                <AddressLine
+                  value={group.name}
+                  className="font-semibold text-ink-900"
+                />
+              ) : (
+                <span className="truncate font-semibold text-ink-900">
+                  {group.name}
+                </span>
+              )}
               {!single && (
                 <span className="shrink-0 text-xs font-medium text-muted">
                   {emailsCount(n)}
