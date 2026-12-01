@@ -113,3 +113,31 @@ func TestAcceptance_RetentionOnIMAPKeepsWhatAnnulerNeeds(t *testing.T) {
 		t.Errorf("the row of a mail moved out yesterday, which \"Annuler\" needs, is stored %d time(s), want once", n)
 	}
 }
+
+// The AI's analyses (the background jobs "Trier avec l'IA" leaves behind) go
+// with the rest: one older than the retention is erased, a recent one stays.
+func TestAcceptance_RetentionErasesOldAnalyses(t *testing.T) {
+	app := newTestApp(t, &scenarioResult{theme: "hors rapport"})
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	now := time.Now()
+	jobs := app.h.db.AnalysisJobs()
+	for name, at := range map[string]time.Time{"old": now.AddDate(0, 0, -100), "recent": now.AddDate(0, 0, -10)} {
+		if _, err := jobs.InsertOne(ctx, bson.M{"userId": scenarioUser, "status": "done", "name": name, "createdAt": at, "updatedAt": at}); err != nil {
+			t.Fatalf("storing the %s analysis: %v", name, err)
+		}
+	}
+	app.chooseRetention(90)
+
+	app.housekeepingRuns()
+
+	for name, want := range map[string]int64{"old": 0, "recent": 1} {
+		n, err := jobs.CountDocuments(ctx, bson.M{"userId": scenarioUser, "name": name})
+		if err != nil {
+			t.Fatalf("counting the %s analysis: %v", name, err)
+		}
+		if n != want {
+			t.Errorf("after the sweep with 90 days, the %s analysis is stored %d time(s), want %d", name, n, want)
+		}
+	}
+}

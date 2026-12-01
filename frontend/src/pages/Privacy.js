@@ -244,8 +244,11 @@ function Privacy() {
           jamais, ni une proposition de l'IA que vous n'avez pas encore
           appliquée ou ignorée. Sur une boîte branchée en IMAP, la copie d'un
           mail que Mailsorter a sorti de la boîte de réception est gardée 30
-          jours, le temps de pouvoir annuler ce rangement, puis effacée. Vous pouvez aussi tout effacer à tout moment, immédiatement
-          (section 8).
+          jours, le temps de pouvoir annuler ce rangement, puis effacée. Sur
+          Gmail, Mailsorter demande à Gmail quels mails sont encore dans votre
+          boîte de réception avant d'effacer une copie : tant que Gmail ne peut
+          pas répondre (accès révoqué, panne), les copies sont gardées. Vous
+          pouvez aussi tout effacer à tout moment, immédiatement (section 8).
         </p>
         <p>
           Révoquer l'accès de Mailsorter depuis votre compte Google coupe

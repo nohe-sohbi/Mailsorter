@@ -41,8 +41,17 @@ const retentionSweepInterval = time.Hour
 // suggestionPending is the status of a proposal still waiting for an answer.
 const suggestionPending = "pending"
 
-// retentionSweepTimeout bounds one sweep, every account included.
-const retentionSweepTimeout = 5 * time.Minute
+// retentionAccountBound bounds the sweep of one account, the listing of its
+// Gmail inbox included (retentionInboxListTimeout). Each account has its own,
+// and there is no bound shared by every account: a few slow Gmail inboxes
+// read first would otherwise use it up hour after hour, and the accounts
+// after them would never see anything erased, their history included. The
+// same rule as auto_sync.go: an account holds its own account that long,
+// never the accounts after it.
+const retentionAccountBound = 2 * time.Minute
+
+// retentionReadTimeout bounds reading which accounts chose a retention.
+const retentionReadTimeout = 30 * time.Second
 
 // The first sweep runs at boot: a redeploy every hour or so would otherwise
 // keep the hourly tick from ever firing, and the screen promises "dans
@@ -62,7 +71,7 @@ func (h *Handler) startRetentionLoop() {
 // older than it. Each account and each collection fails alone: an error is
 // logged and the rest goes on.
 func (h *Handler) runRetentionSweep() {
-	ctx, cancel := context.WithTimeout(context.Background(), retentionSweepTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), retentionReadTimeout)
 	defer cancel()
 
 	cursor, err := h.db.Users().Find(ctx,
@@ -83,14 +92,16 @@ func (h *Handler) runRetentionSweep() {
 
 	now := time.Now()
 	for _, acc := range accounts {
-		if ctx.Err() != nil {
-			return
-		}
 		cutoff, ok := retention.Cutoff(now, acc.RetentionDays)
 		if !ok {
 			continue
 		}
-		h.eraseOlderThan(ctx, acc.Email, cutoff)
+		accountCtx, accountCancel := context.WithTimeout(context.Background(), retentionAccountBound)
+		h.eraseOlderThan(accountCtx, acc.Email, cutoff)
+		if accountCtx.Err() != nil {
+			log.Printf("retention: the sweep of %s ran out of its %s; the rest waits for the next sweep", acc.Email, retentionAccountBound)
+		}
+		accountCancel()
 	}
 }
 

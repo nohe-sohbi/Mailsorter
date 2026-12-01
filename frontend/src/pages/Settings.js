@@ -236,7 +236,9 @@ function RetentionSettings({ settings, onSaved }) {
         l'avez ni appliquée ni ignorée, et vos vrais mails restent chez votre
         fournisseur. Sur une boîte branchée en IMAP, la copie d'un mail que
         Mailsorter a sorti de la boîte de réception est gardée 30 jours, le
-        temps de pouvoir l'annuler.
+        temps de pouvoir l'annuler. Sur Gmail, une copie n'est effacée que
+        lorsque Gmail confirme que le mail n'est plus dans la boîte de
+        réception : tant qu'il ne peut pas répondre, elle est gardée.
       </p>
       <div
         role="radiogroup"
