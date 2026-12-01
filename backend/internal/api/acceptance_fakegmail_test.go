@@ -55,6 +55,10 @@ type fakeMessage struct {
 	listUnsubscribe     string
 	listUnsubscribePost string
 	labels              map[string]bool
+	// html is the message's HTML version, when it has one: the message is
+	// then multipart/alternative, body being its text version, the way
+	// newsletters are sent. Empty, the message is text/plain alone.
+	html string
 }
 
 type fakeGmail struct {
@@ -337,6 +341,10 @@ func (m *fakeMessage) resource(format string) *gmailapi.Message {
 	if m.listUnsubscribePost != "" {
 		headers = append(headers, &gmailapi.MessagePartHeader{Name: "List-Unsubscribe-Post", Value: m.listUnsubscribePost})
 	}
+	mimeType := "text/plain"
+	if m.html != "" {
+		mimeType = "multipart/alternative"
+	}
 	msg := &gmailapi.Message{
 		Id:           m.id,
 		ThreadId:     m.threadID,
@@ -344,17 +352,45 @@ func (m *fakeMessage) resource(format string) *gmailapi.Message {
 		Snippet:      snippetOf(m.body),
 		InternalDate: m.date.UnixMilli(),
 		Payload: &gmailapi.MessagePart{
-			MimeType: "text/plain",
+			MimeType: mimeType,
 			Headers:  headers,
 		},
 	}
-	if format != "metadata" && format != "minimal" {
-		msg.Payload.Body = &gmailapi.MessagePartBody{
-			Data: base64.URLEncoding.EncodeToString([]byte(m.body)),
-			Size: int64(len(m.body)),
-		}
+	if format == "metadata" || format == "minimal" {
+		return msg
+	}
+	if m.html == "" {
+		msg.Payload.Body = fakeBody(m.body)
+		return msg
+	}
+	// Gmail's shape for a multipart/alternative message: the payload holds
+	// the headers and an empty body, and each version is a part of its own,
+	// numbered from 0, carrying its data.
+	msg.Payload.Body = &gmailapi.MessagePartBody{}
+	msg.Payload.Parts = []*gmailapi.MessagePart{
+		fakeTextPart("0", "text/plain", m.body),
+		fakeTextPart("1", "text/html", m.html),
 	}
 	return msg
+}
+
+// fakeTextPart is one version of a multipart/alternative message, as Gmail
+// renders a part: its number, its type, its own Content-Type header, its data.
+func fakeTextPart(partID, mimeType, text string) *gmailapi.MessagePart {
+	return &gmailapi.MessagePart{
+		PartId:   partID,
+		MimeType: mimeType,
+		Headers:  []*gmailapi.MessagePartHeader{{Name: "Content-Type", Value: mimeType + "; charset=utf-8"}},
+		Body:     fakeBody(text),
+	}
+}
+
+// fakeBody is text the way Gmail hands over a body: base64url, with its size.
+func fakeBody(text string) *gmailapi.MessagePartBody {
+	return &gmailapi.MessagePartBody{
+		Data: base64.URLEncoding.EncodeToString([]byte(text)),
+		Size: int64(len(text)),
+	}
 }
 
 func snippetOf(body string) string {
