@@ -54,6 +54,7 @@ describe("remote pictures are taken out unless allowed", () => {
     "encoded quotes": "background:url(&quot;https://t.example/x5.png&quot;",
     "border-image": "border:5px solid; border-image:url(https://t.example/x4.png",
     "data: url swallowing the next": "--a:url('data:,a' x); background-image:url(https://t.example/s4.png); --b:')",
+    "the src() function": "background-image:image(src('https://t.example/s5.png'))",
   };
   Object.entries(sneakyStyles).forEach(([name, style]) => {
     test(`style with ${name}: dropped`, () => {
