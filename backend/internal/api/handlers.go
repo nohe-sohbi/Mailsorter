@@ -118,6 +118,10 @@ type Handler struct {
 	// same reason.
 	digestTestOnce sync.Once
 	digestTest     *rateLimiter
+	// The session revoker, built on first use for the same reason: a nil one
+	// would silently leave stolen tokens valid for their whole lifetime.
+	revokerOnce sync.Once
+	revoker     *sessionRevoker
 }
 
 // signInLimiter is the throttle on the public mailbox sign-in. See signInLimit
@@ -149,6 +153,12 @@ func NewHandler(db *database.Database, gmailService *gmail.Service, encryptor *c
 	h.startDigestLoop()
 	// Background scheduler that periodically syncs opted-in users' inboxes.
 	h.startAutoSyncLoop()
+	// Seed the session revoker from the persisted tombstones, so a restart
+	// does not resurrect tokens revoked before it (logout, account deletion).
+	// Best effort: a datastore down at boot just starts empty.
+	loadCtx, loadCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	h.sessions().load(loadCtx, db.SessionRevocations())
+	loadCancel()
 	return h
 }
 

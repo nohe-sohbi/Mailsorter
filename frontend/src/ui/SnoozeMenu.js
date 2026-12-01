@@ -1,14 +1,14 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Clock } from './icons';
-import { cn } from './cn';
+import React, { useEffect, useRef, useState } from "react";
+import { Clock } from "./icons";
+import { cn } from "./cn";
 
 // Friendly presets, resolved to concrete wake times server-side (internal/snooze).
 export const SNOOZE_PRESETS = [
-  ['laterToday', 'Plus tard'],
-  ['thisEvening', 'Ce soir'],
-  ['tomorrow', 'Demain matin'],
-  ['weekend', 'Ce week-end'],
-  ['nextWeek', 'Semaine prochaine'],
+  ["laterToday", "Plus tard"],
+  ["thisEvening", "Ce soir"],
+  ["tomorrow", "Demain matin"],
+  ["weekend", "Ce week-end"],
+  ["nextWeek", "Semaine prochaine"],
 ];
 
 // Mirrors snooze.MaxHorizon in the backend: a hand-picked date is free-form, and
@@ -19,7 +19,7 @@ const MAX_HORIZON_DAYS = 365;
 // Going through the parts (rather than toISOString) is what keeps the value in
 // the user's own timezone instead of shifting it to UTC.
 function toLocalInputValue(date) {
-  const pad = (n) => String(n).padStart(2, '0');
+  const pad = (n) => String(n).padStart(2, "0");
   return (
     `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
     `T${pad(date.getHours())}:${pad(date.getMinutes())}`
@@ -40,39 +40,39 @@ function toLocalInputValue(date) {
 export default function SnoozeButton({
   onSnooze,
   disabled = false,
-  label = '',
-  title = 'Reporter (sortir de la boîte et revenir plus tard)',
-  ariaLabel = 'Reporter',
-  className = 'btn-ghost btn-sm btn-icon',
-  align = 'right',
+  label = "",
+  title = "Reporter (sortir de la boîte et revenir plus tard)",
+  ariaLabel = "Reporter",
+  className = "btn-ghost btn-sm btn-icon",
+  align = "right",
   Icon = Clock,
   iconSize = 18,
 }) {
   const [open, setOpen] = useState(false);
   const [custom, setCustom] = useState(false);
-  const [value, setValue] = useState('');
-  const [error, setError] = useState('');
+  const [value, setValue] = useState("");
+  const [error, setError] = useState("");
   const triggerRef = useRef(null);
   const customRef = useRef(null);
 
   const close = () => {
     setOpen(false);
     setCustom(false);
-    setError('');
+    setError("");
   };
 
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (e) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== "Escape") return;
       // Stop here: the reader and the bulk bar both close on Escape too, and
       // one keystroke must dismiss one layer.
       e.stopPropagation();
       close();
       triggerRef.current?.focus();
     };
-    document.addEventListener('keydown', onKey, true);
-    return () => document.removeEventListener('keydown', onKey, true);
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
   }, [open]);
 
   useEffect(() => {
@@ -90,7 +90,7 @@ export default function SnoozeButton({
     const seed = new Date(Date.now() + 60 * 60 * 1000);
     seed.setMinutes(0, 0, 0);
     setValue(toLocalInputValue(seed));
-    setError('');
+    setError("");
     setCustom(true);
   };
 
@@ -98,7 +98,7 @@ export default function SnoozeButton({
     e.preventDefault();
     const chosen = new Date(value);
     if (Number.isNaN(chosen.getTime())) {
-      setError('Choisissez une date et une heure.');
+      setError("Choisissez une date et une heure.");
       return;
     }
     // Validated here as well as server-side, so the mistake is caught before the
@@ -108,7 +108,7 @@ export default function SnoozeButton({
       return;
     }
     if (chosen.getTime() - Date.now() > MAX_HORIZON_DAYS * 86400000) {
-      setError('Un report ne peut pas dépasser un an.');
+      setError("Un report ne peut pas dépasser un an.");
       return;
     }
     close();
@@ -116,7 +116,9 @@ export default function SnoozeButton({
   };
 
   const min = toLocalInputValue(new Date(Date.now() + 60000));
-  const max = toLocalInputValue(new Date(Date.now() + MAX_HORIZON_DAYS * 86400000));
+  const max = toLocalInputValue(
+    new Date(Date.now() + MAX_HORIZON_DAYS * 86400000),
+  );
 
   return (
     <div className="relative">
@@ -141,11 +143,13 @@ export default function SnoozeButton({
           <div
             role="menu"
             className={cn(
-              'absolute z-20 mt-1 w-64 animate-fade-up overflow-hidden rounded-xl border border-hairline bg-surface-raised py-1 shadow-card',
-              align === 'left' ? 'left-0' : 'right-0'
+              "absolute z-20 mt-1 w-64 animate-fade-up overflow-hidden rounded-xl border border-hairline bg-surface-raised py-1 shadow-card",
+              align === "left" ? "left-0" : "right-0",
             )}
           >
-            <div className="px-3 py-1.5 text-xs font-semibold text-muted">Reporter jusqu'à...</div>
+            <div className="px-3 py-1.5 text-xs font-semibold text-muted">
+              Reporter jusqu'à...
+            </div>
             {SNOOZE_PRESETS.map(([preset, presetLabel]) => (
               <button
                 key={preset}
@@ -165,7 +169,10 @@ export default function SnoozeButton({
                 // navigateur, non stylée, parfois hors écran). On garde les
                 // bornes comme aide à la saisie et on rend nos propres messages.
                 <form onSubmit={submitCustom} noValidate className="px-3 py-2">
-                  <label htmlFor="snooze-custom" className="block text-xs font-semibold text-muted">
+                  <label
+                    htmlFor="snooze-custom"
+                    className="block text-xs font-semibold text-muted"
+                  >
                     Date et heure de retour
                   </label>
                   <input
@@ -178,15 +185,23 @@ export default function SnoozeButton({
                     max={max}
                     onChange={(e) => {
                       setValue(e.target.value);
-                      setError('');
+                      setError("");
                     }}
                   />
-                  {error && <p className="mt-1.5 text-xs font-semibold text-danger-600">{error}</p>}
+                  {error && (
+                    <p className="mt-1.5 text-xs font-semibold text-danger-600">
+                      {error}
+                    </p>
+                  )}
                   <div className="mt-2 flex gap-2">
                     <button type="submit" className="btn-primary btn-sm flex-1">
                       Reporter
                     </button>
-                    <button type="button" onClick={close} className="btn-ghost btn-sm">
+                    <button
+                      type="button"
+                      onClick={close}
+                      className="btn-ghost btn-sm"
+                    >
                       Annuler
                     </button>
                   </div>
@@ -198,7 +213,8 @@ export default function SnoozeButton({
                   onClick={openCustom}
                   className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-semibold text-brand-700 hover:bg-ink-100"
                 >
-                  <Clock size={15} className="text-brand-600" /> Date personnalisée...
+                  <Clock size={15} className="text-brand-600" /> Date
+                  personnalisée...
                 </button>
               )}
             </div>

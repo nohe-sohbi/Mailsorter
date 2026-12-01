@@ -18,6 +18,7 @@ priority: medium
 related: [gmail-sync, ai-triage, data-model]
 last-verified: 2026-08-09
 ---
+
 # Background Workers
 
 Five long-lived goroutines run inside the single backend process: one worker pool
@@ -28,15 +29,15 @@ shutdown, and every one of them is torn down abruptly when the container is repl
 
 ## Overview
 
-| Aspect | Reality |
-|---|---|
-| Mechanism | `go func()` + `time.NewTicker`, plus a buffered `chan string` for the job pool |
-| Where started | Four in `api.NewHandler` (`handlers.go:85-91`), the fifth in `newRateLimiter` called from `SetupRoutes` (`routes.go:103`) |
-| Started before listening | Yes. `NewHandler` runs at `main.go:129`, `srv.ListenAndServe` at `main.go:149` |
-| Coordination | None. No leader election, no distributed lease, no `sync.WaitGroup` |
-| Per-user gating | Pure functions: `schedule.Due` (auto-sync) and `mailer.DueAt` (digest) |
-| Stop signal | None reaches the loops. `srv.Shutdown` drains HTTP connections only |
-| Error policy | Best effort. Every per-user or per-message failure is logged and skipped so one bad account never stalls a sweep |
+| Aspect                   | Reality                                                                                                                   |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| Mechanism                | `go func()` + `time.NewTicker`, plus a buffered `chan string` for the job pool                                            |
+| Where started            | Four in `api.NewHandler` (`handlers.go:85-91`), the fifth in `newRateLimiter` called from `SetupRoutes` (`routes.go:103`) |
+| Started before listening | Yes. `NewHandler` runs at `main.go:129`, `srv.ListenAndServe` at `main.go:149`                                            |
+| Coordination             | None. No leader election, no distributed lease, no `sync.WaitGroup`                                                       |
+| Per-user gating          | Pure functions: `schedule.Due` (auto-sync) and `mailer.DueAt` (digest)                                                    |
+| Stop signal              | None reaches the loops. `srv.Shutdown` drains HTTP connections only                                                       |
+| Error policy             | Best effort. Every per-user or per-message failure is logged and skipped so one bad account never stalls a sweep          |
 
 The interval constants are deliberately split in two families: a **sweep interval**
 (how often the goroutine wakes) and a **work interval** (how stale a given user's last
@@ -45,13 +46,13 @@ cadence.
 
 ## Every background loop
 
-| Loop | File | Cadence (constant) | What it does | What it writes |
-|---|---|---|---|---|
-| Analysis worker pool (3 goroutines) | `jobs.go:19-29` | Not timed: `for jobID := range h.jobQueue`, `jobQueue` is `make(chan string, 256)` (`handlers.go:80`), pool size is the literal `3` at `handlers.go:85` | Pops a job id, loads the `analysis_jobs` doc, runs `h.runAnalysis` with a progress callback | `analysis_jobs` (status queued/running/done/error, counters), plus everything `runAnalysis` writes: `ai_suggestions`, `analysis_cache`, `usage`, `action_log` |
-| Snooze wake sweep | `snooze.go:213-282` | `snoozeSweepInterval = time.Minute` | Finds `snoozes` with `status:"scheduled"` and `wakeAt <= now` (limit 200), restores each to INBOX+UNREAD, strips the snooze label | `snoozes` (status done/failed, attempts), `action_log` (`unarchive` / `SourceSnooze`), Gmail labels |
-| Daily digest | `digest_scheduler.go:32-116` | Ticker `digestSweepInterval = 15 * time.Minute`; per-user gate `mailer.DueAt(u.DigestLastSentAt, now, hour)` = at most one send per user per UTC day | Loads the 7-day ledger recap, renders it, sends it through the user's own Gmail | `users.digestLastSentAt`, and an email in the user's own mailbox |
-| Auto-sync sweep | `auto_sync.go:25-83` | Ticker `autoSyncSweepInterval = 5 * time.Minute`; per-user gate `schedule.Due(u.LastAutoSyncAt, now, autoSyncInterval)` with `autoSyncInterval = 30 * time.Minute` | Runs `h.syncInbox` for each opted-in user, which also fires their deterministic rules when autopilot is on | `users.lastAutoSyncAt`, `emails`, `sorting_rules.appliedCount`, `action_log` (`SourceRule`), Gmail labels |
-| Rate-limiter bucket eviction | `middleware.go:215-228` | Bare literal `5 * time.Minute` (no named constant); drops buckets idle for more than `10 * time.Minute` | Prunes the in-memory token-bucket map so it cannot grow without bound | Nothing persistent, in-process map only |
+| Loop                                | File                         | Cadence (constant)                                                                                                                                                 | What it does                                                                                                                      | What it writes                                                                                                                                                |
+| ----------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Analysis worker pool (3 goroutines) | `jobs.go:19-29`              | Not timed: `for jobID := range h.jobQueue`, `jobQueue` is `make(chan string, 256)` (`handlers.go:80`), pool size is the literal `3` at `handlers.go:85`            | Pops a job id, loads the `analysis_jobs` doc, runs `h.runAnalysis` with a progress callback                                       | `analysis_jobs` (status queued/running/done/error, counters), plus everything `runAnalysis` writes: `ai_suggestions`, `analysis_cache`, `usage`, `action_log` |
+| Snooze wake sweep                   | `snooze.go:213-282`          | `snoozeSweepInterval = time.Minute`                                                                                                                                | Finds `snoozes` with `status:"scheduled"` and `wakeAt <= now` (limit 200), restores each to INBOX+UNREAD, strips the snooze label | `snoozes` (status done/failed, attempts), `action_log` (`unarchive` / `SourceSnooze`), Gmail labels                                                           |
+| Daily digest                        | `digest_scheduler.go:32-116` | Ticker `digestSweepInterval = 15 * time.Minute`; per-user gate `mailer.DueAt(u.DigestLastSentAt, now, hour)` = at most one send per user per UTC day               | Loads the 7-day ledger recap, renders it, sends it through the user's own Gmail                                                   | `users.digestLastSentAt`, and an email in the user's own mailbox                                                                                              |
+| Auto-sync sweep                     | `auto_sync.go:25-83`         | Ticker `autoSyncSweepInterval = 5 * time.Minute`; per-user gate `schedule.Due(u.LastAutoSyncAt, now, autoSyncInterval)` with `autoSyncInterval = 30 * time.Minute` | Runs `h.syncInbox` for each opted-in user, which also fires their deterministic rules when autopilot is on                        | `users.lastAutoSyncAt`, `emails`, `sorting_rules.appliedCount`, `action_log` (`SourceRule`), Gmail labels                                                     |
+| Rate-limiter bucket eviction        | `middleware.go:215-228`      | Bare literal `5 * time.Minute` (no named constant); drops buckets idle for more than `10 * time.Minute`                                                            | Prunes the in-memory token-bucket map so it cannot grow without bound                                                             | Nothing persistent, in-process map only                                                                                                                       |
 
 Read carefully: **`autoSyncSweepInterval` (5 min) is the tick, `autoSyncInterval`
 (30 min) is the minimum spacing between two syncs of the same user.** A tighter tick
@@ -60,24 +61,24 @@ real gate.
 
 ## Bootstrap sequence (main.go, in order)
 
-| # | Line | Step | Failure mode |
-|---|---|---|---|
-| 1 | 27 | `config.Load()` | none |
-| 2 | 31 | `cfg.Validate()` | `log.Fatalf`, refuses to boot on a placeholder `ENCRYPTION_KEY` |
-| 3 | 36 | `database.NewDatabase(cfg.MongoDBURI)`, `defer db.Close()` | `log.Fatalf` |
-| 4 | 45-51 | `db.EnsureIndexes` under a 15s context | best effort, logs a warning and continues |
-| 5 | 54 | `crypto.NewEncryptor(cfg.EncryptionKey)` | none |
-| 6 | 57-94 | Gmail service: env credentials win; otherwise a 5s read of the legacy `gmail_config` document, decrypted | logs and continues unconfigured |
-| 7 | 97-104 | Mistral client when `MISTRAL_API_KEY` is set, plus `SetMaxRetries` | logs "AI features disabled" |
-| 8 | 107-117 | `BillingConfig`, Stripe client when `STRIPE_SECRET_KEY` is set | logs "billing disabled" |
-| 9 | 120 | `auth.NewManager(cfg.EncryptionKey)` | none |
-| 10 | 124-126 | Package vars `api.Version`, `api.DefaultDigestHourUTC`, `api.AllowedOrigins` | must precede steps 11 and 12 |
-| 11 | 129 | `api.NewHandler(...)` | **starts the four background loops here**, before any listener exists |
-| 12 | 132 | `handler.SetupRoutes()` | builds the rate limiter, which starts the fifth goroutine |
-| 13 | 137-144 | `http.Server` with explicit timeouts | none |
-| 14 | 147-152 | `go srv.ListenAndServe()` | `log.Fatalf` on a non-`ErrServerClosed` error |
-| 15 | 156-158 | `signal.Notify(stop, os.Interrupt, syscall.SIGTERM)` then block on `<-stop` | none |
-| 16 | 161-166 | `srv.Shutdown` under a 20s context, then `db.Close()` via the deferred call | logs a failed drain and exits anyway |
+| #   | Line    | Step                                                                                                     | Failure mode                                                          |
+| --- | ------- | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| 1   | 27      | `config.Load()`                                                                                          | none                                                                  |
+| 2   | 31      | `cfg.Validate()`                                                                                         | `log.Fatalf`, refuses to boot on a placeholder `ENCRYPTION_KEY`       |
+| 3   | 36      | `database.NewDatabase(cfg.MongoDBURI)`, `defer db.Close()`                                               | `log.Fatalf`                                                          |
+| 4   | 45-51   | `db.EnsureIndexes` under a 15s context                                                                   | best effort, logs a warning and continues                             |
+| 5   | 54      | `crypto.NewEncryptor(cfg.EncryptionKey)`                                                                 | none                                                                  |
+| 6   | 57-94   | Gmail service: env credentials win; otherwise a 5s read of the legacy `gmail_config` document, decrypted | logs and continues unconfigured                                       |
+| 7   | 97-104  | Mistral client when `MISTRAL_API_KEY` is set, plus `SetMaxRetries`                                       | logs "AI features disabled"                                           |
+| 8   | 107-117 | `BillingConfig`, Stripe client when `STRIPE_SECRET_KEY` is set                                           | logs "billing disabled"                                               |
+| 9   | 120     | `auth.NewManager(cfg.EncryptionKey)`                                                                     | none                                                                  |
+| 10  | 124-126 | Package vars `api.Version`, `api.DefaultDigestHourUTC`, `api.AllowedOrigins`                             | must precede steps 11 and 12                                          |
+| 11  | 129     | `api.NewHandler(...)`                                                                                    | **starts the four background loops here**, before any listener exists |
+| 12  | 132     | `handler.SetupRoutes()`                                                                                  | builds the rate limiter, which starts the fifth goroutine             |
+| 13  | 137-144 | `http.Server` with explicit timeouts                                                                     | none                                                                  |
+| 14  | 147-152 | `go srv.ListenAndServe()`                                                                                | `log.Fatalf` on a non-`ErrServerClosed` error                         |
+| 15  | 156-158 | `signal.Notify(stop, os.Interrupt, syscall.SIGTERM)` then block on `<-stop`                              | none                                                                  |
+| 16  | 161-166 | `srv.Shutdown` under a 20s context, then `db.Close()` via the deferred call                              | logs a failed drain and exits anyway                                  |
 
 Consequence of step 11: the loops can hit Mongo and Gmail before the process is
 serving traffic, and they keep running even if `ListenAndServe` fails on a bound port
@@ -142,18 +143,18 @@ connected before that scope existed fails here and only sees a log line.
 
 ## Concurrency and idempotency guarantees
 
-| Question | Answer | Where |
-|---|---|---|
-| Can two workers grab the same job? | No. A buffered channel hands each value to exactly one receiver, and every `EnqueueAnalyze` inserts a fresh ObjectID, so a job id is never re-queued | `jobs.go:26`, `jobs.go:132` |
-| Is there a DB-level claim on a job? | No. `status` goes `queued -> running` with a plain `$set`, no compare-and-set | `jobs.go:45` |
-| Can a sweep overlap itself? | No. Each loop is a single goroutine, and Go's `Ticker` drops ticks instead of queueing them, so a slow sweep only delays the next one | `snooze.go:214`, `digest_scheduler.go:33`, `auto_sync.go:26` |
-| What stops a digest going out twice? | `mailer.DueAt` returns false unless the current UTC hour has reached the target **and** `last` is before the start of today UTC, plus the `digestLastSentAt` stamp written after each attempt | `mailer.go:66-77`, `digest_scheduler.go:74` |
-| Is that check atomic? | No. It is read-then-write. Two processes could both pass `DueAt` before either stamps | `digest_scheduler.go:70-74` |
-| What stops an auto-sync retry storm? | The stamp is written **before** the attempt, so a failure costs one 30 minute cycle rather than every 5 minute tick | `auto_sync.go:63` |
-| What stops a snooze wake retry storm? | `maxSnoozeWakeAttempts = 5`, then the row is parked as `status:"failed"` and drops out of the scheduled query | `snooze.go:31`, `snooze.go:268-273` |
-| Is a snooze wake idempotent in Gmail? | Yes for the mutation (adding INBOX/UNREAD twice is a no-op), no for the ledger: a repeat produces a second `action_log` row | `snooze.go:203-209`, `snooze.go:280` |
-| Does a background loop respect VIP protection? | Yes, transitively. Auto-sync goes through `syncInbox`, which loads `h.protectedValues` and passes it into `applyRuleToMessage` | `handlers.go:369-371` |
-| Does a background loop burn AI quota? | Auto-sync does not: rules are deterministic and AI-free. The worker pool does: `runAnalysis` ends with `h.incrUsage(ctx, userEmail, p.Analyzed)` | `handlers.go:365-366`, `analysis.go:159` |
+| Question                                       | Answer                                                                                                                                                                                        | Where                                                        |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Can two workers grab the same job?             | No. A buffered channel hands each value to exactly one receiver, and every `EnqueueAnalyze` inserts a fresh ObjectID, so a job id is never re-queued                                          | `jobs.go:26`, `jobs.go:132`                                  |
+| Is there a DB-level claim on a job?            | No. `status` goes `queued -> running` with a plain `$set`, no compare-and-set                                                                                                                 | `jobs.go:45`                                                 |
+| Can a sweep overlap itself?                    | No. Each loop is a single goroutine, and Go's `Ticker` drops ticks instead of queueing them, so a slow sweep only delays the next one                                                         | `snooze.go:214`, `digest_scheduler.go:33`, `auto_sync.go:26` |
+| What stops a digest going out twice?           | `mailer.DueAt` returns false unless the current UTC hour has reached the target **and** `last` is before the start of today UTC, plus the `digestLastSentAt` stamp written after each attempt | `mailer.go:66-77`, `digest_scheduler.go:74`                  |
+| Is that check atomic?                          | No. It is read-then-write. Two processes could both pass `DueAt` before either stamps                                                                                                         | `digest_scheduler.go:70-74`                                  |
+| What stops an auto-sync retry storm?           | The stamp is written **before** the attempt, so a failure costs one 30 minute cycle rather than every 5 minute tick                                                                           | `auto_sync.go:63`                                            |
+| What stops a snooze wake retry storm?          | `maxSnoozeWakeAttempts = 5`, then the row is parked as `status:"failed"` and drops out of the scheduled query                                                                                 | `snooze.go:31`, `snooze.go:268-273`                          |
+| Is a snooze wake idempotent in Gmail?          | Yes for the mutation (adding INBOX/UNREAD twice is a no-op), no for the ledger: a repeat produces a second `action_log` row                                                                   | `snooze.go:203-209`, `snooze.go:280`                         |
+| Does a background loop respect VIP protection? | Yes, transitively. Auto-sync goes through `syncInbox`, which loads `h.protectedValues` and passes it into `applyRuleToMessage`                                                                | `handlers.go:369-371`                                        |
+| Does a background loop burn AI quota?          | Auto-sync does not: rules are deterministic and AI-free. The worker pool does: `runAnalysis` ends with `h.incrUsage(ctx, userEmail, p.Analyzed)`                                              | `handlers.go:365-366`, `analysis.go:159`                     |
 
 Per-sweep context budgets, all created with `context.WithTimeout(context.Background(), ...)`
 so they are independent of any request:
@@ -176,12 +177,12 @@ the remaining Mongo calls fail, and `stampAutoSync`, `stampDigestSent`, `updateJ
 `WaitGroup` is awaited, `jobQueue` is never closed, and the goroutines die when the
 process exits.
 
-| Killed mid-flight | Result |
-|---|---|
-| Analysis job | The `analysis_jobs` document stays `status:"running"` forever. Nothing requeues it at boot, so the SPA polls a job that will never finish |
-| Snooze wake | Gmail may already be modified while the row is still `scheduled`. The next boot retries it: harmless in Gmail, but a duplicate `action_log` row |
-| Digest | If the process dies between `SendMessage` and `stampDigestSent`, the user gets a second digest after restart |
-| Auto-sync | Safe by construction: the stamp is written first, so a partial sync just waits for the next 30 minute window |
+| Killed mid-flight | Result                                                                                                                                          |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Analysis job      | The `analysis_jobs` document stays `status:"running"` forever. Nothing requeues it at boot, so the SPA polls a job that will never finish       |
+| Snooze wake       | Gmail may already be modified while the row is still `scheduled`. The next boot retries it: harmless in Gmail, but a duplicate `action_log` row |
+| Digest            | If the process dies between `SendMessage` and `stampDigestSent`, the user gets a second digest after restart                                    |
+| Auto-sync         | Safe by construction: the stamp is written first, so a partial sync just waits for the next 30 minute window                                    |
 
 Every redeploy resets all five tickers to zero. Nothing fires at t=0: the first snooze
 sweep is 1 minute after boot, the first auto-sync sweep 5 minutes, the first digest
@@ -209,13 +210,13 @@ rate limiter:             20 r/s, burst 40 (routes.go:103), bucket TTL 10m
 
 ## Environment variables that reach a loop
 
-| Var | Read where | Effect on background work |
-|---|---|---|
-| `DIGEST_HOUR_UTC` | `main.go:125` into `api.DefaultDigestHourUTC` | Default send hour (0-23) for users who have not chosen one. Default 7 |
-| `MISTRAL_API_KEY` | `main.go:98` | Empty means `h.aiClient` is nil: `EnqueueAnalyze` answers 503, so the worker pool has nothing to drain |
-| `MISTRAL_MAX_RETRIES` | `main.go:100` | Extra retries inside `runAnalysis`, which directly widens a job's wall-clock time against the 10 minute worker context |
-| `GMAIL_CLIENT_ID` / `GMAIL_CLIENT_SECRET` / `GMAIL_REDIRECT_URL` | `main.go:62-67` | Unconfigured means every `gmailClientFor` in a loop fails and the digest and snooze sweeps do nothing but log |
-| `MONGODB_URI` | `main.go:36` | Every loop is Mongo-first: an unreachable Mongo makes each sweep a logged no-op |
+| Var                                                              | Read where                                    | Effect on background work                                                                                              |
+| ---------------------------------------------------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `DIGEST_HOUR_UTC`                                                | `main.go:125` into `api.DefaultDigestHourUTC` | Default send hour (0-23) for users who have not chosen one. Default 7                                                  |
+| `MISTRAL_API_KEY`                                                | `main.go:98`                                  | Empty means `h.aiClient` is nil: `EnqueueAnalyze` answers 503, so the worker pool has nothing to drain                 |
+| `MISTRAL_MAX_RETRIES`                                            | `main.go:100`                                 | Extra retries inside `runAnalysis`, which directly widens a job's wall-clock time against the 10 minute worker context |
+| `GMAIL_CLIENT_ID` / `GMAIL_CLIENT_SECRET` / `GMAIL_REDIRECT_URL` | `main.go:62-67`                               | Unconfigured means every `gmailClientFor` in a loop fails and the digest and snooze sweeps do nothing but log          |
+| `MONGODB_URI`                                                    | `main.go:36`                                  | Every loop is Mongo-first: an unreachable Mongo makes each sweep a logged no-op                                        |
 
 There is **no** env var for any interval, the pool size or the queue capacity. Every
 cadence is a compile-time constant.
@@ -224,12 +225,12 @@ cadence is a compile-time constant.
 
 The loops themselves have no test. What is tested is the pure decision layer they call:
 
-| Test file | Covers |
-|---|---|
-| `internal/schedule/schedule_test.go` | `TestDue`, `TestDueNonPositiveInterval`: the auto-sync gate, including zero-`last` and inclusive boundary |
-| `internal/mailer/mailer_test.go` | `TestDueAt` (the once-per-day digest guarantee), `TestBuildRawStructureAndDecoding` |
-| `internal/digest/digest_test.go` | `TestRenderSubjectLeadsWithToday`, `TestRenderEmptyFallbackSubject`, `TestRenderBodiesContainBreakdowns`, `TestSingularPluralization`, `TestBySourceOrderingIsDeterministic` |
-| `internal/activity/activity_test.go` | `TestSummarizeBucketsAndWindow`, `TestSummarizeEmpty`, `TestInverse` |
+| Test file                            | Covers                                                                                                                                                                       |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `internal/schedule/schedule_test.go` | `TestDue`, `TestDueNonPositiveInterval`: the auto-sync gate, including zero-`last` and inclusive boundary                                                                    |
+| `internal/mailer/mailer_test.go`     | `TestDueAt` (the once-per-day digest guarantee), `TestBuildRawStructureAndDecoding`                                                                                          |
+| `internal/digest/digest_test.go`     | `TestRenderSubjectLeadsWithToday`, `TestRenderEmptyFallbackSubject`, `TestRenderBodiesContainBreakdowns`, `TestSingularPluralization`, `TestBySourceOrderingIsDeterministic` |
+| `internal/activity/activity_test.go` | `TestSummarizeBucketsAndWindow`, `TestSummarizeEmpty`, `TestInverse`                                                                                                         |
 
 No `*_test.go` in `internal/api` calls `NewHandler`, so the test suite never starts a
 background goroutine. Adding a test that does would start real 1 minute and 5 minute
@@ -301,28 +302,29 @@ observable side effects are `users.lastAutoSyncAt`, `users.digestLastSentAt`,
 
 ## Key Files
 
-| File | Description |
-|---|---|
-| `backend/cmd/server/main.go` | Bootstrap order, server timeouts, signal handling, 20s drain |
-| `backend/internal/api/handlers.go` | `Handler` struct, `NewHandler` (starts four loops), `syncInbox` |
-| `backend/internal/api/jobs.go` | Job queue, 3-worker pool, `EnqueueAnalyze`, `GetJob` |
-| `backend/internal/api/snooze.go` | Snooze CRUD, `startSnoozeLoop`, `wakeDueSnoozes`, retry cap |
-| `backend/internal/api/digest_scheduler.go` | `startDigestLoop`, `sendDueDigests`, `sendOneDigest`, stamping |
-| `backend/internal/api/auto_sync.go` | `startAutoSyncLoop`, `runDueAutoSyncs`, `stampAutoSync` |
-| `backend/internal/api/ledger.go` | `logAction` and the `Source*` vocabulary a loop must tag with |
-| `backend/internal/api/account.go` | `activitySummary`, `userSettings`, `UpdateSettings`, `quotaExceeded` |
-| `backend/internal/api/analysis.go` | `runAnalysis`: what a worker actually executes |
-| `backend/internal/api/middleware.go` | The fifth goroutine: rate-limiter bucket eviction |
-| `backend/internal/schedule/schedule.go` | `Due`: the pure auto-sync gate |
-| `backend/internal/mailer/mailer.go` | `DueAt` (once-per-day) and `BuildRaw` (RFC 2822 multipart) |
-| `backend/internal/digest/digest.go` | `Render`: subject, text and HTML bodies |
-| `backend/internal/activity/activity.go` | `Summarize`: ledger rows to the 7-day recap |
-| `backend/internal/database/database.go` | `EnsureIndexes`, the index list the sweeps rely on (or lack) |
-| `.env.example` | `DIGEST_HOUR_UTC`, `MISTRAL_MAX_RETRIES` and the rest of the contract |
+| File                                       | Description                                                           |
+| ------------------------------------------ | --------------------------------------------------------------------- |
+| `backend/cmd/server/main.go`               | Bootstrap order, server timeouts, signal handling, 20s drain          |
+| `backend/internal/api/handlers.go`         | `Handler` struct, `NewHandler` (starts four loops), `syncInbox`       |
+| `backend/internal/api/jobs.go`             | Job queue, 3-worker pool, `EnqueueAnalyze`, `GetJob`                  |
+| `backend/internal/api/snooze.go`           | Snooze CRUD, `startSnoozeLoop`, `wakeDueSnoozes`, retry cap           |
+| `backend/internal/api/digest_scheduler.go` | `startDigestLoop`, `sendDueDigests`, `sendOneDigest`, stamping        |
+| `backend/internal/api/auto_sync.go`        | `startAutoSyncLoop`, `runDueAutoSyncs`, `stampAutoSync`               |
+| `backend/internal/api/ledger.go`           | `logAction` and the `Source*` vocabulary a loop must tag with         |
+| `backend/internal/api/account.go`          | `activitySummary`, `userSettings`, `UpdateSettings`, `quotaExceeded`  |
+| `backend/internal/api/analysis.go`         | `runAnalysis`: what a worker actually executes                        |
+| `backend/internal/api/middleware.go`       | The fifth goroutine: rate-limiter bucket eviction                     |
+| `backend/internal/schedule/schedule.go`    | `Due`: the pure auto-sync gate                                        |
+| `backend/internal/mailer/mailer.go`        | `DueAt` (once-per-day) and `BuildRaw` (RFC 2822 multipart)            |
+| `backend/internal/digest/digest.go`        | `Render`: subject, text and HTML bodies                               |
+| `backend/internal/activity/activity.go`    | `Summarize`: ledger rows to the 7-day recap                           |
+| `backend/internal/database/database.go`    | `EnsureIndexes`, the index list the sweeps rely on (or lack)          |
+| `.env.example`                             | `DIGEST_HOUR_UTC`, `MISTRAL_MAX_RETRIES` and the rest of the contract |
 
 ## References
 
 ### Source Files
+
 - `backend/cmd/server/main.go` - the only place with a shutdown path
 - `backend/internal/api/handlers.go:72-93` - `NewHandler`, where all four loops begin
 - `backend/internal/api/jobs.go:17-80` - job cap, pool, worker body
@@ -334,6 +336,7 @@ observable side effects are `users.lastAutoSyncAt`, `users.digestLastSentAt`,
 - `backend/internal/database/database.go:116-145` - `EnsureIndexes`
 
 ### Related Context Docs
+
 - [gmail-sync.md](gmail-sync.md) - `syncInbox`, token refresh and the Gmail retry policy the auto-sync loop drives
 - [ai-triage.md](ai-triage.md) - `runAnalysis`, the cache, batching and quota the worker pool executes
 - [data-model.md](data-model.md) - the `users`, `snoozes`, `analysis_jobs` and `action_log` documents these loops write

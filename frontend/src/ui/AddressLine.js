@@ -1,5 +1,5 @@
-import React from 'react';
-import { cn } from './cn';
+import React from "react";
+import { cn } from "./cn";
 
 // An address as the server shows it (protect.ShownAddress: `senderAddressShown`,
 // `senderEmailShown`, or a `senderLabel` the server says is one), laid out so
@@ -17,12 +17,25 @@ import { cn } from './cn';
 // Spans only, so it fits inside a button; `inline` keeps it in a run of
 // text (the hotel's history register). `children` go inside, after the
 // address (a screen-reader note).
-export default function AddressLine({ value, className, inline = false, title, children }) {
-  const text = value || '';
-  const at = text.lastIndexOf('@');
+export default function AddressLine({
+  value,
+  className,
+  inline = false,
+  title,
+  children,
+}) {
+  const text = value || "";
+  const at = text.lastIndexOf("@");
   if (at < 0) {
     return (
-      <span className={cn(inline ? 'inline-block max-w-full align-bottom' : 'block', 'truncate', className)} title={title}>
+      <span
+        className={cn(
+          inline ? "inline-block max-w-full align-bottom" : "block",
+          "truncate",
+          className,
+        )}
+        title={title}
+      >
         {text}
         {children}
       </span>
@@ -30,11 +43,17 @@ export default function AddressLine({ value, className, inline = false, title, c
   }
   return (
     <span
-      className={cn(inline ? 'inline-flex max-w-full align-bottom' : 'flex', 'min-w-0 flex-wrap', className)}
+      className={cn(
+        inline ? "inline-flex max-w-full align-bottom" : "flex",
+        "min-w-0 flex-wrap",
+        className,
+      )}
       title={title ?? text}
     >
       <span className="min-w-0 truncate">{text.slice(0, at)}</span>
-      <span className="max-w-full shrink-0 whitespace-normal break-all">{text.slice(at)}</span>
+      <span className="max-w-full shrink-0 whitespace-normal break-all">
+        {text.slice(at)}
+      </span>
       {children}
     </span>
   );

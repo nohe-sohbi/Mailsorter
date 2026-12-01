@@ -19,29 +19,30 @@ priority: high
 related: [ai-triage, gmail-sync, data-model, background-workers]
 last-verified: 2026-11-24
 ---
+
 # Rules Engine (deterministic, AI-free triage)
 
 The cheap half of Mailsorter. A sorting rule pairs conditions with actions and is
 applied straight to the mailbox, over the Gmail API or over IMAP, with no model
 call and no quota burn. Layered on top, the protected-senders list vetoes any
-*automated* destructive action, and snooze moves a message out of the inbox with
+_automated_ destructive action, and snooze moves a message out of the inbox with
 a scheduled return (Gmail API only). Every decision here is computed by a pure
 package under `backend/internal/`; `backend/internal/api` is the only layer that
 touches Mongo or the mailboxes.
 
 ## Package map
 
-| Package | Purity | Owns | Entry points |
-|---|---|---|---|
-| `internal/rules` | pure | matching, validation, dry-run projection (and its form for a mailbox of folders), the order a rule's actions run in, whether a ruleset reads the text | `Matches`, `MatchesAt`, `FirstMatch`, `FirstMatchAt`, `Preview`, `PreviewAt`, `PreviewOnFolders`, `Validate`, `EffectiveActions`, `ApplyOrder`, `ApplyOrderOnFolders`, `ReadsText` |
-| `internal/protect` | pure | VIP veto on destructive actions | `Allowed`, `Match`, `IsDestructive`, `NormalizeEntry`, `NormalizeAddress`, `Domain` |
-| `internal/snooze` | pure | preset to absolute wake time | `Resolve` |
-| `internal/schedule` | pure | "is this periodic work due" | `Due(last, now, interval)` |
-| `internal/api/rules.go` | I/O | rule CRUD, apply, preview (both transports, through a session), the messages a run judges, per-message action fan-out | `GetRules`, `CreateRule`, `UpdateRule`, `DeleteRule`, `ApplyRules`, `PreviewRules`, `CreateSenderRule`, `enabledRules`, `ruleCandidates`, `withTexts`, `runRules`, `countRuleHits`, `applyRuleToMessage`, `applyOneAction` |
-| `internal/api/session.go` | I/O | the IMAP sync, and the rules it runs on the mails that arrive | `syncInboxIMAP`, `syncRulesFor`, `arrivalsSince`, `syncRules.arrival`, `comingBack`, `rulesOnArrivals`, `claimRulesDue`, `releaseRulesDue`, `storeInboxMessage`, `inboxUpsert` |
-| `internal/imap/text.go` | I/O (client) | the text a rule reads of IMAP messages the stored copy keeps no text of | `Client.Texts` |
-| `internal/api/protected.go` | I/O | VIP list CRUD, list loader | `GetProtected`, `CreateProtected`, `DeleteProtected`, `protectedValues`, `allows` |
-| `internal/api/snooze.go` | I/O | snooze write, list, manual wake, 1 min sweeper | `Snooze`, `GetSnoozes`, `WakeSnooze`, `restoreSnoozed`, `startSnoozeLoop`, `wakeDueSnoozes` |
+| Package                     | Purity       | Owns                                                                                                                                                  | Entry points                                                                                                                                                                                                               |
+| --------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `internal/rules`            | pure         | matching, validation, dry-run projection (and its form for a mailbox of folders), the order a rule's actions run in, whether a ruleset reads the text | `Matches`, `MatchesAt`, `FirstMatch`, `FirstMatchAt`, `Preview`, `PreviewAt`, `PreviewOnFolders`, `Validate`, `EffectiveActions`, `ApplyOrder`, `ApplyOrderOnFolders`, `ReadsText`                                         |
+| `internal/protect`          | pure         | VIP veto on destructive actions                                                                                                                       | `Allowed`, `Match`, `IsDestructive`, `NormalizeEntry`, `NormalizeAddress`, `Domain`                                                                                                                                        |
+| `internal/snooze`           | pure         | preset to absolute wake time                                                                                                                          | `Resolve`                                                                                                                                                                                                                  |
+| `internal/schedule`         | pure         | "is this periodic work due"                                                                                                                           | `Due(last, now, interval)`                                                                                                                                                                                                 |
+| `internal/api/rules.go`     | I/O          | rule CRUD, apply, preview (both transports, through a session), the messages a run judges, per-message action fan-out                                 | `GetRules`, `CreateRule`, `UpdateRule`, `DeleteRule`, `ApplyRules`, `PreviewRules`, `CreateSenderRule`, `enabledRules`, `ruleCandidates`, `withTexts`, `runRules`, `countRuleHits`, `applyRuleToMessage`, `applyOneAction` |
+| `internal/api/session.go`   | I/O          | the IMAP sync, and the rules it runs on the mails that arrive                                                                                         | `syncInboxIMAP`, `syncRulesFor`, `arrivalsSince`, `syncRules.arrival`, `comingBack`, `rulesOnArrivals`, `claimRulesDue`, `releaseRulesDue`, `storeInboxMessage`, `inboxUpsert`                                             |
+| `internal/imap/text.go`     | I/O (client) | the text a rule reads of IMAP messages the stored copy keeps no text of                                                                               | `Client.Texts`                                                                                                                                                                                                             |
+| `internal/api/protected.go` | I/O          | VIP list CRUD, list loader                                                                                                                            | `GetProtected`, `CreateProtected`, `DeleteProtected`, `protectedValues`, `allows`                                                                                                                                          |
+| `internal/api/snooze.go`    | I/O          | snooze write, list, manual wake, 1 min sweeper                                                                                                        | `Snooze`, `GetSnoozes`, `WakeSnooze`, `restoreSnoozed`, `startSnoozeLoop`, `wakeDueSnoozes`                                                                                                                                |
 
 Every clock-dependent function has an `...At(..., now)` twin so temporal logic is
 deterministic under test. `Matches`, `FirstMatch` and `Preview` are thin wrappers
@@ -52,20 +53,20 @@ that pass `time.Now()`.
 `models.SortingRule` (`backend/internal/models/models.go:155`), collection
 `sorting_rules`.
 
-| Field | JSON / BSON | Type | Meaning |
-|---|---|---|---|
-| ID | `id` / `_id` | string | Mongo ObjectID hex |
-| UserID | `userId` | string | owner, always the caller's email |
-| Name | `name` | string | required, also the aggregation key for hit counts |
-| Enabled | `enabled` | bool | a disabled rule never matches |
-| MatchAll | `matchAll` | bool | `true` = AND all conditions, `false` = OR any |
-| Conditions | `conditions` | `[]RuleCondition` | at least one required |
-| Action | `action` | string | legacy primary action, mirrors `Actions[0].Type` |
-| LabelName | `labelName` | string | legacy primary label |
-| Actions | `actions` | `[]RuleAction` | full ordered action list (multi-action) |
-| Priority | `priority` | int | lower runs first |
-| AppliedCount | `appliedCount` | int | incremented `$inc` after each apply pass |
-| CreatedAt / UpdatedAt | `createdAt` / `updatedAt` | time | tiebreaker for sort order |
+| Field                 | JSON / BSON               | Type              | Meaning                                           |
+| --------------------- | ------------------------- | ----------------- | ------------------------------------------------- |
+| ID                    | `id` / `_id`              | string            | Mongo ObjectID hex                                |
+| UserID                | `userId`                  | string            | owner, always the caller's email                  |
+| Name                  | `name`                    | string            | required, also the aggregation key for hit counts |
+| Enabled               | `enabled`                 | bool              | a disabled rule never matches                     |
+| MatchAll              | `matchAll`                | bool              | `true` = AND all conditions, `false` = OR any     |
+| Conditions            | `conditions`              | `[]RuleCondition` | at least one required                             |
+| Action                | `action`                  | string            | legacy primary action, mirrors `Actions[0].Type`  |
+| LabelName             | `labelName`               | string            | legacy primary label                              |
+| Actions               | `actions`                 | `[]RuleAction`    | full ordered action list (multi-action)           |
+| Priority              | `priority`                | int               | lower runs first                                  |
+| AppliedCount          | `appliedCount`            | int               | incremented `$inc` after each apply pass          |
+| CreatedAt / UpdatedAt | `createdAt` / `updatedAt` | time              | tiebreaker for sort order                         |
 
 Two authoring shapes exist and `rules.EffectiveActions` collapses them into one
 list: if `Actions` is non-empty it wins; otherwise a non-blank `Action` yields a
@@ -79,13 +80,13 @@ Constants in `backend/internal/rules/rules.go:22`. `fieldValue` lower-cases the
 field name before the switch, so `From` and `from` are the same field. Any other
 field name yields `""` and never matches, and `Validate` rejects it.
 
-| Field constant | Value | Source on `models.Email` | Note |
-|---|---|---|---|
-| `FieldFrom` | `from` | `Email.From` | the raw From header, display name included |
-| `FieldSubject` | `subject` | `Email.Subject` | |
-| `FieldSnippet` | `snippet` | `Email.Snippet` | Gmail's own snippet; over IMAP the preview line `Texts` derives from the text |
-| `FieldTo` | `to` | `strings.Join(Email.To, " ")` | recipients joined with a single space |
-| `FieldBody` | `body` | `Email.Body` | Gmail: first text part, decoded from base64url; IMAP: the plain part, or the text of the HTML part, read by `Texts` (the stored copy keeps neither) |
+| Field constant | Value     | Source on `models.Email`      | Note                                                                                                                                                |
+| -------------- | --------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FieldFrom`    | `from`    | `Email.From`                  | the raw From header, display name included                                                                                                          |
+| `FieldSubject` | `subject` | `Email.Subject`               |                                                                                                                                                     |
+| `FieldSnippet` | `snippet` | `Email.Snippet`               | Gmail's own snippet; over IMAP the preview line `Texts` derives from the text                                                                       |
+| `FieldTo`      | `to`      | `strings.Join(Email.To, " ")` | recipients joined with a single space                                                                                                               |
+| `FieldBody`    | `body`    | `Email.Body`                  | Gmail: first text part, decoded from base64url; IMAP: the plain part, or the text of the HTML part, read by `Texts` (the stored copy keeps neither) |
 
 ## Conditions: operators (exhaustive)
 
@@ -94,17 +95,17 @@ Constants at `backend/internal/rules/rules.go:31`, evaluated in
 `Field` is `""`, never matches: a blank rule cannot silently act on the whole
 inbox.
 
-| Operator constant | Value | Family | Semantics | Case |
-|---|---|---|---|---|
-| `OpContains` | `contains` | text | `strings.Contains` | insensitive |
-| `OpEquals` | `equals` | text | `strings.EqualFold` on both sides trimmed | insensitive |
-| `OpStartsWith` | `startsWith` | text | `strings.HasPrefix` | insensitive |
-| `OpEndsWith` | `endsWith` | text | `strings.HasSuffix` | insensitive |
-| `OpRegex` | `regex` | text | `regexp.Compile` then `MatchString` on the raw field | as written |
-| `OpNotContains` | `notContains` | text | negation of `contains` | insensitive |
-| `OpNotEquals` | `notEquals` | text | negation of `equals` | insensitive |
-| `OpOlderThan` | `olderThan` | temporal | `ReceivedDate` strictly before `now - N days` | n/a |
-| `OpNewerThan` | `newerThan` | temporal | `ReceivedDate` at or after `now - N days` | n/a |
+| Operator constant | Value         | Family   | Semantics                                            | Case        |
+| ----------------- | ------------- | -------- | ---------------------------------------------------- | ----------- |
+| `OpContains`      | `contains`    | text     | `strings.Contains`                                   | insensitive |
+| `OpEquals`        | `equals`      | text     | `strings.EqualFold` on both sides trimmed            | insensitive |
+| `OpStartsWith`    | `startsWith`  | text     | `strings.HasPrefix`                                  | insensitive |
+| `OpEndsWith`      | `endsWith`    | text     | `strings.HasSuffix`                                  | insensitive |
+| `OpRegex`         | `regex`       | text     | `regexp.Compile` then `MatchString` on the raw field | as written  |
+| `OpNotContains`   | `notContains` | text     | negation of `contains`                               | insensitive |
+| `OpNotEquals`     | `notEquals`   | text     | negation of `equals`                                 | insensitive |
+| `OpOlderThan`     | `olderThan`   | temporal | `ReceivedDate` strictly before `now - N days`        | n/a         |
+| `OpNewerThan`     | `newerThan`   | temporal | `ReceivedDate` at or after `now - N days`            | n/a         |
 
 Temporal specifics (`matchTemporal`, `backend/internal/rules/rules.go:166`):
 
@@ -127,13 +128,13 @@ Constants in `backend/internal/rules/rules.go`. `applyOneAction`
 mailbox, through `session.Mailbox()` and `h.applyVerb` (translation in
 `internal/mailbox`).
 
-| Action constant | Value | Gmail mutation (`ModifyMessage(add, remove)`) | IMAP | Destructive |
-|---|---|---|---|---|
-| `ActionArchive` | `archive` | remove `INBOX` | MOVE to the Archive folder (`mirroredIMAP` flags the row `leftInbox` with `movedTo`, for "Annuler") | yes |
-| `ActionTrash` | `trash` | add `TRASH` | MOVE to the Trash folder (same) | yes |
-| `ActionLabel` | `label` | add the resolved label ID, `labelName` required | MOVE to the user's folder of that name (`FilingName`, then `Destination` makes it, subscribed, when missing; never a special folder; at most 10 new folders a request), journaled with the folder (`logActionFiled`), undone like an archive | yes over IMAP (`allowsOn`), no on Gmail |
-| `ActionMarkRead` | `markRead` | remove `UNREAD` | STORE `+FLAGS \Seen`, mirrored into the row at once (`mirrorFlags`) | no |
-| `ActionStar` | `star` | add `STARRED` | STORE `+FLAGS \Flagged`, same | no |
+| Action constant  | Value      | Gmail mutation (`ModifyMessage(add, remove)`)   | IMAP                                                                                                                                                                                                                                         | Destructive                             |
+| ---------------- | ---------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| `ActionArchive`  | `archive`  | remove `INBOX`                                  | MOVE to the Archive folder (`mirroredIMAP` flags the row `leftInbox` with `movedTo`, for "Annuler")                                                                                                                                          | yes                                     |
+| `ActionTrash`    | `trash`    | add `TRASH`                                     | MOVE to the Trash folder (same)                                                                                                                                                                                                              | yes                                     |
+| `ActionLabel`    | `label`    | add the resolved label ID, `labelName` required | MOVE to the user's folder of that name (`FilingName`, then `Destination` makes it, subscribed, when missing; never a special folder; at most 10 new folders a request), journaled with the folder (`logActionFiled`), undone like an archive | yes over IMAP (`allowsOn`), no on Gmail |
+| `ActionMarkRead` | `markRead` | remove `UNREAD`                                 | STORE `+FLAGS \Seen`, mirrored into the row at once (`mirrorFlags`)                                                                                                                                                                          | no                                      |
+| `ActionStar`     | `star`     | add `STARRED`                                   | STORE `+FLAGS \Flagged`, same                                                                                                                                                                                                                | no                                      |
 
 Multi-action rules run ALL their actions, in `rules.ApplyOrder`, not in the order
 written: what changes the mail where it is (`markRead`, `star`, `label`) first, in
@@ -163,18 +164,18 @@ a folder no mail is filed into (`imap.ErrNotOwnFolder`, `ErrBadFolderName`,
 update, before persistence, and returns a French human-readable error that the
 handler passes through as the 400 body.
 
-| Check | Failure |
-|---|---|
-| `Name` trims to non-empty | "le nom de la règle est requis" |
-| `EffectiveActions` non-empty | "au moins une action est requise" |
-| every action type in `validActions` | "action invalide" |
-| `label` action has a non-blank `labelName` | label required |
-| at least one condition | "au moins une condition est requise" |
-| `strings.ToLower(field)` in `validFields` | "champ invalide", 1-based index |
-| operator in `validOperators` | "opérateur invalide", 1-based index |
-| condition value trims to non-empty | value required |
-| `regex` operator compiles | invalid regular expression |
-| temporal operator value parses as an int >= 0 | day count required |
+| Check                                         | Failure                              |
+| --------------------------------------------- | ------------------------------------ |
+| `Name` trims to non-empty                     | "le nom de la règle est requis"      |
+| `EffectiveActions` non-empty                  | "au moins une action est requise"    |
+| every action type in `validActions`           | "action invalide"                    |
+| `label` action has a non-blank `labelName`    | label required                       |
+| at least one condition                        | "au moins une condition est requise" |
+| `strings.ToLower(field)` in `validFields`     | "champ invalide", 1-based index      |
+| operator in `validOperators`                  | "opérateur invalide", 1-based index  |
+| condition value trims to non-empty            | value required                       |
+| `regex` operator compiles                     | invalid regular expression           |
+| temporal operator value parses as an int >= 0 | day count required                   |
 
 Note the asymmetry: fields are matched case-insensitively, operators and action
 types are matched exactly.
@@ -230,17 +231,17 @@ skips the rows a sync holds, starts from the actions already done
 (`rulesDone`), and then settles the marks (`settleMarks`): a marked mail judged
 without a failure is unmarked, one that failed keeps what was done.
 
-| | `POST /api/rules/apply` (`ApplyRules`) | `POST /api/rules/preview` (`PreviewRules`) |
-|---|---|---|
-| Context timeout | 90 s | 60 s |
-| Read | `ruleCandidates` (above) | same |
-| Mailbox write | yes, per action (`runRules`) | none |
-| Protected check | yes, per action, via `allows` | no, the preview does not model the veto |
-| Ledger | `logActionMeta(..., SourceRule)` per applied action | none |
-| `appliedCount` | `$inc` per rule name (`countRuleHits`, a failure logged) | untouched |
-| Empty ruleset | `{applied:0, scanned:0, byRule:{}}` | `{scanned:0, willApply:0, byRule:[], samples:[]}` |
-| Read failure | `500` when the stored IMAP copy cannot be read (`errInboxCopyUnread`), `502` when the mailbox cannot (`writeCandidatesError`) | same |
-| Response | `applied`, `scanned`, `byRule` (map name to count), `protectedSkipped` | `scanned`, `willApply`, `byRule` (`[]rules.RuleHits`), `samples` (`[]rules.PreviewItem`, capped at `previewSampleCap = 12`) |
+|                 | `POST /api/rules/apply` (`ApplyRules`)                                                                                        | `POST /api/rules/preview` (`PreviewRules`)                                                                                  |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Context timeout | 90 s                                                                                                                          | 60 s                                                                                                                        |
+| Read            | `ruleCandidates` (above)                                                                                                      | same                                                                                                                        |
+| Mailbox write   | yes, per action (`runRules`)                                                                                                  | none                                                                                                                        |
+| Protected check | yes, per action, via `allows`                                                                                                 | no, the preview does not model the veto                                                                                     |
+| Ledger          | `logActionMeta(..., SourceRule)` per applied action                                                                           | none                                                                                                                        |
+| `appliedCount`  | `$inc` per rule name (`countRuleHits`, a failure logged)                                                                      | untouched                                                                                                                   |
+| Empty ruleset   | `{applied:0, scanned:0, byRule:{}}`                                                                                           | `{scanned:0, willApply:0, byRule:[], samples:[]}`                                                                           |
+| Read failure    | `500` when the stored IMAP copy cannot be read (`errInboxCopyUnread`), `502` when the mailbox cannot (`writeCandidatesError`) | same                                                                                                                        |
+| Response        | `applied`, `scanned`, `byRule` (map name to count), `protectedSkipped`                                                        | `scanned`, `willApply`, `byRule` (`[]rules.RuleHits`), `samples` (`[]rules.PreviewItem`, capped at `previewSampleCap = 12`) |
 
 `rules.Preview` returns `RuleHits` in the order rules first matched, tallied in a
 `map[ruleName]int` index, and `PreviewItem` carries both the legacy
@@ -248,12 +249,12 @@ without a failure is unmarked, one that failed keeps what was done.
 
 ## The three rule execution paths
 
-| Path | Trigger | Code | Autopilot gate | Cap |
-|---|---|---|---|---|
-| Manual apply | user clicks "Appliquer maintenant" on `/rules` | `ApplyRules` | none | 200 messages |
-| At-sync autopilot, Gmail API | any inbox sync, manual or background | `syncInboxGmail` (`backend/internal/api/handlers.go`) | `autoApplyRulesEnabled` reads the user's `autoApplyRules` setting | the 100 listed messages, every sync |
-| At-sync autopilot, IMAP | same | `syncInboxIMAP` -> `rulesOnArrivals` (`backend/internal/api/session.go`) | `syncRulesFor`: the same setting, and at least one enabled rule | the mails that ARRIVE (below) |
-| One-click sender rule | `POST /api/senders/rule` from the inbox (the triage plan's "Toujours archiver ses emails", both transports; a `label` one on the Gmail API only) | `ruleForSender` (`backend/internal/api/rules.go`) | n/a | n/a |
+| Path                         | Trigger                                                                                                                                          | Code                                                                     | Autopilot gate                                                    | Cap                                 |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ | ----------------------------------------------------------------- | ----------------------------------- |
+| Manual apply                 | user clicks "Appliquer maintenant" on `/rules`                                                                                                   | `ApplyRules`                                                             | none                                                              | 200 messages                        |
+| At-sync autopilot, Gmail API | any inbox sync, manual or background                                                                                                             | `syncInboxGmail` (`backend/internal/api/handlers.go`)                    | `autoApplyRulesEnabled` reads the user's `autoApplyRules` setting | the 100 listed messages, every sync |
+| At-sync autopilot, IMAP      | same                                                                                                                                             | `syncInboxIMAP` -> `rulesOnArrivals` (`backend/internal/api/session.go`) | `syncRulesFor`: the same setting, and at least one enabled rule   | the mails that ARRIVE (below)       |
+| One-click sender rule        | `POST /api/senders/rule` from the inbox (the triage plan's "Toujours archiver ses emails", both transports; a `label` one on the Gmail API only) | `ruleForSender` (`backend/internal/api/rules.go`)                        | n/a                                                               | n/a                                 |
 
 Over IMAP the at-sync autopilot judges the mails that arrive, not every listed
 mail. Each sentence of "Tes règles sur une boîte IMAP" pins part of this.
@@ -308,7 +309,7 @@ mail. Each sentence of "Tes règles sur une boîte IMAP" pins part of this.
 
 Every apply path persists per-rule counts with
 `UpdateOne({userId, name}, {$inc: {appliedCount: n}})` (`countRuleHits`, a
-failure logged) and logs one ledger row per *action*, not per email, all tagged
+failure logged) and logs one ledger row per _action_, not per email, all tagged
 `SourceRule`. A rule's `trash` is journaled as `trash` (the history reads it as a
 deletion and undoes it with `untrash`, on both transports).
 
@@ -323,14 +324,14 @@ Collection `protected_senders`, unique index `{userId: 1, value: 1}`
 `protect.NormalizeEntry` classifies what the user typed and stores a canonical
 lower-cased value:
 
-| Input shape | Stored value | `Kind` |
-|---|---|---|
-| `Hi@Acme.com` | `hi@acme.com` | `address` |
-| `Acme News <news@acme.com>` | `news@acme.com` | `address` |
-| `"boss@corp.com"` | `boss@corp.com` | `address` |
-| `@acme.com` | `acme.com` | `domain` |
-| `acme.com` (no `@` at all) | `acme.com` | `domain` |
-| `""` or `@` | `""`, rejected with 400 | `""` |
+| Input shape                 | Stored value            | `Kind`    |
+| --------------------------- | ----------------------- | --------- |
+| `Hi@Acme.com`               | `hi@acme.com`           | `address` |
+| `Acme News <news@acme.com>` | `news@acme.com`         | `address` |
+| `"boss@corp.com"`           | `boss@corp.com`         | `address` |
+| `@acme.com`                 | `acme.com`              | `domain`  |
+| `acme.com` (no `@` at all)  | `acme.com`              | `domain`  |
+| `""` or `@`                 | `""`, rejected with 400 | `""`      |
 
 `protect.Match` compares a raw From header against the stored entries:
 
@@ -360,13 +361,13 @@ starring, marking read and "keep" are never blocked.
 `backend/internal/api/protected.go:42` is the one-line wrapper over
 `protect.Allowed`. Complete list of call sites in the non-test code:
 
-| Site | File:line | What it guards | Behaviour when blocked |
-|---|---|---|---|
-| Rule action fan-out | `applyRuleToMessage` in `backend/internal/api/rules.go` | every action of a matched rule, manual apply and at-sync autopilot alike, both transports | that action is skipped, `protectedSkip = true`, non-destructive actions of the same rule still run |
-| Sender auto-pilot | `backend/internal/api/analysis.go:82` | `SenderPreference.DefaultAction` with `autoApply: true` | auto-apply is skipped, the email falls through to a normal (non-destructive) suggestion |
-| AI verdict downgrade | `backend/internal/api/analysis.go:169` (`protectAnalysis`, called at `:93` and `:149`) | the suggestion about to be persisted | action rewritten to `keep`, label cleared, reasoning set to the protected-sender message, confidence floored at 0.9 |
-| Bulk suggestion apply | `backend/internal/api/ai_handlers.go:331` (`ApplyBatch`) | each suggestion in a batch, sender resolved via `h.senderOf` | suggestion left pending, `protectedSkipped++` |
-| Bulk sender action | `backend/internal/api/ai_handlers.go:440` (`ApplyBulk`) | the whole-sender sweep | email skipped, `protectedSkipped++` |
+| Site                  | File:line                                                                              | What it guards                                                                            | Behaviour when blocked                                                                                              |
+| --------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Rule action fan-out   | `applyRuleToMessage` in `backend/internal/api/rules.go`                                | every action of a matched rule, manual apply and at-sync autopilot alike, both transports | that action is skipped, `protectedSkip = true`, non-destructive actions of the same rule still run                  |
+| Sender auto-pilot     | `backend/internal/api/analysis.go:82`                                                  | `SenderPreference.DefaultAction` with `autoApply: true`                                   | auto-apply is skipped, the email falls through to a normal (non-destructive) suggestion                             |
+| AI verdict downgrade  | `backend/internal/api/analysis.go:169` (`protectAnalysis`, called at `:93` and `:149`) | the suggestion about to be persisted                                                      | action rewritten to `keep`, label cleared, reasoning set to the protected-sender message, confidence floored at 0.9 |
+| Bulk suggestion apply | `backend/internal/api/ai_handlers.go:331` (`ApplyBatch`)                               | each suggestion in a batch, sender resolved via `h.senderOf`                              | suggestion left pending, `protectedSkipped++`                                                                       |
+| Bulk sender action    | `backend/internal/api/ai_handlers.go:440` (`ApplyBulk`)                                | the whole-sender sweep                                                                    | email skipped, `protectedSkipped++`                                                                                 |
 
 Two things are deliberately **not** guarded, because they are a single explicit
 human gesture rather than an automated pass:
@@ -377,7 +378,7 @@ human gesture rather than an automated pass:
   `POST /api/ai/apply`), applying one suggestion the user clicked.
 
 The AI path relies on `protectAnalysis` having already downgraded the stored
-suggestion at creation time, which only holds if the sender was protected *before*
+suggestion at creation time, which only holds if the sender was protected _before_
 the analysis ran.
 
 `protectedValues` returns `nil` on a Mongo error and the caller proceeds. The
@@ -395,13 +396,13 @@ boundary, so a query failure must not block legitimate triage. It fails open.
 `snooze.Resolve(preset, now)` computes in `now`'s location and always returns a
 time strictly after `now`. Anchors: `morningHour = 8`, `eveningHour = 18`.
 
-| Constant | Wire value | Resolution | Edge case |
-|---|---|---|---|
-| `PresetLaterToday` | `laterToday` | `max(now + 3h, today 18:00)` | at 20:00 the evening anchor is past, so 23:00 |
-| `PresetThisEvening` | `thisEvening` | today 18:00 | at or past 18:00, rolls to tomorrow 18:00 |
-| `PresetTomorrow` | `tomorrow` | tomorrow 08:00 | none |
-| `PresetThisWeekend` | `weekend` | coming Saturday 08:00 | on Saturday after 08:00, rolls a full week |
-| `PresetNextWeek` | `nextWeek` | coming Monday 08:00 | same roll-forward rule |
+| Constant            | Wire value    | Resolution                   | Edge case                                     |
+| ------------------- | ------------- | ---------------------------- | --------------------------------------------- |
+| `PresetLaterToday`  | `laterToday`  | `max(now + 3h, today 18:00)` | at 20:00 the evening anchor is past, so 23:00 |
+| `PresetThisEvening` | `thisEvening` | today 18:00                  | at or past 18:00, rolls to tomorrow 18:00     |
+| `PresetTomorrow`    | `tomorrow`    | tomorrow 08:00               | none                                          |
+| `PresetThisWeekend` | `weekend`     | coming Saturday 08:00        | on Saturday after 08:00, rolls a full week    |
+| `PresetNextWeek`    | `nextWeek`    | coming Monday 08:00          | same roll-forward rule                        |
 
 An unknown preset returns an error, and the handler answers 400 so the caller can
 fall back to an explicit timestamp.
@@ -437,12 +438,12 @@ attempt number, `attempts` is `$inc`-ed, and once `attempts + 1 >= maxSnoozeWake
 the row is parked as `status: "failed"` so it drops out of the scheduled query
 instead of being retried every 60 s forever.
 
-| `Snooze.Status` | Set by |
-|---|---|
-| `scheduled` | the write path (upsert) |
-| `done` | manual wake, or a successful sweep restore |
-| `failed` | the sweep after 5 failed attempts |
-| `cancelled` | declared in the model comment, never written by current code |
+| `Snooze.Status` | Set by                                                       |
+| --------------- | ------------------------------------------------------------ |
+| `scheduled`     | the write path (upsert)                                      |
+| `done`          | manual wake, or a successful sweep restore                   |
+| `failed`        | the sweep after 5 failed attempts                            |
+| `cancelled`     | declared in the model comment, never written by current code |
 
 Indexes: `{status: 1, wakeAt: 1}` for the sweep, `{userId: 1, status: 1}` for the
 list (`backend/internal/database/database.go:133-134`).
@@ -464,23 +465,23 @@ due-ness lives in the Mongo query), and the digest uses `mailer.DueAt` instead.
 Registered in `backend/internal/api/routes.go`; all of these sit behind the auth
 middleware, so the handler reads the caller from `X-User-Email`.
 
-| Method | Route | Handler | routes.go line |
-|---|---|---|---|
-| GET | `/api/rules` | `GetRules` | 57 |
-| POST | `/api/rules` | `CreateRule` | 58 |
-| POST | `/api/rules/apply` | `ApplyRules` | 59 |
-| POST | `/api/rules/preview` | `PreviewRules` | 60 |
-| PUT | `/api/rules/{id}` | `UpdateRule` | 61 |
-| DELETE | `/api/rules/{id}` | `DeleteRule` | 62 |
-| POST | `/api/senders/rule` | `CreateSenderRule` | 84 |
-| GET | `/api/protected` | `GetProtected` | 38 |
-| POST | `/api/protected` | `CreateProtected` | 39 |
-| DELETE | `/api/protected/{id}` | `DeleteProtected` | 40 |
-| POST | `/api/emails/snooze` | `Snooze` | 24 |
-| GET | `/api/snoozes` | `GetSnoozes` | 34 |
-| POST | `/api/snoozes/{id}/wake` | `WakeSnooze` | 35 |
+| Method | Route                    | Handler            | routes.go line |
+| ------ | ------------------------ | ------------------ | -------------- |
+| GET    | `/api/rules`             | `GetRules`         | 57             |
+| POST   | `/api/rules`             | `CreateRule`       | 58             |
+| POST   | `/api/rules/apply`       | `ApplyRules`       | 59             |
+| POST   | `/api/rules/preview`     | `PreviewRules`     | 60             |
+| PUT    | `/api/rules/{id}`        | `UpdateRule`       | 61             |
+| DELETE | `/api/rules/{id}`        | `DeleteRule`       | 62             |
+| POST   | `/api/senders/rule`      | `CreateSenderRule` | 84             |
+| GET    | `/api/protected`         | `GetProtected`     | 38             |
+| POST   | `/api/protected`         | `CreateProtected`  | 39             |
+| DELETE | `/api/protected/{id}`    | `DeleteProtected`  | 40             |
+| POST   | `/api/emails/snooze`     | `Snooze`           | 24             |
+| GET    | `/api/snoozes`           | `GetSnoozes`       | 34             |
+| POST   | `/api/snoozes/{id}/wake` | `WakeSnooze`       | 35             |
 
-`/api/rules/apply` and `/api/rules/preview` are registered *before* `/api/rules/{id}`,
+`/api/rules/apply` and `/api/rules/preview` are registered _before_ `/api/rules/{id}`,
 which is what keeps `apply` and `preview` from being swallowed by the id route.
 
 `GET /api/snoozes` accepts `?status=`, defaulting to `scheduled`, sorted
@@ -493,15 +494,15 @@ the constitution (`writeJSON` / `writeError`), not the surrounding code.
 
 ## Frontend surface
 
-| Page | Service | What it drives |
-|---|---|---|
-| `frontend/src/pages/Rules.js` | `ruleService` (`services/api.js`) | rule list, editor, enable toggle, "Aperçu" dry run, "Appliquer maintenant", autopilot switch via `accountService.updateSettings({autoApplyRules})`. All of it on both transports once the mailbox is known (`rulesRun = known`); "Étiqueter" offered on the Gmail API only (`labelsOk = fullFeatures`), "Mettre en favori" on both. "Étiqueter" is offered once the mailbox is known (`labelsOk = known`); on IMAP (`folders`) it reads "Classer", picks among the mailbox's own folders (`GET /api/labels`), and a rule card reads "Classer dans « Factures »" |
-| `frontend/src/components/inbox/TriagePlan.js` | `senderService.createRule` | "Toujours ... ses emails" on a group of the triage plan: a sender rule, on both transports once the mailbox is known (`rulesAvailable`), a `label` one included ("Toujours classer ses emails dans « Factures »" on IMAP) |
-| `frontend/src/pages/Settings.js` | `accountService` | the sync card says the rules sort the new mails at each sync once the mailbox is known (`rulesRun`) |
-| `frontend/src/pages/Snoozed.js` | `snoozeService` (`services/api.js:63`) | scheduled list, manual "Réactiver" |
-| `frontend/src/components/EmailReader.js` | `emailService.snooze` (`services/api.js:60`) | the `SNOOZE_PRESETS` menu, five entries matching the Go constants |
-| `frontend/src/pages/Settings.js` | `protectService` (`services/api.js:68`) | the `ProtectedSenders` card: add, list, remove |
-| `frontend/src/pages/Inbox.js` | `protectService.add(email.from)` at `:364` | one-click protect from the inbox, the raw From header is sent and normalized server-side |
+| Page                                          | Service                                      | What it drives                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| --------------------------------------------- | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `frontend/src/pages/Rules.js`                 | `ruleService` (`services/api.js`)            | rule list, editor, enable toggle, "Aperçu" dry run, "Appliquer maintenant", autopilot switch via `accountService.updateSettings({autoApplyRules})`. All of it on both transports once the mailbox is known (`rulesRun = known`); "Étiqueter" offered on the Gmail API only (`labelsOk = fullFeatures`), "Mettre en favori" on both. "Étiqueter" is offered once the mailbox is known (`labelsOk = known`); on IMAP (`folders`) it reads "Classer", picks among the mailbox's own folders (`GET /api/labels`), and a rule card reads "Classer dans « Factures »" |
+| `frontend/src/components/inbox/TriagePlan.js` | `senderService.createRule`                   | "Toujours ... ses emails" on a group of the triage plan: a sender rule, on both transports once the mailbox is known (`rulesAvailable`), a `label` one included ("Toujours classer ses emails dans « Factures »" on IMAP)                                                                                                                                                                                                                                                                                                                                       |
+| `frontend/src/pages/Settings.js`              | `accountService`                             | the sync card says the rules sort the new mails at each sync once the mailbox is known (`rulesRun`)                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `frontend/src/pages/Snoozed.js`               | `snoozeService` (`services/api.js:63`)       | scheduled list, manual "Réactiver"                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `frontend/src/components/EmailReader.js`      | `emailService.snooze` (`services/api.js:60`) | the `SNOOZE_PRESETS` menu, five entries matching the Go constants                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `frontend/src/pages/Settings.js`              | `protectService` (`services/api.js:68`)      | the `ProtectedSenders` card: add, list, remove                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `frontend/src/pages/Inbox.js`                 | `protectService.add(email.from)` at `:364`   | one-click protect from the inbox, the raw From header is sent and normalized server-side                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 `Rules.js` mirrors the Go vocabulary in three constant arrays that must stay in
 sync: `FIELDS` (5 entries), `OPERATORS` (9 entries) and `ACTIONS` (5 entries). Its
@@ -546,20 +547,20 @@ CRUD handler timeout:   10 s            rules and protected CRUD
 Standard library only, table-driven, no mocks. Run with
 `cd backend && go test ./internal/rules/... ./internal/protect/... ./internal/snooze/... ./internal/schedule/...`.
 
-| File | Covers |
-|---|---|
-| `backend/internal/rules/rules_test.go` | all seven text operators plus their misses, unknown field, unknown operator, invalid regex, empty value, AND versus OR, disabled and condition-less guards, `FirstMatch` ordering, `Preview` tallies and disabled-rule exclusion, `Validate`, `EffectiveActions`, multi-action validation and preview |
-| `backend/internal/rules/rules_temporal_test.go` | `notContains` / `notEquals` including the empty-value guard, `olderThan` / `newerThan` against 40-day and 2-day emails, undated email, malformed day count, temporal through `MatchesAt` and `PreviewAt`, temporal validation (accepts `0`, rejects non-numeric and negative) |
-| `backend/internal/rules/rules_apply_test.go` | `ApplyOrder` (moves last, the rest in the order written, the rule left as written), `ReadsText` (body, snippet, case, disabled rule, temporal, blank value), `ApplyOrderOnFolders` (a label is a move, one move: trash, else folder, else archive), `PreviewOnFolders` (the flags, then the folder) |
-| `backend/internal/imap/text_test.go` | `Texts` against the in-memory IMAP server: plain or HTML text, read back off the server as unread, a file after the text not read, a text longer than what is read kept up to the cut, `NotReached` for a file before the text, a done context, a UID the folder does not hold |
-| `backend/internal/api/sync_imap_test.go` | `inboxUpsert` marks only a new row, `arrivalsSince`, `syncRules.arrival` |
-| `backend/internal/api/scenarios_4_rules_test.go`, `scenarios_4_imap_rules_test.go` | the sentences "Tes règles" (Gmail) and "Tes règles sur une boîte IMAP" (acceptance tag, real MongoDB and a real IMAP server) |
-| `backend/internal/api/wiring_imap_test.go` | `TestAcceptance_IMAPRuleMovesAMailOnce` (star then the folder; label and archive filed, one history line with the folder; delete and label to the trash), `TestAcceptance_AutoRules*`: a mail moved back by another program (after a rule, or held under another number) is not an arrival; a failed sync is judged again at the next one, a mail put away meanwhile not counted; given up after 3 tries. `TestAcceptance_IMAPPreviewReadsTheCopyAndCountsTheFiling`, `TestAcceptance_RulesDoNotJudgeATextNotRead`, `TestAcceptance_AutoApplyRulesStampedWhenTurnedOn` |
-| `backend/internal/protect/protect_test.go` | `NormalizeAddress` (display name, quotes, unterminated `<`), `NormalizeEntry` classification, `Match` (exact, case, domain, subdomain, the `evilacme.com` non-match), `IsDestructive` on both vocabularies, `Allowed` in all three combinations |
-| `backend/internal/snooze/snooze_test.go` | the five presets against a fixed Wednesday 10:00, `laterToday` at 20:00, `thisEvening` past 18:00, `weekend` on a Saturday morning, unknown preset |
-| `backend/internal/schedule/schedule_test.go` | `Due` including the zero-`last` and non-positive-interval cases |
-| `backend/internal/api/protected_test.go` | `protectAnalysis` downgrade, the `allows` wrapper |
-| `backend/internal/api/helpers_test.go` | `TestRuleForSender`, `TestExtractSenderAddress` |
+| File                                                                               | Covers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `backend/internal/rules/rules_test.go`                                             | all seven text operators plus their misses, unknown field, unknown operator, invalid regex, empty value, AND versus OR, disabled and condition-less guards, `FirstMatch` ordering, `Preview` tallies and disabled-rule exclusion, `Validate`, `EffectiveActions`, multi-action validation and preview                                                                                                                                                                                                                                                                  |
+| `backend/internal/rules/rules_temporal_test.go`                                    | `notContains` / `notEquals` including the empty-value guard, `olderThan` / `newerThan` against 40-day and 2-day emails, undated email, malformed day count, temporal through `MatchesAt` and `PreviewAt`, temporal validation (accepts `0`, rejects non-numeric and negative)                                                                                                                                                                                                                                                                                          |
+| `backend/internal/rules/rules_apply_test.go`                                       | `ApplyOrder` (moves last, the rest in the order written, the rule left as written), `ReadsText` (body, snippet, case, disabled rule, temporal, blank value), `ApplyOrderOnFolders` (a label is a move, one move: trash, else folder, else archive), `PreviewOnFolders` (the flags, then the folder)                                                                                                                                                                                                                                                                    |
+| `backend/internal/imap/text_test.go`                                               | `Texts` against the in-memory IMAP server: plain or HTML text, read back off the server as unread, a file after the text not read, a text longer than what is read kept up to the cut, `NotReached` for a file before the text, a done context, a UID the folder does not hold                                                                                                                                                                                                                                                                                         |
+| `backend/internal/api/sync_imap_test.go`                                           | `inboxUpsert` marks only a new row, `arrivalsSince`, `syncRules.arrival`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `backend/internal/api/scenarios_4_rules_test.go`, `scenarios_4_imap_rules_test.go` | the sentences "Tes règles" (Gmail) and "Tes règles sur une boîte IMAP" (acceptance tag, real MongoDB and a real IMAP server)                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `backend/internal/api/wiring_imap_test.go`                                         | `TestAcceptance_IMAPRuleMovesAMailOnce` (star then the folder; label and archive filed, one history line with the folder; delete and label to the trash), `TestAcceptance_AutoRules*`: a mail moved back by another program (after a rule, or held under another number) is not an arrival; a failed sync is judged again at the next one, a mail put away meanwhile not counted; given up after 3 tries. `TestAcceptance_IMAPPreviewReadsTheCopyAndCountsTheFiling`, `TestAcceptance_RulesDoNotJudgeATextNotRead`, `TestAcceptance_AutoApplyRulesStampedWhenTurnedOn` |
+| `backend/internal/protect/protect_test.go`                                         | `NormalizeAddress` (display name, quotes, unterminated `<`), `NormalizeEntry` classification, `Match` (exact, case, domain, subdomain, the `evilacme.com` non-match), `IsDestructive` on both vocabularies, `Allowed` in all three combinations                                                                                                                                                                                                                                                                                                                        |
+| `backend/internal/snooze/snooze_test.go`                                           | the five presets against a fixed Wednesday 10:00, `laterToday` at 20:00, `thisEvening` past 18:00, `weekend` on a Saturday morning, unknown preset                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `backend/internal/schedule/schedule_test.go`                                       | `Due` including the zero-`last` and non-positive-interval cases                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `backend/internal/api/protected_test.go`                                           | `protectAnalysis` downgrade, the `allows` wrapper                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `backend/internal/api/helpers_test.go`                                             | `TestRuleForSender`, `TestExtractSenderAddress`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 Manual recette for the guardrail: protect a sender in `/settings`, create a rule
 that would archive them, run "Aperçu" on `/rules` (the sender still appears: the
@@ -660,33 +661,33 @@ response `protectedSkipped` and that the message is still in the inbox.
 
 ## Key Files
 
-| File | Description |
-|---|---|
-| `backend/internal/rules/rules.go` | matcher, validator, preview, `ApplyOrder`, `ReadsText`, all field/operator/action constants |
-| `backend/internal/rules/rules_test.go` | operator, ordering, preview and validation coverage |
-| `backend/internal/rules/rules_temporal_test.go` | negation and temporal operator coverage |
-| `backend/internal/protect/protect.go` | VIP normalization, matching and the destructive-action veto |
-| `backend/internal/protect/protect_test.go` | normalization and match coverage |
-| `backend/internal/snooze/snooze.go` | preset to wake time |
-| `backend/internal/snooze/snooze_test.go` | preset and roll-forward coverage |
-| `backend/internal/schedule/schedule.go` | `Due(last, now, interval)` |
-| `backend/internal/api/rules.go` | rule CRUD, apply, preview, the messages they judge, per-message action fan-out |
-| `backend/internal/api/session.go` | the IMAP sync and its rules on the mails that arrive |
-| `backend/internal/imap/text.go` | `Client.Texts`, the text a rule reads over IMAP |
-| `backend/internal/api/protected.go` | VIP CRUD, `protectedValues`, the `allows` wrapper |
-| `backend/internal/api/snooze.go` | snooze write, list, manual wake, 1 min sweeper |
-| `backend/internal/api/analysis.go` | `protectAnalysis` and the auto-pilot guard |
-| `backend/internal/api/ai_handlers.go` | `ApplyBatch` / `ApplyBulk` guards, `extractSenderAddress` |
-| `backend/internal/api/handlers.go` | `syncInbox`, the at-sync autopilot on the Gmail API |
-| `backend/internal/api/auto_sync.go` | the only `schedule.Due` caller |
-| `backend/internal/api/ledger.go` | `SourceRule`, `SourceSnooze`, `logAction` |
-| `backend/internal/models/models.go` | `SortingRule`, `RuleCondition`, `RuleAction`, `ProtectedSender`, `Snooze` |
-| `backend/internal/database/database.go` | `sorting_rules`, `protected_senders`, `snoozes` accessors and indexes |
-| `frontend/src/pages/Rules.js` | rule editor, dry run, autopilot toggle |
-| `frontend/src/components/inbox/TriagePlan.js` | a sender rule from a group of the triage plan |
-| `frontend/src/pages/Snoozed.js` | scheduled list and manual wake |
-| `frontend/src/components/EmailReader.js` | `SNOOZE_PRESETS` menu |
-| `frontend/src/pages/Settings.js` | the protected-senders card |
+| File                                            | Description                                                                                 |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `backend/internal/rules/rules.go`               | matcher, validator, preview, `ApplyOrder`, `ReadsText`, all field/operator/action constants |
+| `backend/internal/rules/rules_test.go`          | operator, ordering, preview and validation coverage                                         |
+| `backend/internal/rules/rules_temporal_test.go` | negation and temporal operator coverage                                                     |
+| `backend/internal/protect/protect.go`           | VIP normalization, matching and the destructive-action veto                                 |
+| `backend/internal/protect/protect_test.go`      | normalization and match coverage                                                            |
+| `backend/internal/snooze/snooze.go`             | preset to wake time                                                                         |
+| `backend/internal/snooze/snooze_test.go`        | preset and roll-forward coverage                                                            |
+| `backend/internal/schedule/schedule.go`         | `Due(last, now, interval)`                                                                  |
+| `backend/internal/api/rules.go`                 | rule CRUD, apply, preview, the messages they judge, per-message action fan-out              |
+| `backend/internal/api/session.go`               | the IMAP sync and its rules on the mails that arrive                                        |
+| `backend/internal/imap/text.go`                 | `Client.Texts`, the text a rule reads over IMAP                                             |
+| `backend/internal/api/protected.go`             | VIP CRUD, `protectedValues`, the `allows` wrapper                                           |
+| `backend/internal/api/snooze.go`                | snooze write, list, manual wake, 1 min sweeper                                              |
+| `backend/internal/api/analysis.go`              | `protectAnalysis` and the auto-pilot guard                                                  |
+| `backend/internal/api/ai_handlers.go`           | `ApplyBatch` / `ApplyBulk` guards, `extractSenderAddress`                                   |
+| `backend/internal/api/handlers.go`              | `syncInbox`, the at-sync autopilot on the Gmail API                                         |
+| `backend/internal/api/auto_sync.go`             | the only `schedule.Due` caller                                                              |
+| `backend/internal/api/ledger.go`                | `SourceRule`, `SourceSnooze`, `logAction`                                                   |
+| `backend/internal/models/models.go`             | `SortingRule`, `RuleCondition`, `RuleAction`, `ProtectedSender`, `Snooze`                   |
+| `backend/internal/database/database.go`         | `sorting_rules`, `protected_senders`, `snoozes` accessors and indexes                       |
+| `frontend/src/pages/Rules.js`                   | rule editor, dry run, autopilot toggle                                                      |
+| `frontend/src/components/inbox/TriagePlan.js`   | a sender rule from a group of the triage plan                                               |
+| `frontend/src/pages/Snoozed.js`                 | scheduled list and manual wake                                                              |
+| `frontend/src/components/EmailReader.js`        | `SNOOZE_PRESETS` menu                                                                       |
+| `frontend/src/pages/Settings.js`                | the protected-senders card                                                                  |
 
 ## References
 

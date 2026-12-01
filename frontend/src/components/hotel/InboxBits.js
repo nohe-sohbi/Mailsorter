@@ -1,9 +1,9 @@
-import React from 'react';
-import { actionMeta } from '../../ui/actions';
-import { cn } from '../../ui/cn';
-import { Archive, Check, Search, Star, Trash, X } from '../../ui/icons';
-import { hotelTone, initials } from './avatar';
-import AddressLine from '../../ui/AddressLine';
+import React from "react";
+import { actionMeta } from "../../ui/actions";
+import { cn } from "../../ui/cn";
+import { Archive, Check, Search, Star, Trash, X } from "../../ui/icons";
+import { hotelTone, initials } from "./avatar";
+import AddressLine from "../../ui/AddressLine";
 
 // The inbox, drawn by the Grand Hotel. Inbox.js keeps every handler, every
 // piece of state and the classic markup; these components only draw what it
@@ -12,8 +12,8 @@ import AddressLine from '../../ui/AddressLine';
 // What Mailsorter proposes, phrased as the question it is. `short` is the
 // version that fits on a row: "Factures ?" rather than "Ranger dans Factures".
 export function proposalText(suggestion, { short = false } = {}) {
-  if (suggestion.action === 'label') {
-    const name = suggestion.labelName || 'un libellé';
+  if (suggestion.action === "label") {
+    const name = suggestion.labelName || "un libellé";
     return short ? name : `Ranger dans ${name}`;
   }
   return actionMeta(suggestion.action).label;
@@ -22,7 +22,7 @@ export function proposalText(suggestion, { short = false } = {}) {
 export function ProposalChip({ suggestion, short = false }) {
   const meta = actionMeta(suggestion.action);
   return (
-    <span className={cn('hd-pchip', meta.destructive && 'is-danger')}>
+    <span className={cn("hd-pchip", meta.destructive && "is-danger")}>
       {proposalText(suggestion, { short })} ?
     </span>
   );
@@ -31,11 +31,28 @@ export function ProposalChip({ suggestion, short = false }) {
 // The counters as one board. Each cell is still the filter it names. Two of
 // them are left out for a mailbox connected over IMAP, and the board then
 // spans two columns rather than leaving two empty cells.
-export function HotelStats({ stats, cards, activeQuery, onPick, formatNumber }) {
+export function HotelStats({
+  stats,
+  cards,
+  activeQuery,
+  onPick,
+  formatNumber,
+}) {
   return (
-    <div className="hd-stats" style={cards.length < 4 ? { gridTemplateColumns: `repeat(${cards.length}, minmax(0, 1fr))` } : undefined}>
+    <div
+      className="hd-stats"
+      style={
+        cards.length < 4
+          ? { gridTemplateColumns: `repeat(${cards.length}, minmax(0, 1fr))` }
+          : undefined
+      }
+    >
       {cards.map(({ key, label, query }) => (
-        <button key={key} onClick={() => onPick(query)} aria-pressed={activeQuery === query}>
+        <button
+          key={key}
+          onClick={() => onPick(query)}
+          aria-pressed={activeQuery === query}
+        >
           <span className="hd-cap">{label}</span>
           <b>{formatNumber(stats[key])}</b>
         </button>
@@ -45,20 +62,48 @@ export function HotelStats({ stats, cards, activeQuery, onPick, formatNumber }) 
 }
 
 // The quick filters and the saved searches, as luggage tags.
-export function HotelFilters({ filters, saved, activeQuery, activeFilter, defaultQuery, isSaved, onFilter, onSaved, onRemoveSaved, onSave, onClear }) {
+export function HotelFilters({
+  filters,
+  saved,
+  activeQuery,
+  activeFilter,
+  defaultQuery,
+  isSaved,
+  onFilter,
+  onSaved,
+  onRemoveSaved,
+  onSave,
+  onClear,
+}) {
   return (
     <div className="hd-tags" role="group" aria-label="Filtres">
       {filters.map(({ id, label, query }) => (
-        <button key={id} onClick={() => onFilter(query)} aria-pressed={activeQuery === query} className="ht-tag is-plain">
+        <button
+          key={id}
+          onClick={() => onFilter(query)}
+          aria-pressed={activeQuery === query}
+          className="ht-tag is-plain"
+        >
           {label}
         </button>
       ))}
       {saved.map((s) => (
-        <span key={s.id} className={cn('ht-tag is-saved', activeQuery === s.query && 'is-on')}>
-          <button onClick={() => onSaved(s)} aria-pressed={activeQuery === s.query} title={s.query}>
+        <span
+          key={s.id}
+          className={cn("ht-tag is-saved", activeQuery === s.query && "is-on")}
+        >
+          <button
+            onClick={() => onSaved(s)}
+            aria-pressed={activeQuery === s.query}
+            title={s.query}
+          >
             <Search size={12} /> {s.name}
           </button>
-          <button onClick={() => onRemoveSaved(s)} aria-label={`Supprimer la recherche « ${s.name} »`} className="hd-x">
+          <button
+            onClick={() => onRemoveSaved(s)}
+            aria-label={`Supprimer la recherche « ${s.name} »`}
+            className="hd-x"
+          >
             <X size={11} />
           </button>
         </span>
@@ -66,13 +111,24 @@ export function HotelFilters({ filters, saved, activeQuery, activeFilter, defaul
       {!activeFilter && activeQuery !== defaultQuery && (
         <span className="ht-tag is-gold">
           <Search size={12} />
-          <span className="ml-1">{activeQuery.replace(`${defaultQuery} `, '')}</span>
+          <span className="ml-1">
+            {activeQuery.replace(`${defaultQuery} `, "")}
+          </span>
           {!isSaved(activeQuery) && (
-            <button onClick={onSave} aria-label="Enregistrer cette recherche" title="Enregistrer cette recherche" className="hd-x">
+            <button
+              onClick={onSave}
+              aria-label="Enregistrer cette recherche"
+              title="Enregistrer cette recherche"
+              className="hd-x"
+            >
               <Star size={11} />
             </button>
           )}
-          <button onClick={onClear} aria-label="Effacer le filtre" className="hd-x">
+          <button
+            onClick={onClear}
+            aria-label="Effacer le filtre"
+            className="hd-x"
+          >
             <X size={11} />
           </button>
         </span>
@@ -103,15 +159,27 @@ export function HotelRow({
   onApply,
   onIgnore,
 }) {
-  const starred = email.isStarred || (email.labelIds || []).includes('STARRED');
-  const subject = email.subject || '(Sans sujet)';
+  const starred = email.isStarred || (email.labelIds || []).includes("STARRED");
+  const subject = email.subject || "(Sans sujet)";
   return (
     <li
       ref={rowRef}
-      className={cn('hd-row', !email.isRead && 'is-unread', isActive && 'is-open', isChecked && 'is-checked', isFocused && 'is-focused')}
+      className={cn(
+        "hd-row",
+        !email.isRead && "is-unread",
+        isActive && "is-open",
+        isChecked && "is-checked",
+        isFocused && "is-focused",
+      )}
     >
-      <button onClick={onToggle} role="checkbox" aria-checked={isChecked} aria-label={`Sélectionner : ${subject}, de ${name}`} className="hd-check">
-        <span className={cn('ht-check', isChecked && 'is-on')} aria-hidden />
+      <button
+        onClick={onToggle}
+        role="checkbox"
+        aria-checked={isChecked}
+        aria-label={`Sélectionner : ${subject}, de ${name}`}
+        className="hd-check"
+      >
+        <span className={cn("ht-check", isChecked && "is-on")} aria-hidden />
       </button>
       <span className={hotelTone(email.from)} aria-hidden>
         {initials(name)}
@@ -131,8 +199,21 @@ export function HotelRow({
             </span>
           )}
           <span className="hd-row__when">
-            {current && <span className="ht-tag is-gold" style={{ height: 20, fontSize: 10, paddingRight: 18 }}>En cours</span>}
-            {starred && <Star size={13} className="fill-current text-caution-500" aria-label="Favori" />}
+            {current && (
+              <span
+                className="ht-tag is-gold"
+                style={{ height: 20, fontSize: 10, paddingRight: 18 }}
+              >
+                En cours
+              </span>
+            )}
+            {starred && (
+              <Star
+                size={13}
+                className="fill-current text-caution-500"
+                aria-label="Favori"
+              />
+            )}
             {when}
           </span>
         </span>
@@ -144,20 +225,40 @@ export function HotelRow({
         {suggestion ? (
           <>
             <ProposalChip suggestion={suggestion} short />
-            <button onClick={() => onApply(suggestion)} className="hd-ibtn is-ok" aria-label={`Valider : ${proposalText(suggestion)}, ${subject}`} title="Valider">
+            <button
+              onClick={() => onApply(suggestion)}
+              className="hd-ibtn is-ok"
+              aria-label={`Valider : ${proposalText(suggestion)}, ${subject}`}
+              title="Valider"
+            >
               <Check size={14} />
             </button>
-            <button onClick={() => onIgnore(suggestion)} className="hd-ibtn" aria-label={`Ignorer la proposition pour ${subject}`} title="Ignorer">
+            <button
+              onClick={() => onIgnore(suggestion)}
+              className="hd-ibtn"
+              aria-label={`Ignorer la proposition pour ${subject}`}
+              title="Ignorer"
+            >
               <X size={14} />
             </button>
           </>
         ) : (
           onArchive && (
             <span className="hd-row__quick">
-              <button onClick={onArchive} className="hd-ibtn" aria-label={`Archiver : ${subject}`} title="Archiver">
+              <button
+                onClick={onArchive}
+                className="hd-ibtn"
+                aria-label={`Archiver : ${subject}`}
+                title="Archiver"
+              >
                 <Archive size={14} />
               </button>
-              <button onClick={onDelete} className="hd-ibtn is-danger" aria-label={`Supprimer : ${subject}`} title="Supprimer">
+              <button
+                onClick={onDelete}
+                className="hd-ibtn is-danger"
+                aria-label={`Supprimer : ${subject}`}
+                title="Supprimer"
+              >
                 <Trash size={14} />
               </button>
             </span>

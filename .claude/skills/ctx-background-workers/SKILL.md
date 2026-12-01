@@ -22,6 +22,7 @@ metadata:
 Everything Mailsorter runs without an HTTP request: server bootstrap, the async AI worker pool, the snooze wake sweep, the auto-sync sweep, the daily digest scheduler and shutdown. Use when working on: background worker, goroutine, ticker, scheduler, digest, auto-sync, snooze sweep, job queue, worker pool, graceful shutdown, bootstrap, main.go, cron, idempotency.
 
 **Key files:**
+
 - `backend/cmd/server/main.go`
 - `backend/internal/api/auto_sync.go`
 - `backend/internal/api/digest_scheduler.go`

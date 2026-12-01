@@ -7,7 +7,9 @@
 
 export function isAuthed() {
   try {
-    return Boolean(localStorage.getItem('userEmail') && localStorage.getItem('accessToken'));
+    return Boolean(
+      localStorage.getItem("userEmail") && localStorage.getItem("accessToken"),
+    );
   } catch {
     return false;
   }
@@ -18,9 +20,13 @@ export function isAuthed() {
 // that changes is what throws that cache away when another person signs in.
 export function sessionOwner() {
   try {
-    return (localStorage.getItem('accessToken') && localStorage.getItem('userEmail')) || '';
+    return (
+      (localStorage.getItem("accessToken") &&
+        localStorage.getItem("userEmail")) ||
+      ""
+    );
   } catch {
-    return '';
+    return "";
   }
 }
 
@@ -30,14 +36,14 @@ export function sessionOwner() {
 // the one connected now. Set by EmailContext only, which empties what it holds
 // of the mailbox when it changes; kept in memory, so a page loaded again asks
 // again.
-let generation = '';
+let generation = "";
 
 export function mailboxGeneration() {
   return generation;
 }
 
 export function setMailboxGeneration(value) {
-  generation = value || '';
+  generation = value || "";
 }
 
 // Ends the session in this browser. One function for the three ways out (the
@@ -46,11 +52,11 @@ export function setMailboxGeneration(value) {
 // which the next person signing in on that browser then inherited. The
 // mailbox the screen loaded goes too: it was that person's.
 export function signOut() {
-  generation = '';
+  generation = "";
   try {
-    localStorage.removeItem('accessToken');
-    localStorage.removeItem('userEmail');
-    localStorage.removeItem('hasMailbox');
+    localStorage.removeItem("accessToken");
+    localStorage.removeItem("userEmail");
+    localStorage.removeItem("hasMailbox");
   } catch {
     // Storage blocked: there is nothing stored to forget.
   }

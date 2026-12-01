@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect } from "react";
 
 // A single reference-counted scroll lock, shared by every overlay in the app.
 //
@@ -8,8 +8,8 @@ import { useEffect } from 'react';
 // toggling means the page only starts scrolling again when the last overlay is
 // gone, whatever order they close in.
 let depth = 0;
-let restoreOverflow = '';
-let restorePadding = '';
+let restoreOverflow = "";
+let restorePadding = "";
 
 export function lockScroll() {
   if (depth === 0) {
@@ -21,10 +21,11 @@ export function lockScroll() {
     // instant a dialog opens. Reserve the width we are about to reclaim.
     const gap = window.innerWidth - document.documentElement.clientWidth;
     if (gap > 0) {
-      const current = parseFloat(window.getComputedStyle(document.body).paddingRight) || 0;
+      const current =
+        parseFloat(window.getComputedStyle(document.body).paddingRight) || 0;
       document.body.style.paddingRight = `${current + gap}px`;
     }
-    document.body.style.overflow = 'hidden';
+    document.body.style.overflow = "hidden";
   }
   depth += 1;
 }

@@ -1,14 +1,21 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { cn } from './cn';
-import { Check, X, Alert, Sparkles } from './icons';
-import { useHotel } from './hotel/HotelTheme';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { cn } from "./cn";
+import { Check, X, Alert, Sparkles } from "./icons";
+import { useHotel } from "./hotel/HotelTheme";
 
 const ToastContext = createContext(null);
 
 const VARIANTS = {
-  success: { icon: Check, ring: 'bg-positive-fill' },
-  error: { icon: Alert, ring: 'bg-danger-fill' },
-  info: { icon: Sparkles, ring: 'bg-brand-fill' },
+  success: { icon: Check, ring: "bg-positive-fill" },
+  error: { icon: Alert, ring: "bg-danger-fill" },
+  info: { icon: Sparkles, ring: "bg-brand-fill" },
 };
 
 function ToastItem({ toast, onDismiss }) {
@@ -29,10 +36,16 @@ function ToastItem({ toast, onDismiss }) {
   useEffect(() => {
     if (toast.duration <= 0 || paused) return undefined;
     startedRef.current = Date.now();
-    const id = window.setTimeout(() => onDismiss(toast.id), remainingRef.current);
+    const id = window.setTimeout(
+      () => onDismiss(toast.id),
+      remainingRef.current,
+    );
     return () => {
       window.clearTimeout(id);
-      remainingRef.current = Math.max(0, remainingRef.current - (Date.now() - startedRef.current));
+      remainingRef.current = Math.max(
+        0,
+        remainingRef.current - (Date.now() - startedRef.current),
+      );
     };
   }, [paused, toast.duration, toast.id, onDismiss]);
 
@@ -47,7 +60,7 @@ function ToastItem({ toast, onDismiss }) {
   // (hotel.css, .ht-toast), the action underlined in mustard.
   if (hotel) {
     return (
-      <div className={cn('ht-toast hd-toast', `is-${toast.variant}`)} {...hold}>
+      <div className={cn("ht-toast hd-toast", `is-${toast.variant}`)} {...hold}>
         <span className="hd-toast__mark" aria-hidden>
           <Icon size={13} />
         </span>
@@ -62,7 +75,11 @@ function ToastItem({ toast, onDismiss }) {
             {toast.action.label}
           </button>
         )}
-        <button onClick={() => onDismiss(toast.id)} className="hd-toast__x" aria-label="Fermer la notification">
+        <button
+          onClick={() => onDismiss(toast.id)}
+          className="hd-toast__x"
+          aria-label="Fermer la notification"
+        >
           <X size={15} />
         </button>
       </div>
@@ -77,7 +94,12 @@ function ToastItem({ toast, onDismiss }) {
       onFocusCapture={() => setFocused(true)}
       onBlurCapture={() => setFocused(false)}
     >
-      <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white', ring)}>
+      <span
+        className={cn(
+          "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white",
+          ring,
+        )}
+      >
         <Icon size={18} />
       </span>
       <p className="flex-1 text-sm font-medium text-ink-800">{toast.message}</p>
@@ -111,20 +133,30 @@ export function ToastProvider({ children }) {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  const push = useCallback((message, { variant = 'info', duration = 3500, action = null } = {}) => {
-    const id = ++idRef.current;
-    // Cap the stack: a batch that fails per-item could otherwise bury the screen.
-    setToasts((prev) => [...prev, { id, message, variant, action, duration }].slice(-4));
-    return id;
-  }, []);
+  const push = useCallback(
+    (message, { variant = "info", duration = 3500, action = null } = {}) => {
+      const id = ++idRef.current;
+      // Cap the stack: a batch that fails per-item could otherwise bury the screen.
+      setToasts((prev) =>
+        [...prev, { id, message, variant, action, duration }].slice(-4),
+      );
+      return id;
+    },
+    [],
+  );
 
   const toast = {
-    success: (m, o) => push(m, { ...o, variant: 'success' }),
-    error: (m, o) => push(m, { ...o, variant: 'error' }),
-    info: (m, o) => push(m, { ...o, variant: 'info' }),
+    success: (m, o) => push(m, { ...o, variant: "success" }),
+    error: (m, o) => push(m, { ...o, variant: "error" }),
+    info: (m, o) => push(m, { ...o, variant: "info" }),
     // Action toast (e.g. "Annuler"). Stays a bit longer by default.
     action: (m, label, onClick, o = {}) =>
-      push(m, { variant: 'info', duration: 8000, ...o, action: { label, onClick } }),
+      push(m, {
+        variant: "info",
+        duration: 8000,
+        ...o,
+        action: { label, onClick },
+      }),
     dismiss,
   };
 
@@ -132,8 +164,8 @@ export function ToastProvider({ children }) {
   // them up: errors interrupt (assertive), everything else waits its turn.
   // The old markup put role="status" on each toast as it appeared, which is
   // unreliable: a live region has to exist before the content lands in it.
-  const errors = toasts.filter((t) => t.variant === 'error');
-  const others = toasts.filter((t) => t.variant !== 'error');
+  const errors = toasts.filter((t) => t.variant === "error");
+  const others = toasts.filter((t) => t.variant !== "error");
 
   return (
     <ToastContext.Provider value={toast}>
@@ -159,6 +191,6 @@ export function ToastProvider({ children }) {
 
 export function useToast() {
   const ctx = useContext(ToastContext);
-  if (!ctx) throw new Error('useToast must be used within a ToastProvider');
+  if (!ctx) throw new Error("useToast must be used within a ToastProvider");
   return ctx;
 }

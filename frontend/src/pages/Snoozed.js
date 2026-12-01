@@ -1,29 +1,38 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { snoozeService, apiError } from '../services/api';
-import { useToast } from '../ui/Toast';
-import { useConfirm } from '../ui/Confirm';
-import { useMailboxErrorToast } from '../ui/mailboxError';
-import { EmptyState, ErrorState, LiveAnnouncer } from '../ui/primitives';
-import { Clock, Undo, Mail, Alert, Check } from '../ui/icons';
-import Spinner from '../ui/Spinner';
-import { cn } from '../ui/cn';
-import { useHotel } from '../ui/hotel/HotelTheme';
-import PageHead from '../components/hotel/PageHead';
-import { hotelTone, initials } from '../components/hotel/avatar';
-import AddressLine from '../ui/AddressLine';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { snoozeService, apiError } from "../services/api";
+import { useToast } from "../ui/Toast";
+import { useConfirm } from "../ui/Confirm";
+import { useMailboxErrorToast } from "../ui/mailboxError";
+import { EmptyState, ErrorState, LiveAnnouncer } from "../ui/primitives";
+import { Clock, Undo, Mail, Alert, Check } from "../ui/icons";
+import Spinner from "../ui/Spinner";
+import { cn } from "../ui/cn";
+import { useHotel } from "../ui/hotel/HotelTheme";
+import PageHead from "../components/hotel/PageHead";
+import { hotelTone, initials } from "../components/hotel/avatar";
+import AddressLine from "../ui/AddressLine";
 
 const AVATAR_GRADIENTS = [
-  'bg-brand-fill', 'bg-info-fill',
-  'bg-positive-fill', 'bg-caution-fill', 'bg-danger-fill',
+  "bg-brand-fill",
+  "bg-info-fill",
+  "bg-positive-fill",
+  "bg-caution-fill",
+  "bg-danger-fill",
 ];
-const gradientFor = (seed = '') => {
+const gradientFor = (seed = "") => {
   let h = 0;
   for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
   return AVATAR_GRADIENTS[h % AVATAR_GRADIENTS.length];
 };
 // The label the server read out of From (protect.Label), never a cut of the
 // header here, and never the header as written: the screen shows no From.
-const senderName = (s) => s?.senderLabel || '';
+const senderName = (s) => s?.senderLabel || "";
 
 // Le backend connaît trois états à montrer (`scheduled`, `done`, `failed`) et la
 // page n'en montrait qu'un. Un report en échec (message introuvable dans la
@@ -34,50 +43,51 @@ const senderName = (s) => s?.senderLabel || '';
 // à faire revenir.
 const TABS = [
   {
-    key: 'scheduled',
-    label: 'Prévus',
-    dateLabel: 'Retour prévu',
-    chip: 'bg-brand-50 text-brand-700',
-    errorTitle: 'Reports indisponibles',
+    key: "scheduled",
+    label: "Prévus",
+    dateLabel: "Retour prévu",
+    chip: "bg-brand-50 text-brand-700",
+    errorTitle: "Reports indisponibles",
     empty: {
       Icon: Clock,
-      tone: 'brand',
-      title: 'Rien en attente',
-      scene: { prop: 'alarm', color: '#2F6F73' },
-      hotelTitle: 'Rien en attente.',
+      tone: "brand",
+      title: "Rien en attente",
+      scene: { prop: "alarm", color: "#2F6F73" },
+      hotelTitle: "Rien en attente.",
       hotelDescription:
-        'Un e-mail reporté quitte votre boîte, puis y revient non lu ce soir, demain ou ce week-end.',
+        "Un e-mail reporté quitte votre boîte, puis y revient non lu ce soir, demain ou ce week-end.",
       description:
         "Depuis le lecteur d'email, utilisez « Reporter » pour mettre un email de côté jusqu'au moment qui vous arrange.",
     },
   },
   {
-    key: 'done',
-    label: 'Terminés',
-    dateLabel: 'Revenu',
-    chip: 'bg-positive-50 text-positive-700',
-    errorTitle: 'Historique des reports indisponible',
+    key: "done",
+    label: "Terminés",
+    dateLabel: "Revenu",
+    chip: "bg-positive-50 text-positive-700",
+    errorTitle: "Historique des reports indisponible",
     empty: {
       Icon: Check,
-      tone: 'positive',
-      title: 'Aucun report terminé',
-      scene: { prop: 'wallclock', color: '#2F6F73' },
+      tone: "positive",
+      title: "Aucun report terminé",
+      scene: { prop: "wallclock", color: "#2F6F73" },
       description:
         "Les emails revenus dans votre boîte, à l'heure prévue ou réactivés à la main, s'afficheront ici.",
     },
   },
   {
-    key: 'failed',
-    label: 'En échec',
-    dateLabel: 'Aurait dû revenir',
-    chip: 'bg-danger-50 text-danger-700',
-    errorTitle: 'Échecs indisponibles',
+    key: "failed",
+    label: "En échec",
+    dateLabel: "Aurait dû revenir",
+    chip: "bg-danger-50 text-danger-700",
+    errorTitle: "Échecs indisponibles",
     empty: {
       Icon: Check,
-      tone: 'positive',
-      title: 'Aucun échec',
-      scene: { prop: 'dnd', color: '#2F6F73' },
-      description: 'Tous vos reports sont revenus dans votre boîte comme prévu.',
+      tone: "positive",
+      title: "Aucun échec",
+      scene: { prop: "dnd", color: "#2F6F73" },
+      description:
+        "Tous vos reports sont revenus dans votre boîte comme prévu.",
     },
   },
 ];
@@ -89,7 +99,7 @@ const tabByKey = (key) => TABS.find((t) => t.key === key) || TABS[0];
 // `updatedAt` est l'instant où le statut a basculé, donc le vrai retour. Un
 // échec, lui, se raconte par l'heure à laquelle l'email aurait dû revenir.
 const eventDate = (snooze, tabKey) =>
-  tabKey === 'done' ? snooze.updatedAt || snooze.wakeAt : snooze.wakeAt;
+  tabKey === "done" ? snooze.updatedAt || snooze.wakeAt : snooze.wakeAt;
 
 const timeOf = (value) => {
   const t = new Date(value).getTime();
@@ -97,28 +107,28 @@ const timeOf = (value) => {
 };
 
 function formatWake(dateStr) {
-  if (!dateStr) return '';
+  if (!dateStr) return "";
   const d = new Date(dateStr);
-  if (Number.isNaN(d.getTime())) return '';
+  if (Number.isNaN(d.getTime())) return "";
   const sameDay = d.toDateString() === new Date().toDateString();
   // toLocaleDateString ignore `hour`/`minute` : le jour même, « 14:44 » sortait
   // donc en « 01/08/2026 », et les autres jours perdaient l'heure au passage.
   return sameDay
-    ? d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
-    : d.toLocaleString('fr-FR', {
-        weekday: 'short',
-        day: 'numeric',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
+    ? d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })
+    : d.toLocaleString("fr-FR", {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
       });
 }
 
 function fullWhen(dateStr) {
-  if (!dateStr) return '';
+  if (!dateStr) return "";
   const d = new Date(dateStr);
-  if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' });
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleString("fr-FR", { dateStyle: "full", timeStyle: "short" });
 }
 
 const MINUTE = 60 * 1000;
@@ -135,24 +145,24 @@ const startOfDay = (t) => {
 // n'est pas la date exacte, c'est le délai. `numeric: 'auto'` est ce qui rend
 // « demain » plutôt que « dans 1 jour ».
 function countdown(dateStr, now) {
-  if (!dateStr) return '';
+  if (!dateStr) return "";
   const target = new Date(dateStr).getTime();
-  if (Number.isNaN(target)) return '';
+  if (Number.isNaN(target)) return "";
 
   const diff = target - now;
   const abs = Math.abs(diff);
   if (abs < MINUTE) return "à l'instant";
 
-  const rtf = new Intl.RelativeTimeFormat('fr-FR', { numeric: 'auto' });
-  if (abs < HOUR) return rtf.format(Math.round(diff / MINUTE), 'minute');
-  if (abs < DAY) return rtf.format(Math.round(diff / HOUR), 'hour');
+  const rtf = new Intl.RelativeTimeFormat("fr-FR", { numeric: "auto" });
+  if (abs < HOUR) return rtf.format(Math.round(diff / MINUTE), "minute");
+  if (abs < DAY) return rtf.format(Math.round(diff / HOUR), "hour");
 
   // Au-delà de la journée on raisonne en jours civils : à 23 h, « demain » doit
   // désigner le lendemain matin, pas une tranche de 24 heures.
   const days = Math.round((startOfDay(target) - startOfDay(now)) / DAY);
-  if (Math.abs(days) < 7) return rtf.format(days, 'day');
-  if (Math.abs(days) < 30) return rtf.format(Math.round(days / 7), 'week');
-  return rtf.format(Math.round(days / 30), 'month');
+  if (Math.abs(days) < 7) return rtf.format(days, "day");
+  if (Math.abs(days) < 30) return rtf.format(Math.round(days / 7), "week");
+  return rtf.format(Math.round(days / 30), "month");
 }
 
 function Snoozed() {
@@ -160,7 +170,7 @@ function Snoozed() {
   const showMailboxError = useMailboxErrorToast();
   const hotel = useHotel();
   const confirm = useConfirm();
-  const [tab, setTab] = useState('scheduled');
+  const [tab, setTab] = useState("scheduled");
   const [snoozes, setSnoozes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -189,7 +199,7 @@ function Snoozed() {
       const rows = data.snoozes || [];
       setSnoozes(rows);
       setNow(Date.now());
-      if (tab === 'failed') setFailedCount(rows.length);
+      if (tab === "failed") setFailedCount(rows.length);
     } catch (err) {
       if (stale()) return;
       // Une panne s'affichait mot pour mot comme un état vide (« Rien en
@@ -212,7 +222,7 @@ function Snoozed() {
   useEffect(() => {
     let cancelled = false;
     snoozeService
-      .list('failed')
+      .list("failed")
       .then(({ data }) => {
         if (!cancelled) setFailedCount((data.snoozes || []).length);
       })
@@ -237,9 +247,9 @@ function Snoozed() {
     // c'est exactement « le réveil le plus proche d'abord », rien à inverser.
     // Les onglets d'historique lisent au contraire du plus récent au plus
     // ancien, et sur leur propre date d'événement : d'où un tri explicite.
-    const dir = tab === 'scheduled' ? 1 : -1;
+    const dir = tab === "scheduled" ? 1 : -1;
     return [...snoozes].sort(
-      (a, b) => dir * (timeOf(eventDate(a, tab)) - timeOf(eventDate(b, tab)))
+      (a, b) => dir * (timeOf(eventDate(a, tab)) - timeOf(eventDate(b, tab))),
     );
   }, [snoozes, tab]);
 
@@ -247,13 +257,13 @@ function Snoozed() {
     // Réactiver un report prévu annule l'échéance que l'utilisateur avait posée :
     // on le lui dit avant. Depuis l'onglet des échecs c'est au contraire une
     // réparation : il n'y a rien à perdre, donc rien à confirmer.
-    if (tab === 'scheduled') {
+    if (tab === "scheduled") {
       const confirmed = await confirm({
-        title: 'Ramener cet email maintenant ?',
-        message: `« ${snooze.subject || '(Sans sujet)'} » reviendra tout de suite dans votre boîte, en non lu.`,
+        title: "Ramener cet email maintenant ?",
+        message: `« ${snooze.subject || "(Sans sujet)"} » reviendra tout de suite dans votre boîte, en non lu.`,
         detail: `Le retour était prévu pour ${formatWake(snooze.wakeAt)} : cette échéance sera annulée.`,
-        confirmLabel: 'Ramener maintenant',
-        cancelLabel: 'Laisser en attente',
+        confirmLabel: "Ramener maintenant",
+        cancelLabel: "Laisser en attente",
         danger: false,
       });
       if (!confirmed) return;
@@ -263,13 +273,13 @@ function Snoozed() {
     try {
       await snoozeService.wake(snooze.id);
       setSnoozes((prev) => prev.filter((s) => s.id !== snooze.id));
-      if (tab === 'failed') setFailedCount((c) => Math.max(0, c - 1));
-      toast.success('Email réactivé, de retour dans votre boîte');
+      if (tab === "failed") setFailedCount((c) => Math.max(0, c - 1));
+      toast.success("Email réactivé, de retour dans votre boîte");
     } catch (err) {
       // The server's sentence: the mailbox to connect again (428, with the
       // way there), not answering (502), being brought back already (423),
       // several copies in "Plus tard" (409).
-      showMailboxError(err, 'Réactivation impossible. Réessayez.');
+      showMailboxError(err, "Réactivation impossible. Réessayez.");
     } finally {
       setWaking(null);
     }
@@ -280,22 +290,23 @@ function Snoozed() {
   const onTabKeyDown = (e) => {
     const i = TABS.findIndex((t) => t.key === tab);
     let next = null;
-    if (e.key === 'ArrowRight') next = TABS[(i + 1) % TABS.length];
-    else if (e.key === 'ArrowLeft') next = TABS[(i - 1 + TABS.length) % TABS.length];
-    else if (e.key === 'Home') next = TABS[0];
-    else if (e.key === 'End') next = TABS[TABS.length - 1];
+    if (e.key === "ArrowRight") next = TABS[(i + 1) % TABS.length];
+    else if (e.key === "ArrowLeft")
+      next = TABS[(i - 1 + TABS.length) % TABS.length];
+    else if (e.key === "Home") next = TABS[0];
+    else if (e.key === "End") next = TABS[TABS.length - 1];
     if (!next) return;
     e.preventDefault();
     setTab(next.key);
     tabRefs.current[next.key]?.focus();
   };
 
-  const plural = rows.length > 1 ? 's' : '';
+  const plural = rows.length > 1 ? "s" : "";
   const announcement = loading
-    ? ''
+    ? ""
     : error
-    ? `${meta.errorTitle}.`
-    : `${meta.label} : ${rows.length} report${plural}.`;
+      ? `${meta.errorTitle}.`
+      : `${meta.label} : ${rows.length} report${plural}.`;
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
@@ -313,8 +324,12 @@ function Snoozed() {
             <Clock size={22} />
           </span>
           <div>
-            <h1 className="font-display text-2xl font-extrabold tracking-tight text-ink-900">Reporté</h1>
-            <p className="text-sm text-muted">Les emails sortis de votre boîte, qui reviendront au bon moment.</p>
+            <h1 className="font-display text-2xl font-extrabold tracking-tight text-ink-900">
+              Reporté
+            </h1>
+            <p className="text-sm text-muted">
+              Les emails sortis de votre boîte, qui reviendront au bon moment.
+            </p>
           </div>
         </div>
       )}
@@ -327,7 +342,7 @@ function Snoozed() {
       >
         {TABS.map((t) => {
           const active = t.key === tab;
-          const alert = t.key === 'failed' && failedCount > 0;
+          const alert = t.key === "failed" && failedCount > 0;
           return (
             <button
               key={t.key}
@@ -344,8 +359,9 @@ function Snoozed() {
               // Même base dans les deux états : seules les couleurs changent, la
               // barre d'onglets ne se réaligne donc pas au clic.
               className={cn(
-                'btn-ghost btn-sm',
-                active && 'bg-brand-fill text-white shadow-soft hover:bg-brand-fill-strong hover:text-white'
+                "btn-ghost btn-sm",
+                active &&
+                  "bg-brand-fill text-white shadow-soft hover:bg-brand-fill-strong hover:text-white",
               )}
             >
               {t.label}
@@ -354,8 +370,8 @@ function Snoozed() {
                   // Sur l'onglet actif le fond est déjà plein : une pastille de
                   // plus n'ajouterait que du bruit, le nombre suffit.
                   className={cn(
-                    'text-[11px] font-extrabold',
-                    !active && 'chip bg-danger-100 px-1.5 py-0 text-danger-700'
+                    "text-[11px] font-extrabold",
+                    !active && "chip bg-danger-100 px-1.5 py-0 text-danger-700",
                   )}
                 >
                   {failedCount}
@@ -366,14 +382,23 @@ function Snoozed() {
         })}
       </div>
 
-      <div role="tabpanel" id="snooze-panel" aria-labelledby={`snooze-tab-${tab}`} tabIndex={-1}>
+      <div
+        role="tabpanel"
+        id="snooze-panel"
+        aria-labelledby={`snooze-tab-${tab}`}
+        tabIndex={-1}
+      >
         {loading ? (
           <div className="flex min-h-[40vh] items-center justify-center">
             <Spinner size={28} className="text-brand-500" />
           </div>
         ) : error ? (
           <div className="card">
-            <ErrorState title={meta.errorTitle} message={error} onRetry={load} />
+            <ErrorState
+              title={meta.errorTitle}
+              message={error}
+              onRetry={load}
+            />
           </div>
         ) : rows.length === 0 ? (
           <div className="card">
@@ -391,41 +416,52 @@ function Snoozed() {
           <ul className="space-y-3">
             {rows.map((s) => {
               const date = eventDate(s, tab);
-              const overdue = tab === 'scheduled' && timeOf(date) <= now;
+              const overdue = tab === "scheduled" && timeOf(date) <= now;
               return (
-                <li key={s.id} className="card flex flex-wrap items-center gap-x-4 gap-y-3 p-4 animate-fade-up">
+                <li
+                  key={s.id}
+                  className="card flex flex-wrap items-center gap-x-4 gap-y-3 p-4 animate-fade-up"
+                >
                   <span
                     aria-hidden="true"
                     className={cn(
-                      'flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white',
-                      hotel ? hotelTone(s.from) : gradientFor(s.from)
+                      "flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white",
+                      hotel ? hotelTone(s.from) : gradientFor(s.from),
                     )}
                   >
-                    {hotel ? initials(senderName(s)) : senderName(s)[0]?.toUpperCase() || '?'}
+                    {hotel
+                      ? initials(senderName(s))
+                      : senderName(s)[0]?.toUpperCase() || "?"}
                   </span>
 
                   <div className="min-w-0 flex-1">
-                    <div className="truncate font-semibold text-ink-900">{s.subject || '(Sans sujet)'}</div>
+                    <div className="truncate font-semibold text-ink-900">
+                      {s.subject || "(Sans sujet)"}
+                    </div>
                     {s.senderLabelIsAddress ? (
                       // The label is the sender's address (the server says
                       // so): its domain is never cut (AddressLine).
                       <div className="flex items-start gap-1.5 text-xs text-muted">
                         <Mail size={12} className="mt-0.5 shrink-0" />
-                        <AddressLine value={senderName(s)} className="min-w-0 flex-1" />
+                        <AddressLine
+                          value={senderName(s)}
+                          className="min-w-0 flex-1"
+                        />
                       </div>
                     ) : (
                       <div className="flex items-center gap-1.5 truncate text-xs text-muted">
-                        <Mail size={12} /> {senderName(s) || 'Expéditeur illisible'}
+                        <Mail size={12} />{" "}
+                        {senderName(s) || "Expéditeur illisible"}
                       </div>
                     )}
                   </div>
 
                   <div className="flex flex-col items-end gap-1">
-                    <span className={cn('chip', meta.chip)}>
+                    <span className={cn("chip", meta.chip)}>
                       <Clock size={13} />
                       {/* Le délai d'abord : c'est l'information cherchée. La date
                           exacte reste juste en dessous, pour lever le doute. */}
-                      {overdue ? 'retour imminent' : countdown(date, now)}
+                      {overdue ? "retour imminent" : countdown(date, now)}
                     </span>
                     <time
                       dateTime={date || undefined}
@@ -436,29 +472,36 @@ function Snoozed() {
                     </time>
                   </div>
 
-                  {tab !== 'done' && (
+                  {tab !== "done" && (
                     <button
                       onClick={() => handleWake(s)}
                       disabled={waking === s.id}
                       className="btn-secondary btn-sm"
                       title={
-                        tab === 'failed'
-                          ? 'Réessayer de ramener cet email dans la boîte'
-                          : 'Ramener cet email dans la boîte maintenant'
+                        tab === "failed"
+                          ? "Réessayer de ramener cet email dans la boîte"
+                          : "Ramener cet email dans la boîte maintenant"
                       }
                     >
-                      {waking === s.id ? <Spinner size={14} /> : <Undo size={14} />} Réactiver
+                      {waking === s.id ? (
+                        <Spinner size={14} />
+                      ) : (
+                        <Undo size={14} />
+                      )}{" "}
+                      Réactiver
                     </button>
                   )}
 
-                  {tab === 'failed' && (
+                  {tab === "failed" && (
                     <p className="flex w-full items-start gap-2 rounded-xl bg-danger-50 p-3 text-xs leading-relaxed text-danger-700">
                       <Alert size={14} className="mt-0.5 shrink-0" />
                       <span>
-                        Le retour dans votre boîte a échoué {s.attempts || 5} fois, puis Mailsorter a cessé
-                        de réessayer. Le message a sans doute été supprimé ou déplacé depuis votre messagerie,
-                        ou celle-ci n'a pas répondu. Cet email est donc toujours hors de votre boîte :
-                        « Réactiver » relance la tentative.
+                        Le retour dans votre boîte a échoué {s.attempts || 5}{" "}
+                        fois, puis Mailsorter a cessé de réessayer. Le message a
+                        sans doute été supprimé ou déplacé depuis votre
+                        messagerie, ou celle-ci n'a pas répondu. Cet email est
+                        donc toujours hors de votre boîte : « Réactiver »
+                        relance la tentative.
                       </span>
                     </p>
                   )}

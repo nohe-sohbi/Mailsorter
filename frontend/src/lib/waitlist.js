@@ -7,13 +7,13 @@
 // on one is signing up on the other, and showing the form again after a
 // successful join reads as a failure.
 
-const KEY = 'mailsorter_pro_waitlist';
+const KEY = "mailsorter_pro_waitlist";
 
 export function hasJoinedWaitlist() {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return false;
-    if (raw === '1') return true;
+    if (raw === "1") return true;
     const parsed = JSON.parse(raw);
     return Boolean(parsed?.joined);
   } catch {
@@ -24,17 +24,20 @@ export function hasJoinedWaitlist() {
 export function waitlistEmail() {
   try {
     const raw = localStorage.getItem(KEY);
-    if (!raw || raw === '1') return '';
+    if (!raw || raw === "1") return "";
     const parsed = JSON.parse(raw);
-    return typeof parsed?.email === 'string' ? parsed.email : '';
+    return typeof parsed?.email === "string" ? parsed.email : "";
   } catch {
-    return '';
+    return "";
   }
 }
 
-export function rememberWaitlistJoin(email = '') {
+export function rememberWaitlistJoin(email = "") {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ joined: true, email: (email || '').trim() }));
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({ joined: true, email: (email || "").trim() }),
+    );
   } catch {
     /* storage unavailable: the server still recorded the join */
   }

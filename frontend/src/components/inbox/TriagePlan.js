@@ -1,21 +1,55 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { useEmails, useMailbox } from '../../contexts/EmailContext';
-import { useInstance } from '../../contexts/InstanceContext';
-import { canApplyVerdict } from '../landing/features';
-import { aiService, emailService, senderService, apiError, isMailboxChanged } from '../../services/api';
-import { useToast } from '../../ui/Toast';
-import { useConfirm } from '../../ui/Confirm';
-import { track } from '../../lib/analytics';
-import { actionMeta, canonicalAction, labelPlace, pastParticiple, plural } from '../../ui/actions';
-import { toneFor } from '../../ui/avatar';
-import { useHotel } from '../../ui/hotel/HotelTheme';
-import { hotelTone, initials } from '../hotel/avatar';
-import { cn } from '../../ui/cn';
-import Spinner from '../../ui/Spinner';
-import { Sparkles, Bolt, Check, ChevronDown, X, Tag, Pin, Alert } from '../../ui/icons';
-import { groupSuggestions, keepOrder, planTotals, idOf, isSure, RULE_ACTION } from './planGroups';
-import AddressLine from '../../ui/AddressLine';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useNavigate } from "react-router-dom";
+import { useEmails, useMailbox } from "../../contexts/EmailContext";
+import { useInstance } from "../../contexts/InstanceContext";
+import { canApplyVerdict } from "../landing/features";
+import {
+  aiService,
+  emailService,
+  senderService,
+  apiError,
+  isMailboxChanged,
+} from "../../services/api";
+import { useToast } from "../../ui/Toast";
+import { useConfirm } from "../../ui/Confirm";
+import { track } from "../../lib/analytics";
+import {
+  actionMeta,
+  canonicalAction,
+  labelPlace,
+  pastParticiple,
+  plural,
+} from "../../ui/actions";
+import { toneFor } from "../../ui/avatar";
+import { useHotel } from "../../ui/hotel/HotelTheme";
+import { hotelTone, initials } from "../hotel/avatar";
+import { cn } from "../../ui/cn";
+import Spinner from "../../ui/Spinner";
+import {
+  Sparkles,
+  Bolt,
+  Check,
+  ChevronDown,
+  X,
+  Tag,
+  Pin,
+  Alert,
+} from "../../ui/icons";
+import {
+  groupSuggestions,
+  keepOrder,
+  planTotals,
+  idOf,
+  isSure,
+  RULE_ACTION,
+} from "./planGroups";
+import AddressLine from "../../ui/AddressLine";
 
 // Mirrors maxBatchActionSize in backend/internal/api/batch.go (batch-undo) and
 // maxRejectBatchSize in backend/internal/api/ai_handlers.go.
@@ -29,16 +63,16 @@ const VISIBLE_KEEPS = 3;
 
 // The order the header counts verbs in. Fixed rather than by size, so the same
 // verb is always in the same place.
-const VERB_ORDER = ['archive', 'label', 'delete'];
+const VERB_ORDER = ["archive", "label", "delete"];
 
-const COLLAPSED_KEY = 'mailsorter_plan_collapsed';
+const COLLAPSED_KEY = "mailsorter_plan_collapsed";
 
 // What a verdict that waits for the mailbox to be known says (canApplyVerdict).
-const HELD = 'Indisponible pour le moment';
+const HELD = "Indisponible pour le moment";
 
 const readCollapsed = () => {
   try {
-    return localStorage.getItem(COLLAPSED_KEY) === '1';
+    return localStorage.getItem(COLLAPSED_KEY) === "1";
   } catch {
     return false;
   }
@@ -46,7 +80,8 @@ const readCollapsed = () => {
 
 const chunks = (list) => {
   const out = [];
-  for (let i = 0; i < list.length; i += BATCH_LIMIT) out.push(list.slice(i, i + BATCH_LIMIT));
+  for (let i = 0; i < list.length; i += BATCH_LIMIT)
+    out.push(list.slice(i, i + BATCH_LIMIT));
   return out;
 };
 
@@ -63,9 +98,15 @@ function appliedMessage(groups, applied, folders, labelNames = {}) {
   const verbs = new Set(groups.map((g) => g.action));
   if (verbs.size > 1) return `${emailsCount(n)} rangé${plural(n)}`;
   const [verb] = verbs;
-  if (verb === 'keep') return `${emailsCount(n)} gardé${plural(n)} dans la boîte`;
-  const places = new Set(applied.map((s) => labelNames[idOf(s)] || s.labelName));
-  const where = verb === 'label' && places.size === 1 ? labelPlace([...places][0], { folders }) : '';
+  if (verb === "keep")
+    return `${emailsCount(n)} gardé${plural(n)} dans la boîte`;
+  const places = new Set(
+    applied.map((s) => labelNames[idOf(s)] || s.labelName),
+  );
+  const where =
+    verb === "label" && places.size === 1
+      ? labelPlace([...places][0], { folders })
+      : "";
   return `${emailsCount(n)} ${pastParticiple(verb, n, { folders }).toLowerCase()}${where}`;
 }
 
@@ -76,14 +117,23 @@ export function useTriagePlan({ onTriaged, onMoved } = {}) {
   const navigate = useNavigate();
   const toast = useToast();
   const confirm = useConfirm();
-  const { suggestions, removeSuggestions, restoreSuggestions, removeEmails, fetchData } = useEmails();
+  const {
+    suggestions,
+    removeSuggestions,
+    restoreSuggestions,
+    removeEmails,
+    fetchData,
+  } = useEmails();
   // Every verdict applies on both transports: over IMAP a label is a folder,
   // so it reads "Classer" there (`isImap`). A label waits until the mailbox is
   // known (canApplyVerdict). Rules run on both transports too, so a sender
   // becomes a rule on either once the mailbox is known (`known`), a rule that
   // labels included: over IMAP it files in the folder, as the verdict does.
   const { isImap, known } = useMailbox();
-  const canApply = useCallback((g) => canApplyVerdict(g.action, known), [known]);
+  const canApply = useCallback(
+    (g) => canApplyVerdict(g.action, known),
+    [known],
+  );
   const [applyingAll, setApplyingAll] = useState(false);
   const [ruling, setRuling] = useState(null);
   // Group keys a rule was created from in this visit, so the button says it is
@@ -100,9 +150,15 @@ export function useTriagePlan({ onTriaged, onMoved } = {}) {
     };
   }, [suggestions]);
   useEffect(() => {
-    shown.current = { moves: groups.moves.map((g) => g.key), keeps: groups.keeps.map((g) => g.key) };
+    shown.current = {
+      moves: groups.moves.map((g) => g.key),
+      keeps: groups.keeps.map((g) => g.key),
+    };
   }, [groups]);
-  const totals = useMemo(() => planTotals(groups, canApply), [groups, canApply]);
+  const totals = useMemo(
+    () => planTotals(groups, canApply),
+    [groups, canApply],
+  );
 
   // `settle` is called from handlers the Inbox memoizes, so it reads the list
   // through a ref: a closure would settle against the list as it was when that
@@ -118,8 +174,8 @@ export function useTriagePlan({ onTriaged, onMoved } = {}) {
     const byVerb = new Map();
     for (const s of applied) {
       const action = canonicalAction(s.action);
-      if (action === 'keep') continue;
-      const labelName = action === 'label' ? s.labelName || '' : '';
+      if (action === "keep") continue;
+      const labelName = action === "label" ? s.labelName || "" : "";
       const key = `${action}|${labelName}`;
       if (!byVerb.has(key)) byVerb.set(key, { action, labelName, ids: [] });
       byVerb.get(key).ids.push(s.emailId);
@@ -127,18 +183,25 @@ export function useTriagePlan({ onTriaged, onMoved } = {}) {
     try {
       // A mail another mail client moved meanwhile does not come back: the
       // server says so, and the screen does not announce a full undo.
-      let reason = '';
+      let reason = "";
       let missing = 0;
       for (const { action, labelName, ids } of byVerb.values()) {
         for (const chunk of chunks(ids)) {
-          const { data } = await emailService.batchUndo(chunk, action, labelName);
+          const { data } = await emailService.batchUndo(
+            chunk,
+            action,
+            labelName,
+          );
           if (data?.message) reason = data.message;
           missing += Math.max(0, (data?.total || 0) - (data?.restored || 0));
         }
       }
       if (reason) toast.error(reason);
-      else if (missing) toast.error(`${emailsCount(missing)} n'${missing > 1 ? 'ont' : 'a'} pas pu être remis.`);
-      else toast.success('Tri annulé');
+      else if (missing)
+        toast.error(
+          `${emailsCount(missing)} n'${missing > 1 ? "ont" : "a"} pas pu être remis.`,
+        );
+      else toast.success("Tri annulé");
     } catch (err) {
       toast.error(apiError(err, "Impossible d'annuler."));
       // A mailbox changed since the page was loaded is loaded again as a
@@ -155,7 +218,9 @@ export function useTriagePlan({ onTriaged, onMoved } = {}) {
     const items = targets.flatMap((g) => g.items);
     if (items.length === 0) return;
     const ids = items.map(idOf);
-    const moving = items.filter((s) => canonicalAction(s.action) !== 'keep').map((s) => s.emailId);
+    const moving = items
+      .filter((s) => canonicalAction(s.action) !== "keep")
+      .map((s) => s.emailId);
     removeSuggestions(ids);
     removeEmails(moving);
     if (moving.length) onMoved?.(moving);
@@ -166,8 +231,12 @@ export function useTriagePlan({ onTriaged, onMoved } = {}) {
       const applied = items.filter((s) => done.has(idOf(s)));
       if (applied.length < items.length) refresh();
 
-      if (bulk) track('apply_all', { applied: applied.length });
-      else track('suggestion_group_applied', { action: targets[0].action, count: applied.length });
+      if (bulk) track("apply_all", { applied: applied.length });
+      else
+        track("suggestion_group_applied", {
+          action: targets[0].action,
+          count: applied.length,
+        });
       if (applied.length > 0) onTriaged?.(applied.length);
 
       const protectedSkipped = data?.protectedSkipped || 0;
@@ -179,31 +248,41 @@ export function useTriagePlan({ onTriaged, onMoved } = {}) {
         if (!protectedSkipped && !failed && !gone) {
           // Nothing applied and nothing failed: every mail had already left
           // the inbox (tidied by hand, or from another device).
-          toast.success(items.length > 1 ? 'Ces mails étaient déjà rangés.' : 'Ce mail était déjà rangé.');
+          toast.success(
+            items.length > 1
+              ? "Ces mails étaient déjà rangés."
+              : "Ce mail était déjà rangé.",
+          );
           return;
         }
         toast.error(
           protectedSkipped && !gone
-            ? 'Rien appliqué : ces expéditeurs sont protégés.'
+            ? "Rien appliqué : ces expéditeurs sont protégés."
             : // The server says why when trying again would not help (a
               // folder Mailsorter does not file into, too many new folders,
               // a mailbox no longer connected).
-              data?.message || "Le tri n'a pas pu être appliqué. Réessayez."
+              data?.message || "Le tri n'a pas pu être appliqué. Réessayez.",
         );
         return;
       }
       let message = appliedMessage(targets, applied, isImap, data?.labelNames);
-      if (protectedSkipped) message += ` · ${protectedSkipped} protégé${plural(protectedSkipped)} laissé${plural(protectedSkipped)} en place`;
-      const movedSomething = applied.some((s) => canonicalAction(s.action) !== 'keep');
+      if (protectedSkipped)
+        message += ` · ${protectedSkipped} protégé${plural(protectedSkipped)} laissé${plural(protectedSkipped)} en place`;
+      const movedSomething = applied.some(
+        (s) => canonicalAction(s.action) !== "keep",
+      );
       // Only offered where batch-undo can actually do it (the server says so):
       // an "Annuler" that fails once pressed is worse than none.
-      if (movedSomething && data?.reversible) toast.action(message, 'Annuler', () => undo(applied));
+      if (movedSomething && data?.reversible)
+        toast.action(message, "Annuler", () => undo(applied));
       else toast.success(message);
       if (failed) {
         // The server says why when the user can do something about it (too
         // many new folders at once over IMAP).
-        const why = data?.message ? ` ${data.message}` : '';
-        toast.error(`${emailsCount(failed)} n'${failed > 1 ? 'ont' : 'a'} pas pu être traité${plural(failed)}.${why}`);
+        const why = data?.message ? ` ${data.message}` : "";
+        toast.error(
+          `${emailsCount(failed)} n'${failed > 1 ? "ont" : "a"} pas pu être traité${plural(failed)}.${why}`,
+        );
       } else if (gone && data?.message) {
         toast.error(data.message);
       }
@@ -227,12 +306,19 @@ export function useTriagePlan({ onTriaged, onMoved } = {}) {
     // without asking, and it names who would be trashed.
     if (deletions.length > 0) {
       const d = deletions.reduce((sum, g) => sum + g.items.length, 0);
-      const names = deletions.slice(0, 3).map((g) => g.name).join(', ');
-      const more = deletions.length > 3 ? ` et ${deletions.length - 3} autre${plural(deletions.length - 3)}` : '';
+      const names = deletions
+        .slice(0, 3)
+        .map((g) => g.name)
+        .join(", ");
+      const more =
+        deletions.length > 3
+          ? ` et ${deletions.length - 3} autre${plural(deletions.length - 3)}`
+          : "";
       const ok = await confirm({
         title: `Ranger ${emailsCount(n)} ?`,
         message: `Dont ${d} suppression${plural(d)} : ${names}${more}.`,
-        detail: 'Les suppressions partent dans la corbeille de votre fournisseur (30 jours chez Gmail).',
+        detail:
+          "Les suppressions partent dans la corbeille de votre fournisseur (30 jours chez Gmail).",
         confirmLabel: `Ranger ${emailsCount(n)}`,
         danger: true,
       });
@@ -254,19 +340,26 @@ export function useTriagePlan({ onTriaged, onMoved } = {}) {
     removeSuggestions(ids);
     try {
       for (const chunk of chunks(ids)) await aiService.rejectBatch(chunk);
-      track('suggestions_ignored', { scope, count: ids.length });
-      if (scope !== 'email') {
-        toast.info(`${ids.length} suggestion${plural(ids.length)} ignorée${plural(ids.length)}`, { duration: 2500 });
+      track("suggestions_ignored", { scope, count: ids.length });
+      if (scope !== "email") {
+        toast.info(
+          `${ids.length} suggestion${plural(ids.length)} ignorée${plural(ids.length)}`,
+          { duration: 2500 },
+        );
       }
     } catch (err) {
       if (!isMailboxChanged(err)) restoreSuggestions(items);
-      toast.error(apiError(err, 'Impossible de les ignorer. Réessayez.'));
+      toast.error(apiError(err, "Impossible de les ignorer. Réessayez."));
     }
   };
 
-  const ignoreGroup = (group) => ignore(group.items, { scope: 'group' });
-  const ignoreEmail = (suggestion) => ignore([suggestion], { scope: 'email' });
-  const ignoreMoves = () => ignore(groups.moves.flatMap((g) => g.items), { scope: 'all' });
+  const ignoreGroup = (group) => ignore(group.items, { scope: "group" });
+  const ignoreEmail = (suggestion) => ignore([suggestion], { scope: "email" });
+  const ignoreMoves = () =>
+    ignore(
+      groups.moves.flatMap((g) => g.items),
+      { scope: "all" },
+    );
   const keepAll = () => apply(groups.keeps);
 
   // Promote a sender to a deterministic rule: the next time, no model call and
@@ -277,10 +370,16 @@ export function useTriagePlan({ onTriaged, onMoved } = {}) {
     if (!ruleAction || !group.address || ruling) return;
     setRuling(group.key);
     try {
-      await senderService.createRule(group.address, ruleAction, group.labelName);
-      track('rule_created', { source: 'plan' });
+      await senderService.createRule(
+        group.address,
+        ruleAction,
+        group.labelName,
+      );
+      track("rule_created", { source: "plan" });
       setRuled((prev) => new Set(prev).add(group.key));
-      toast.action(`Règle créée pour ${group.name}.`, 'Voir les règles', () => navigate('/rules'));
+      toast.action(`Règle créée pour ${group.name}.`, "Voir les règles", () =>
+        navigate("/rules"),
+      );
     } catch (err) {
       toast.error(apiError(err, "La règle n'a pas pu être créée."));
     } finally {
@@ -301,9 +400,11 @@ export function useTriagePlan({ onTriaged, onMoved } = {}) {
       removeSuggestions(ids);
       // Best effort: the user's own action already succeeded, and the only cost
       // of a failure here is the verdict reappearing on the next refresh.
-      aiService.rejectBatch(ids).catch((err) => console.warn('Could not settle suggestions:', err));
+      aiService
+        .rejectBatch(ids)
+        .catch((err) => console.warn("Could not settle suggestions:", err));
     },
-    [removeSuggestions]
+    [removeSuggestions],
   );
 
   return {
@@ -334,12 +435,12 @@ function Avatar({ group }) {
   return (
     <span
       className={cn(
-        'flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white',
-        hotel ? hotelTone(group.from) : toneFor(group.from)
+        "flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white",
+        hotel ? hotelTone(group.from) : toneFor(group.from),
       )}
       aria-hidden
     >
-      {hotel ? initials(group.name) : group.name[0]?.toUpperCase() || '?'}
+      {hotel ? initials(group.name) : group.name[0]?.toUpperCase() || "?"}
     </span>
   );
 }
@@ -350,16 +451,19 @@ function GroupRow({ group, plan, expanded, onToggle, onOpenEmail }) {
   const applicable = plan.canApply(group);
   const n = group.items.length;
   const single = n === 1;
-  const isKeep = group.action === 'keep';
-  const bodyId = `plan-group-${group.key.replace(/[^a-zA-Z0-9]/g, '-')}`;
+  const isKeep = group.action === "keep";
+  const bodyId = `plan-group-${group.key.replace(/[^a-zA-Z0-9]/g, "-")}`;
   const verb = single ? meta.label : `${meta.label} les ${n}`;
-  const where = group.action === 'label' && group.labelName ? ` dans « ${group.labelName} »` : '';
+  const where =
+    group.action === "label" && group.labelName
+      ? ` dans « ${group.labelName} »`
+      : "";
   const ruleAction = RULE_ACTION[group.action];
   const canRule = Boolean(
     plan.rulesAvailable &&
-      ruleAction &&
-      group.address &&
-      (group.action !== 'label' || group.labelName)
+    ruleAction &&
+    group.address &&
+    (group.action !== "label" || group.labelName),
   );
   const ruled = plan.ruled.has(group.key);
 
@@ -380,31 +484,56 @@ function GroupRow({ group, plan, expanded, onToggle, onOpenEmail }) {
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-2">
               {group.nameIsAddress ? (
-                <AddressLine value={group.name} className="font-semibold text-ink-900" />
+                <AddressLine
+                  value={group.name}
+                  className="font-semibold text-ink-900"
+                />
               ) : (
-                <span className="truncate font-semibold text-ink-900">{group.name}</span>
+                <span className="truncate font-semibold text-ink-900">
+                  {group.name}
+                </span>
               )}
-              {!single && <span className="shrink-0 text-xs font-medium text-muted">{emailsCount(n)}</span>}
+              {!single && (
+                <span className="shrink-0 text-xs font-medium text-muted">
+                  {emailsCount(n)}
+                </span>
+              )}
               <ChevronDown
                 size={16}
-                className={cn('ml-auto shrink-0 text-subtle transition-transform duration-200', expanded && 'rotate-180')}
+                className={cn(
+                  "ml-auto shrink-0 text-subtle transition-transform duration-200",
+                  expanded && "rotate-180",
+                )}
                 aria-hidden
               />
             </span>
             {single && (
-              <span className="mt-0.5 block truncate text-sm text-ink-800">{group.items[0].subject || '(Sans sujet)'}</span>
+              <span className="mt-0.5 block truncate text-sm text-ink-800">
+                {group.items[0].subject || "(Sans sujet)"}
+              </span>
             )}
-            {group.reasoning && <span className="mt-0.5 block text-sm text-muted line-clamp-2">{group.reasoning}</span>}
+            {group.reasoning && (
+              <span className="mt-0.5 block text-sm text-muted line-clamp-2">
+                {group.reasoning}
+              </span>
+            )}
             {(where || !group.sure || !applicable) && (
               <span className="mt-1.5 flex flex-wrap gap-1.5">
                 {where && (
-                  <span className={cn('chip py-0.5', meta.chip)}>
+                  <span className={cn("chip py-0.5", meta.chip)}>
                     <Tag size={12} /> {group.labelName}
                   </span>
                 )}
-                {!applicable && <span className="chip bg-ink-100 py-0.5 text-ink-600">{HELD}.</span>}
+                {!applicable && (
+                  <span className="chip bg-ink-100 py-0.5 text-ink-600">
+                    {HELD}.
+                  </span>
+                )}
                 {applicable && !group.sure && (
-                  <span className="chip bg-caution-50 py-0.5 text-caution-700" title="L'IA n'est pas sûre d'elle sur au moins un de ces emails">
+                  <span
+                    className="chip bg-caution-50 py-0.5 text-caution-700"
+                    title="L'IA n'est pas sûre d'elle sur au moins un de ces emails"
+                  >
                     <Alert size={12} /> À vérifier
                   </span>
                 )}
@@ -422,7 +551,7 @@ function GroupRow({ group, plan, expanded, onToggle, onOpenEmail }) {
               onClick={() => plan.ignoreGroup(group)}
               disabled={plan.applyingAll}
               className="btn-ghost h-10 rounded-lg px-3 sm:h-9"
-              aria-label={`Ignorer la suggestion pour ${single ? 'cet email' : `ces ${n} emails`} de ${group.name}`}
+              aria-label={`Ignorer la suggestion pour ${single ? "cet email" : `ces ${n} emails`} de ${group.name}`}
             >
               Ignorer
             </button>
@@ -432,7 +561,10 @@ function GroupRow({ group, plan, expanded, onToggle, onOpenEmail }) {
               type="button"
               onClick={() => plan.applyGroup(group)}
               disabled={plan.applyingAll}
-              className={cn('btn h-10 rounded-lg px-3 sm:h-9', meta.quiet || 'bg-ink-100 text-ink-700 hover:bg-ink-200')}
+              className={cn(
+                "btn h-10 rounded-lg px-3 sm:h-9",
+                meta.quiet || "bg-ink-100 text-ink-700 hover:bg-ink-200",
+              )}
               aria-label={`${meta.label} ${single ? "l'email" : `les ${n} emails`} de ${group.name}${where}`}
             >
               <meta.Icon size={15} />
@@ -451,7 +583,9 @@ function GroupRow({ group, plan, expanded, onToggle, onOpenEmail }) {
                     className="min-w-0 flex-1 px-3 py-2.5 text-left transition-colors hover:bg-surface-sunken focus:outline-none focus-visible:bg-surface-sunken"
                     title="Ouvrir cet email"
                   >
-                    <span className="block truncate text-sm text-ink-800">{s.subject || '(Sans sujet)'}</span>
+                    <span className="block truncate text-sm text-ink-800">
+                      {s.subject || "(Sans sujet)"}
+                    </span>
                     {!single && !isSure(s.confidence) && (
                       <span className="mt-0.5 flex items-center gap-1 text-xs font-semibold text-caution-700">
                         <Alert size={12} /> À vérifier
@@ -463,7 +597,7 @@ function GroupRow({ group, plan, expanded, onToggle, onOpenEmail }) {
                       type="button"
                       onClick={() => plan.ignoreEmail(s)}
                       className="btn-ghost btn-sm btn-icon mr-1 shrink-0 text-muted"
-                      aria-label={`Retirer « ${s.subject || 'sans sujet'} » de ce tri`}
+                      aria-label={`Retirer « ${s.subject || "sans sujet"} » de ce tri`}
                       title="Retirer de ce tri"
                     >
                       <X size={15} />
@@ -483,11 +617,21 @@ function GroupRow({ group, plan, expanded, onToggle, onOpenEmail }) {
                   onClick={() => plan.createRule(group)}
                   disabled={plan.ruling === group.key}
                   className="mt-2 inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-xs font-semibold text-brand-700 transition-colors hover:bg-brand-50 disabled:opacity-50"
-                  title={selfHosted ? 'Les règles trient sans IA' : 'Les règles trient sans IA ni quota'}
+                  title={
+                    selfHosted
+                      ? "Les règles trient sans IA"
+                      : "Les règles trient sans IA ni quota"
+                  }
                 >
-                  {plan.ruling === group.key ? <Spinner size={14} /> : <Bolt size={14} />}
+                  {plan.ruling === group.key ? (
+                    <Spinner size={14} />
+                  ) : (
+                    <Bolt size={14} />
+                  )}
                   Toujours {meta.label.toLowerCase()} ses emails
-                  {group.action === 'label' ? labelPlace(group.labelName, { folders: plan.folders }) : ''}
+                  {group.action === "label"
+                    ? labelPlace(group.labelName, { folders: plan.folders })
+                    : ""}
                 </button>
               ))}
           </div>
@@ -504,7 +648,8 @@ function ShowMore({ hidden, onClick }) {
       onClick={onClick}
       className="flex w-full items-center justify-center gap-1.5 border-t border-hairline px-4 py-2.5 text-sm font-semibold text-brand-700 transition-colors hover:bg-surface-sunken"
     >
-      Afficher {hidden} autre{plural(hidden)} expéditeur{plural(hidden)} <ChevronDown size={15} />
+      Afficher {hidden} autre{plural(hidden)} expéditeur{plural(hidden)}{" "}
+      <ChevronDown size={15} />
     </button>
   );
 }
@@ -527,7 +672,7 @@ function TriagePlan({ plan, onOpenEmail }) {
     const next = !collapsed;
     setCollapsed(next);
     try {
-      if (next) localStorage.setItem(COLLAPSED_KEY, '1');
+      if (next) localStorage.setItem(COLLAPSED_KEY, "1");
       else localStorage.removeItem(COLLAPSED_KEY);
     } catch {
       // Remembering the fold is a convenience: without storage it just resets.
@@ -552,12 +697,15 @@ function TriagePlan({ plan, onOpenEmail }) {
   const reviewed = totals.moves + totals.keeps;
 
   const chips = [
-    ...VERB_ORDER.filter((a) => totals.byAction[a]).map((a) => ({ action: a, n: totals.byAction[a] })),
+    ...VERB_ORDER.filter((a) => totals.byAction[a]).map((a) => ({
+      action: a,
+      n: totals.byAction[a],
+    })),
     // A verb the table above does not list still gets counted, as itself.
     ...Object.keys(totals.byAction)
       .filter((a) => !VERB_ORDER.includes(a))
       .map((a) => ({ action: a, n: totals.byAction[a] })),
-    ...(totals.keeps ? [{ action: 'keep', n: totals.keeps }] : []),
+    ...(totals.keeps ? [{ action: "keep", n: totals.keeps }] : []),
   ];
 
   const row = (g) => (
@@ -572,18 +720,28 @@ function TriagePlan({ plan, onOpenEmail }) {
   );
 
   return (
-    <section aria-labelledby="triage-plan-title" className="card mb-4 overflow-hidden animate-fade-up">
+    <section
+      aria-labelledby="triage-plan-title"
+      className="card mb-4 overflow-hidden animate-fade-up"
+    >
       <div className="px-4 py-3.5 sm:px-5">
         <div className="flex items-start gap-3">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600" aria-hidden>
+          <span
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600"
+            aria-hidden
+          >
             <Sparkles size={18} />
           </span>
           <div className="min-w-0 flex-1">
-            <h2 id="triage-plan-title" className="font-bold leading-tight text-ink-900">
+            <h2
+              id="triage-plan-title"
+              className="font-bold leading-tight text-ink-900"
+            >
               Tri proposé
             </h2>
             <p className="mt-0.5 text-sm text-muted">
-              {emailsCount(reviewed)} analysé{plural(reviewed)}, rien ne bouge sans votre accord.
+              {emailsCount(reviewed)} analysé{plural(reviewed)}, rien ne bouge
+              sans votre accord.
             </p>
           </div>
           <button
@@ -592,19 +750,30 @@ function TriagePlan({ plan, onOpenEmail }) {
             aria-expanded={!collapsed}
             aria-controls="triage-plan-body"
             className="btn-ghost btn-sm btn-icon -mr-1.5 shrink-0"
-            title={collapsed ? 'Déplier' : 'Replier'}
+            title={collapsed ? "Déplier" : "Replier"}
           >
-            <span className="sr-only">{collapsed ? 'Déplier le tri proposé' : 'Replier le tri proposé'}</span>
-            <ChevronDown size={18} className={cn('transition-transform duration-200', !collapsed && 'rotate-180')} />
+            <span className="sr-only">
+              {collapsed ? "Déplier le tri proposé" : "Replier le tri proposé"}
+            </span>
+            <ChevronDown
+              size={18}
+              className={cn(
+                "transition-transform duration-200",
+                !collapsed && "rotate-180",
+              )}
+            />
           </button>
         </div>
         {/* Full width on a phone: inside the text column the chips got about
             250px and stacked one per line. */}
-        <ul className="mt-3 flex flex-wrap gap-1.5 sm:pl-12" aria-label="Répartition du tri proposé">
+        <ul
+          className="mt-3 flex flex-wrap gap-1.5 sm:pl-12"
+          aria-label="Répartition du tri proposé"
+        >
           {chips.map(({ action, n }) => {
             const meta = actionMeta(action, { folders: plan.folders });
             return (
-              <li key={action} className={cn('chip', meta.chip)}>
+              <li key={action} className={cn("chip", meta.chip)}>
                 <meta.Icon size={13} aria-hidden />
                 {n} à {meta.label.toLowerCase()}
               </li>
@@ -624,20 +793,32 @@ function TriagePlan({ plan, onOpenEmail }) {
                       À ranger · {totals.toTidy}
                     </h3>
                   )}
-                  <ul className="divide-y divide-[rgb(var(--hairline))]">{moves.map(row)}</ul>
+                  <ul className="divide-y divide-[rgb(var(--hairline))]">
+                    {moves.map(row)}
+                  </ul>
                   {moves.length < tidy.length && (
-                    <ShowMore hidden={tidy.length - moves.length} onClick={() => setAllMoves(true)} />
+                    <ShowMore
+                      hidden={tidy.length - moves.length}
+                      onClick={() => setAllMoves(true)}
+                    />
                   )}
                 </>
               )}
               {held.length > 0 && (
-                <div className={cn(tidy.length > 0 && 'border-t border-hairline')}>
+                <div
+                  className={cn(tidy.length > 0 && "border-t border-hairline")}
+                >
                   <h3 className="px-4 pt-3 text-xs font-bold uppercase tracking-wider text-muted sm:px-5">
                     {HELD} · {totals.held}
                   </h3>
-                  <ul className="divide-y divide-[rgb(var(--hairline))]">{heldShown.map(row)}</ul>
+                  <ul className="divide-y divide-[rgb(var(--hairline))]">
+                    {heldShown.map(row)}
+                  </ul>
                   {heldShown.length < held.length && (
-                    <ShowMore hidden={held.length - heldShown.length} onClick={() => setAllHeld(true)} />
+                    <ShowMore
+                      hidden={held.length - heldShown.length}
+                      onClick={() => setAllHeld(true)}
+                    />
                   )}
                 </div>
               )}
@@ -647,8 +828,8 @@ function TriagePlan({ plan, onOpenEmail }) {
                     {totals.unsure === 0
                       ? "Chaque rangement est journalisé dans l'historique."
                       : totals.sure === 0
-                      ? "L'IA hésite sur ceux-ci : à vérifier un par un."
-                      : `${emailsCount(totals.unsure)} à vérifier ${totals.unsure > 1 ? 'restent' : 'reste'} hors du tri groupé.`}
+                        ? "L'IA hésite sur ceux-ci : à vérifier un par un."
+                        : `${emailsCount(totals.unsure)} à vérifier ${totals.unsure > 1 ? "restent" : "reste"} hors du tri groupé.`}
                   </p>
                 )}
                 <div className="flex items-center justify-end gap-2 sm:ml-auto">
@@ -668,7 +849,11 @@ function TriagePlan({ plan, onOpenEmail }) {
                       className="btn-primary h-10 rounded-lg px-4 sm:h-9"
                       title="Ranger les suggestions sûres (a)"
                     >
-                      {plan.applyingAll ? <Spinner size={16} /> : <Bolt size={16} />}
+                      {plan.applyingAll ? (
+                        <Spinner size={16} />
+                      ) : (
+                        <Bolt size={16} />
+                      )}
                       Ranger {emailsCount(totals.sure)}
                     </button>
                   )}
@@ -682,9 +867,12 @@ function TriagePlan({ plan, onOpenEmail }) {
               <div className="flex items-start justify-between gap-3 px-4 pt-3 sm:px-5">
                 <div className="min-w-0">
                   <h3 className="flex items-center gap-1.5 text-sm font-bold text-ink-900">
-                    <Pin size={15} className="text-positive-600" aria-hidden /> À garder sous les yeux
+                    <Pin size={15} className="text-positive-600" aria-hidden />{" "}
+                    À garder sous les yeux
                   </h3>
-                  <p className="mt-0.5 text-xs text-muted">L'IA conseille de ne pas y toucher.</p>
+                  <p className="mt-0.5 text-xs text-muted">
+                    L'IA conseille de ne pas y toucher.
+                  </p>
                 </div>
                 {groups.keeps.length > 1 && (
                   <button
@@ -697,9 +885,14 @@ function TriagePlan({ plan, onOpenEmail }) {
                   </button>
                 )}
               </div>
-              <ul className="divide-y divide-[rgb(var(--hairline))]">{keeps.map(row)}</ul>
+              <ul className="divide-y divide-[rgb(var(--hairline))]">
+                {keeps.map(row)}
+              </ul>
               {keeps.length < groups.keeps.length && (
-                <ShowMore hidden={groups.keeps.length - keeps.length} onClick={() => setAllKeeps(true)} />
+                <ShowMore
+                  hidden={groups.keeps.length - keeps.length}
+                  onClick={() => setAllKeeps(true)}
+                />
               )}
             </div>
           )}
