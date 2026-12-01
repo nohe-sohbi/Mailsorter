@@ -74,7 +74,7 @@ Sur une boîte IMAP, Mailsorter synchronise la boîte de réception, l'affiche a
 
 **Trier.** L'IA reçoit l'expéditeur, le sujet et un extrait tronqué de chaque email, et propose une action (archiver, supprimer, étiqueter, garder) avec un score de confiance et une raison. Vous validez au cas par cas, par expéditeur, ou tout d'un geste.
 
-**Ne pas repasser par l'IA.** Deux raccourcis passent avant le modèle : un cache d'analyses indexé sur l'expéditeur et le sujet, partagé entre tous les utilisateurs, et, sur l'API Gmail, le pilote automatique par expéditeur, qui applique l'action apprise sans appeler le modèle. Ni l'un ni l'autre ne compte dans le quota.
+**Ne pas repasser par l'IA.** Deux raccourcis passent avant le modèle : un cache d'analyses indexé sur l'expéditeur et le sujet, partagé entre tous les utilisateurs, et le pilote automatique par expéditeur, qui applique l'action apprise sans appeler le modèle. Ni l'un ni l'autre ne compte dans le quota.
 
 **Des règles sans IA.** Un moteur de règles déterministes : conditions sur `from`, `subject`, `snippet`, `to`, `body` (contient, égal, commence par, finit par, regex, négations, plus vieux ou plus récent que N jours) vers une ou plusieurs actions enchaînées. Les règles ne passent pas par le modèle et ne comptent pas dans le quota. Elles s'appliquent à la demande, après un aperçu qui ne change rien, et, si vous activez l'option, à chaque synchronisation. Elles tournent sur les deux chemins (sur une boîte IMAP, l'option ne range que les mails qui arrivent, et une règle qui étiquette classe le mail dans le dossier de ce nom), et l'analyse par l'IA ne les consulte pas.
 
