@@ -473,13 +473,15 @@ function Inbox() {
   // cleared, and a request still in flight finds the page gone and schedules
   // nothing (pollStopped).
   const pollStopped = useRef(false);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    // Set again on mount: StrictMode mounts, unmounts and mounts again in
+    // development, and a flag left from the first unmount stopped every read.
+    pollStopped.current = false;
+    return () => {
       pollStopped.current = true;
       clearTimeout(pollRef.current);
-    },
-    [],
-  );
+    };
+  }, []);
 
   // Below lg the reader is a full-screen sheet; at lg and above it is a side
   // panel. Read synchronously at first render, not from an effect: initialising
