@@ -320,7 +320,7 @@ ran on a fresh Compose volume, never on CI, the scenarios or an existing databas
 `ai_suggestions`, `sender_preferences`, `smart_labels`, `analysis_jobs`,
 `analysis_cache`, `usage`, `unsubscribes`, `unsubscribe_mails`, `sorting_rules`, `protected_senders`,
 `snoozes`, `action_log`, `saved_searches`, `waitlist`, `mail_accounts`,
-`ai_settings`.
+`ai_settings`, `remote_image_senders`.
 
 Everything is scoped by `userId` (which is the user's email address) except `users`
 (keyed by `email`), `gmail_config` (one legacy instance-wide document),

@@ -45,6 +45,24 @@ describe("remote pictures are taken out unless allowed", () => {
     expect(out.remote).toBe(1);
   });
 
+  // Five styles a browser fetches from while a pattern on the text sees no
+  // remote url(): an url( never closed, quotes that do not pair, an encoded
+  // quote, border-image, and a data: url swallowing the real one.
+  const sneakyStyles = {
+    "url( never closed": "background-image:url(https://t.example/s2.png",
+    "quoted, never closed": "background-image:url('https://t.example/s3.png'",
+    "encoded quotes": "background:url(&quot;https://t.example/x5.png&quot;",
+    "border-image": "border:5px solid; border-image:url(https://t.example/x4.png",
+    "data: url swallowing the next": "--a:url('data:,a' x); background-image:url(https://t.example/s4.png); --b:')",
+  };
+  Object.entries(sneakyStyles).forEach(([name, style]) => {
+    test(`style with ${name}: dropped`, () => {
+      const out = shown(`<div style="${style}">x</div>`);
+      expect(out.html).not.toContain("t.example");
+      expect(out.remote).toBe(1);
+    });
+  });
+
   test("a video poster pointing outside is removed", () => {
     const out = shown('<video poster="https://t.example/poster.jpg"></video>');
     expect(out.html).not.toContain("t.example");
