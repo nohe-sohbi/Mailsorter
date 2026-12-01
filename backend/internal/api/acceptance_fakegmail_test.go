@@ -68,7 +68,16 @@ type fakeGmail struct {
 	// unsupported collects every request the fake could not simulate. The
 	// harness turns a non-empty list into a scenario failure.
 	unsupported []string
+	// listingDown makes every messages.list fail (failListings), and
+	// listingsFailed counts the ones that did: Gmail out of order for the
+	// listing of a mailbox, never for anything else.
+	listingDown    bool
+	listingsFailed int
 }
+
+// gmailMaxResults is the most messages.list hands over in one page, as
+// Gmail does: a larger maxResults gets this many.
+const gmailMaxResults = 500
 
 func newFakeGmail() *fakeGmail {
 	f := &fakeGmail{
@@ -124,6 +133,42 @@ func (f *fakeGmail) inInbox(id string) bool {
 	return f.has(id, labelInbox) && !f.has(id, labelTrash)
 }
 
+// relabel is the person changing a message's labels in Gmail itself, not
+// through Mailsorter: Gmail adds and removes them, and Mailsorter is told
+// nothing. It reports whether the message exists.
+func (f *fakeGmail) relabel(id string, add, remove []string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	m, ok := f.messages[id]
+	if !ok {
+		return false
+	}
+	for _, l := range add {
+		m.labels[l] = true
+	}
+	for _, l := range remove {
+		delete(m.labels, l)
+	}
+	return true
+}
+
+// failListings makes every messages.list from now on answer 500 ("Backend
+// Error"), every retry of the client included, while the rest of the API
+// (reading a message, changing its labels) still answers. Not a request the
+// fake cannot simulate: Gmail failing, which a scenario chooses.
+func (f *fakeGmail) failListings() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.listingDown = true
+}
+
+// failedListings is how many messages.list failed since failListings.
+func (f *fakeGmail) failedListings() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.listingsFailed
+}
+
 func (f *fakeGmail) labelID(name string) string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -176,7 +221,23 @@ func (f *fakeGmail) refuse(w http.ResponseWriter, what string) {
 	writeGmailError(w, http.StatusBadRequest, "fake gmail does not simulate "+what)
 }
 
+// listMessages lists the matching messages newest first, one page at a time,
+// as Gmail does: at most maxResults (100 when unset, never more than
+// gmailMaxResults), with a nextPageToken when more remain. Without the token
+// a caller reading every page would take the first one for the whole
+// mailbox; with a token ignored it would read the first page for ever.
 func (f *fakeGmail) listMessages(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	down := f.listingDown
+	if down {
+		f.listingsFailed++
+	}
+	f.mu.Unlock()
+	if down {
+		writeGmailError(w, http.StatusInternalServerError, "Backend Error")
+		return
+	}
+
 	match, err := parseFakeQuery(r.URL.Query().Get("q"))
 	if err != nil {
 		f.refuse(w, "query "+strconv.Quote(r.URL.Query().Get("q"))+": "+err.Error())
@@ -186,19 +247,48 @@ func (f *fakeGmail) listMessages(w http.ResponseWriter, r *http.Request) {
 	if v, err := strconv.Atoi(r.URL.Query().Get("maxResults")); err == nil && v > 0 {
 		limit = v
 	}
+	if limit > gmailMaxResults {
+		limit = gmailMaxResults
+	}
+	// The token is the number of matching messages the pages before it
+	// held: the fake's own, opaque to the caller, which only sends it back.
+	skip := 0
+	if token := r.URL.Query().Get("pageToken"); token != "" {
+		n, err := strconv.Atoi(strings.TrimPrefix(token, "p"))
+		if !strings.HasPrefix(token, "p") || err != nil || n < 0 {
+			f.refuse(w, "page token "+strconv.Quote(token)+" the fake never handed out")
+			return
+		}
+		skip = n
+	}
 
 	f.mu.Lock()
 	refs := make([]*gmailapi.Message, 0)
-	for i := len(f.order) - 1; i >= 0 && len(refs) < limit; i-- {
+	matched, more := 0, false
+	for i := len(f.order) - 1; i >= 0; i-- {
 		m := f.messages[f.order[i]]
-		if match(m) {
-			refs = append(refs, &gmailapi.Message{Id: m.id, ThreadId: m.threadID})
+		if !match(m) {
+			continue
 		}
+		matched++
+		if matched <= skip {
+			continue
+		}
+		if len(refs) == limit {
+			more = true
+			break
+		}
+		refs = append(refs, &gmailapi.Message{Id: m.id, ThreadId: m.threadID})
 	}
 	f.mu.Unlock()
 
+	next := ""
+	if more {
+		next = fmt.Sprintf("p%d", skip+len(refs))
+	}
 	writeGmailJSON(w, &gmailapi.ListMessagesResponse{
 		Messages:           refs,
+		NextPageToken:      next,
 		ResultSizeEstimate: int64(len(refs)),
 	})
 }

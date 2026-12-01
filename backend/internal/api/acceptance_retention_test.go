@@ -21,6 +21,15 @@ package api
 //   - a proposal of the AI is really made (analyze), applied or ignored, then
 //     dated back (proposalDatedBack).
 //
+// What the person does in Gmail itself, not through Mailsorter, is done in
+// the fake Gmail directly, and Mailsorter is told nothing: archiving a mail
+// there (archivedInGmailItself), putting one back in the inbox there
+// (putBackInInboxInGmailItself). So is Gmail failing to list the inbox
+// (gmailCannotListInbox).
+//
+// A sentence that holds in several ways is played once per way, each on an
+// app of its own (inEachCase), and stays one line of the report.
+//
 // What a person sees of the result is read the way the screens read it: the
 // Historique screen (historyScreenAs), Réglages (GET /api/account/settings),
 // the AI's triage plan (planShows), and the export of their data (GET
@@ -33,6 +42,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"testing"
 	"time"
 
 	"github.com/nohe-sohbi/mailsorter/backend/internal/models"
@@ -257,6 +267,73 @@ func (p *imapPerson) receivedDaysAgo(days int, m incoming) string {
 		p.app.fatalf("un mail daté d'il y a %d jours a besoin d'un sujet, qui le nomme dans le rapport (à corriger dans le scénario)", days)
 	}
 	return p.deliver(m, 0, daysAgo(days), nil, nil)
+}
+
+// ---------------------------------------------------------------------------
+// What the person does in Gmail itself, and Gmail failing
+// ---------------------------------------------------------------------------
+
+// archivedInGmailItself is the person archiving this mail in Gmail itself,
+// not through Mailsorter: Gmail takes it out of the inbox, and Mailsorter is
+// told nothing. It stops the scenario when the mail is not in the inbox: a
+// sentence about a mail archived proves nothing about one that had already
+// left.
+func (a *testApp) archivedInGmailItself(id string) {
+	a.t.Helper()
+	if !a.gmail.inInbox(id) {
+		a.fatalf("le mail %s devrait être dans ta boîte de réception pour être archivé depuis Gmail, il n'y est pas (libellés Gmail : %v) : le scénario ne prouve rien", a.describe(id), a.gmail.labelsOf(id))
+	}
+	a.gmail.relabel(id, nil, []string{labelInbox})
+}
+
+// putBackInInboxInGmailItself is the person moving this archived mail back to
+// the inbox in Gmail itself ("Déplacer vers la boîte de réception"), not
+// through Mailsorter: Gmail puts it back, and Mailsorter is told nothing. It
+// stops the scenario when the mail is in the inbox already, or in the trash: a
+// sentence about a mail put back proves nothing about one that never left.
+func (a *testApp) putBackInInboxInGmailItself(id string) {
+	a.t.Helper()
+	if a.gmail.inInbox(id) || a.gmail.has(id, labelTrash) {
+		a.fatalf("le mail %s devrait être archivé pour être remis dans ta boîte de réception depuis Gmail, il ne l'est pas (libellés Gmail : %v) : le scénario ne prouve rien", a.describe(id), a.gmail.labelsOf(id))
+	}
+	if !a.gmail.relabel(id, []string{labelInbox}, nil) {
+		a.fatalf("le faux Gmail ne connaît pas le mail %s, rien à remettre dans ta boîte de réception : le scénario ne prouve rien", id)
+	}
+}
+
+// gmailCannotListInbox is Gmail failing, from now on, to list the person's
+// mails: every messages.list answers 500 ("Backend Error"), retries included,
+// while reading a mail or changing its labels still works.
+func (a *testApp) gmailCannotListInbox() {
+	a.t.Helper()
+	a.gmail.failListings()
+}
+
+// retentionCase is one way a sentence of the theme is put to the test: name
+// says it in a few French words, in the report and in go test's output.
+type retentionCase struct {
+	name string
+	play func(app *testApp)
+}
+
+// inEachCase plays a sentence once per case, each on an app of its own, as a
+// subtest named after the case. The sentence stays one line of the report,
+// its failures gathered there, each led by the name of its case: it is OK
+// only when every case holds.
+func (a *testApp) inEachCase(cases ...retentionCase) {
+	a.t.Helper()
+	for _, c := range cases {
+		c := c
+		played := &scenarioResult{theme: a.res.theme, phrase: a.res.phrase, status: a.res.status}
+		a.t.Run(c.name, func(t *testing.T) {
+			app := newTestApp(t, played)
+			c.play(app)
+			app.checkFakeGmail()
+		})
+		for _, f := range played.failures {
+			a.res.failures = append(a.res.failures, "cas « "+c.name+" » : "+f)
+		}
+	}
 }
 
 // ---------------------------------------------------------------------------
