@@ -384,4 +384,12 @@
     color: #334155;
     overflow-wrap: break-word;
   }
+  /* Unlike .email-body, a plain-text mail carries no colour of its sender: every
+     colour in it is ours, so it needs no white canvas, only the theme's text at
+     night. Left at #334155 it was slate on the dark surface, near unreadable.
+     ink-700 is the reader's snippet colour and is re-pointed by the hotel, so
+     both themes get their own; by day the fixed value above stays as it was. */
+  .dark .email-body-plain {
+    color: rgb(var(--ink-700));
+  }
 }
