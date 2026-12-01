@@ -108,6 +108,11 @@ type Handler struct {
 	metrics      *metrics.Registry
 	startedAt    time.Time
 
+	// resetMail is the instance's own sending server, for the one mail the app
+	// sends to someone who is not signed in: a password reset link. Nil means
+	// the instance has none, and the link is not offered.
+	resetMail *ResetMailConfig
+
 	// The sign-in limiter is built on first use rather than in the constructor,
 	// so it exists whatever built this Handler. A nil limiter would not fail
 	// loudly, it would silently lift the one throttle standing between an
