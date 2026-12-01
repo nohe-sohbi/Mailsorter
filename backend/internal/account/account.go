@@ -63,6 +63,9 @@ const (
 	// SHA-256 of a random token, spent once and dead in 30 minutes, which
 	// opens nothing in an export.
 	DatasetPasswordResets Dataset = "passwordResets"
+	// DatasetRemoteImageSenders is the senders whose remote images the person
+	// chose to always see: a list of addresses they correspond with.
+	DatasetRemoteImageSenders Dataset = "remoteImageSenders"
 )
 
 // Datasets returns the canonical, stable list of user-owned data categories. The
@@ -86,6 +89,7 @@ func Datasets() []Dataset {
 		DatasetAISettings,
 		DatasetWaitlist,
 		DatasetPasswordResets,
+		DatasetRemoteImageSenders,
 		// Last, because they are the bulkiest: the settings a user recognizes
 		// should come first in an export they open themselves.
 		DatasetLabels,

@@ -55,6 +55,8 @@ func (h *Handler) datasetCollection(ds account.Dataset) *mongo.Collection {
 		return h.db.Waitlist()
 	case account.DatasetPasswordResets:
 		return h.db.PasswordResets()
+	case account.DatasetRemoteImageSenders:
+		return h.db.RemoteImageSenders()
 	}
 	return nil
 }
