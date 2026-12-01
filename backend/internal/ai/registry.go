@@ -242,7 +242,7 @@ func newAnalyzer(cfg ProviderConfig) (Analyzer, error) {
 
 	switch cfg.Name {
 	case "mistral":
-		if cfg.APIKey == "" {
+		if !cfg.UserSupplied && cfg.APIKey == "" {
 			return nil, fmt.Errorf("API key required")
 		}
 		c := NewMistralClient(cfg.APIKey, cfg.Model)
