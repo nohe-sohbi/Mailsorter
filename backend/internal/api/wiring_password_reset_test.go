@@ -61,9 +61,40 @@ func TestAcceptance_ResetBurstKeepsTheNewestLinkAlive(t *testing.T) {
 		t.Errorf("a stored request lives %v, want at least an hour, the window the cap counts over", life)
 	}
 
+	// The TTL that makes rows live an hour is on purgeAt, not on the
+	// 30-minute expiresAt: a TTL on expiresAt would let the cap count only
+	// half an hour.
+	cursor, err := app.h.db.PasswordResets().Indexes().List(ctx)
+	if err != nil {
+		t.Fatalf("listing the indexes of password_resets: %v", err)
+	}
+	var indexes []bson.M
+	if err := cursor.All(ctx, &indexes); err != nil {
+		t.Fatalf("reading the indexes of password_resets: %v", err)
+	}
+	ttlOn := ""
+	for _, idx := range indexes {
+		if _, ok := idx["expireAfterSeconds"]; ok {
+			if keys, ok := idx["key"].(bson.M); ok {
+				for k := range keys {
+					ttlOn = k
+				}
+			}
+		}
+	}
+	if ttlOn != "purgeAt" {
+		t.Errorf("the TTL index of password_resets is on %q, want purgeAt", ttlOn)
+	}
+
+	// Past the cap within the hour: the request is taken (202, after the
+	// per-address throttle has refilled) and nothing is sent.
 	if len(mails) == resetMailsPerHour {
 		before := len(mails)
-		app.visitorFrom("198.51.100.21").forgotPassword(email)
+		time.Sleep(4 * time.Second)
+		got := app.visitorFrom("198.51.100.21").forgotPassword(email)
+		if got.code != 202 {
+			t.Fatalf("a request after the burst answered %s, want 202: the cap must answer as usual", got)
+		}
 		time.Sleep(resetNoMailWait)
 		if after := len(mailsTo(outbox.mails(), email)); after != before {
 			t.Errorf("a request past the hourly cap sent a mail (%d then %d)", before, after)
