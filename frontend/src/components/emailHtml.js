@@ -42,18 +42,15 @@ export const isRemoteUrl = (raw) => {
 // own, on any element that survived the sanitiser.
 const FETCHING_ATTRIBUTES = ["src", "poster", "background", "data"];
 
-// Whether an inline style would fetch from the network: a url() that is not
-// local, an image-set() or an @import. CSS escapes (\75rl, a backslash before
-// any letter) can spell any of them past a pattern, and a mail has no need
-// for them, so a style holding a backslash counts as fetching. Such a style
-// is dropped whole when remote pictures are hidden: losing a background
-// colour is the price of not sending a read receipt.
-const CSS_URL = /url\s*\(\s*(['"]?)(.*?)\1\s*\)/gi;
-const styleFetches = (style) => {
-  if (style.includes("\\")) return true;
-  if (/image-set\s*\(|@import/i.test(style)) return true;
-  return Array.from(style.matchAll(CSS_URL)).some((m) => isRemoteUrl(m[2]));
-};
+// Whether an inline style might fetch from the network. Closed by default,
+// like src: a style is not parsed here, because a browser reads more than a
+// pattern does (a url( never closed runs to the end of the attribute, quotes
+// need not pair, a CSS escape spells any word). Any url( or image-set(, an
+// @import, or a backslash at all, and the style is treated as fetching.
+// Dropped whole when remote pictures are hidden: losing a background colour
+// is the price of not sending a read receipt.
+const styleFetches = (style) =>
+  /url\s*\(|image-set\s*\(|@import|\\/i.test(style);
 
 // Sanitising is not optional here: the body is attacker-controlled HTML. On top
 // of DOMPurify's default stripping, every surviving link is forced to open in a
