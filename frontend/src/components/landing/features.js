@@ -5,22 +5,16 @@
 // the landing must not promise them to someone who can only connect a
 // mailbox. Porting a feature to IMAP is deleting its line here: the corridor
 // badges, the key-board legend, the hall, the demo and the "Outlook" answer
-// all follow. Classifying left it: over IMAP the AI's proposal files the mail
-// in the folder of that name (internal/mailbox/imap.go). So did the rules,
-// which run on IMAP mailboxes too, their "Étiqueter" filing in a folder there.
-// Reporting left it too: over IMAP a reported mail waits in the folder « Plus
-// tard » of the mailbox and comes back from there
-// (backend/internal/api/snooze.go). Classifying a selection by hand still goes
-// through the Gmail API: that screen keeps it closed on `fullFeatures`, not on
-// this list.
+// all follow. Classifying left it: over IMAP the AI's proposal, a selection
+// classified by hand and a sender's auto-pilot file the mail in the folder of
+// that name (internal/mailbox/imap.go). So did the rules, which run on IMAP
+// mailboxes too, their "Étiqueter" filing in a folder there. Reporting left
+// it too: over IMAP a reported mail waits in the folder « Plus tard » of the
+// mailbox and comes back from there (backend/internal/api/snooze.go). So did
+// unsubscribing and the actions on a whole sender. Nothing is left: the
+// landing promises every feature to both transports.
 // Each label carries its article, because it is used inside sentences.
-// `sender` is acting on a whole sender at once: archiving or deleting all of
-// its emails, and its auto-pilot (the AI's verdict applied by itself at each
-// analysis), which the IMAP analysis skips.
-export const GMAIL_ONLY = {
-  unsubscribe: 'le désabonnement',
-  sender: 'les actions par expéditeur',
-};
+export const GMAIL_ONLY = {};
 
 export function isGmailOnly(feature) {
   return Object.prototype.hasOwnProperty.call(GMAIL_ONLY, feature);
@@ -43,8 +37,8 @@ export function canPromise(feature, isConfigured) {
 //   implemented, so connecting one fails.
 export function canConnectRoute(route, isConfigured) {
   if (!route) return false;
-  if (route.transport === 'imap') return Boolean(route.imap && route.imap.host);
-  if (route.transport === 'gmail-api') return Boolean(isConfigured);
+  if (route.transport === "imap") return Boolean(route.imap && route.imap.host);
+  if (route.transport === "gmail-api") return Boolean(isConfigured);
   return false;
 }
 
@@ -52,7 +46,9 @@ export function canConnectRoute(route, isConfigured) {
 // connected on this instance by at least one of its routes.
 export function canConnect(provider, isConfigured) {
   return ((provider && provider.routes) || []).some(
-    (r) => canConnectRoute(r, isConfigured) && (r.transport !== 'imap' || isRecognizable(provider))
+    (r) =>
+      canConnectRoute(r, isConfigured) &&
+      (r.transport !== "imap" || isRecognizable(provider)),
   );
 }
 
@@ -68,13 +64,18 @@ function isRecognizable(provider) {
 // The provider's IMAP route, the one an address and an app password go
 // through, or null.
 export function imapRouteOf(provider) {
-  return ((provider && provider.routes) || []).find((r) => r.transport === 'imap') || null;
+  return (
+    ((provider && provider.routes) || []).find((r) => r.transport === "imap") ||
+    null
+  );
 }
 
 // Whether the address-and-password form can connect this provider: its IMAP
 // route, with its server known.
 export function canConnectByPassword(provider) {
-  return isRecognizable(provider) && canConnectRoute(imapRouteOf(provider), false);
+  return (
+    isRecognizable(provider) && canConnectRoute(imapRouteOf(provider), false)
+  );
 }
 
 // Whether a verdict of the AI can be applied now. A label files the mail in a
@@ -84,7 +85,7 @@ export function canConnectByPassword(provider) {
 // loading, or the request failed), a label verdict waits, "Indisponible pour
 // le moment", rather than be worded and applied on a guess.
 export function canApplyVerdict(action, mailboxKnown) {
-  return action !== 'label' || Boolean(mailboxKnown);
+  return action !== "label" || Boolean(mailboxKnown);
 }
 
 // What the model reads and where it goes, in the privacy vault's words, for
@@ -92,7 +93,8 @@ export function canApplyVerdict(action, mailboxKnown) {
 // carries the sender, the subject and a snippet cut at 200 characters
 // (backend/internal/ai/prompts.go), sent to whichever provider the instance
 // runs, which can be a model on the same machine.
-export const AI_READS = "L'IA ne voit que l'expéditeur, l'objet et au plus 200 caractères du message.";
+export const AI_READS =
+  "L'IA ne voit que l'expéditeur, l'objet et au plus 200 caractères du message.";
 // Where that excerpt goes. An instance run at home may use a local model; the
 // hosted service uses Mistral AI (its deployment forwards MISTRAL_* only), or
 // the provider of a key the user plugged in.
@@ -104,8 +106,8 @@ export function aiEgress(selfHosted) {
 
 // "a", "a et b", "a, b et c".
 export function joinFr(items) {
-  if (items.length <= 1) return items.join('');
-  return `${items.slice(0, -1).join(', ')} et ${items[items.length - 1]}`;
+  if (items.length <= 1) return items.join("");
+  return `${items.slice(0, -1).join(", ")} et ${items[items.length - 1]}`;
 }
 
 const capitalize = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
@@ -113,8 +115,8 @@ const capitalize = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 // The legend of the pink keys: what a mailbox connected over IMAP gets today.
 export function imapLegend() {
   const missing = Object.values(GMAIL_ONLY);
-  if (!missing.length) return 'Toutes les fonctions.';
-  return `Lecture et tri par IA. ${capitalize(joinFr(missing))} ${missing.length > 1 ? 'arrivent' : 'arrive'}.`;
+  if (!missing.length) return "Toutes les fonctions.";
+  return `Lecture et tri par IA. ${capitalize(joinFr(missing))} ${missing.length > 1 ? "arrivent" : "arrive"}.`;
 }
 
 // The answer to "Ça marche avec Outlook ?" when Outlook cannot be connected
@@ -126,7 +128,10 @@ export const OUTLOOK_NOT_YET =
 // The answer to "Ça marche avec Outlook ?" once Outlook can be connected.
 export function outlookAnswer() {
   const missing = Object.values(GMAIL_ONLY);
-  if (!missing.length) return 'Oui, avec toutes les fonctions.';
-  const verb = missing.length > 1 ? "sont pour l'instant réservés" : "est pour l'instant réservé";
+  if (!missing.length) return "Oui, avec toutes les fonctions.";
+  const verb =
+    missing.length > 1
+      ? "sont pour l'instant réservés"
+      : "est pour l'instant réservé";
   return `Oui pour lire vos e-mails, les faire trier par l'IA et agir dessus. ${capitalize(joinFr(missing))} ${verb} à Gmail. Ça arrive.`;
 }

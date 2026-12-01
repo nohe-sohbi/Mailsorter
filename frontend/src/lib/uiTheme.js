@@ -6,23 +6,23 @@
 // overrides it for this browser tab only, to compare both on a live instance
 // before flipping the switch for everyone; `?ui=default` drops the override.
 
-export const UI_THEMES = ['hotel', 'classic'];
+export const UI_THEMES = ["hotel", "classic"];
 
-const PREVIEW_KEY = 'mailsorter_ui_preview';
+const PREVIEW_KEY = "mailsorter_ui_preview";
 
 // An absent or unknown server value falls back to classic: a backend that does
 // not send the field predates the hotel theme, and classic is the landing it
 // shipped with.
 export function serverUiTheme(value) {
-  return UI_THEMES.includes(value) ? value : 'classic';
+  return UI_THEMES.includes(value) ? value : "classic";
 }
 
 // Pure: the query string wins, then a preview remembered for this tab, then
 // the server.
 export function resolveUiTheme(serverValue, search, remembered) {
-  const asked = new URLSearchParams(search || '').get('ui');
+  const asked = new URLSearchParams(search || "").get("ui");
   if (UI_THEMES.includes(asked)) return asked;
-  if (asked !== 'default' && UI_THEMES.includes(remembered)) return remembered;
+  if (asked !== "default" && UI_THEMES.includes(remembered)) return remembered;
   return serverUiTheme(serverValue);
 }
 
@@ -30,11 +30,12 @@ export function resolveUiTheme(serverValue, search, remembered) {
 // throw (private browsing, blocked site data): the preview is then simply not
 // remembered, and the query still applies to this page.
 export function effectiveUiTheme(serverValue, search) {
-  const asked = new URLSearchParams(search || '').get('ui');
+  const asked = new URLSearchParams(search || "").get("ui");
   let remembered = null;
   try {
-    if (asked === 'default') sessionStorage.removeItem(PREVIEW_KEY);
-    else if (UI_THEMES.includes(asked)) sessionStorage.setItem(PREVIEW_KEY, asked);
+    if (asked === "default") sessionStorage.removeItem(PREVIEW_KEY);
+    else if (UI_THEMES.includes(asked))
+      sessionStorage.setItem(PREVIEW_KEY, asked);
     remembered = sessionStorage.getItem(PREVIEW_KEY);
   } catch {
     remembered = null;
@@ -46,7 +47,7 @@ export function effectiveUiTheme(serverValue, search) {
 // before GET /api/config/status answers) wears the same look as the app that
 // follows it instead of flashing the classic splash first. A hint, never the
 // decision: the server's answer always wins once it arrives.
-const LAST_KEY = 'mailsorter_ui_last';
+const LAST_KEY = "mailsorter_ui_last";
 
 export function rememberUiTheme(theme) {
   try {
@@ -59,14 +60,15 @@ export function rememberUiTheme(theme) {
 // The theme to draw the boot screen in: a preview asked for in the URL or
 // remembered for this tab, else the last theme the server chose.
 export function bootUiTheme(search) {
-  const asked = new URLSearchParams(search || '').get('ui');
+  const asked = new URLSearchParams(search || "").get("ui");
   if (UI_THEMES.includes(asked)) return asked;
   try {
-    const preview = asked === 'default' ? null : sessionStorage.getItem(PREVIEW_KEY);
+    const preview =
+      asked === "default" ? null : sessionStorage.getItem(PREVIEW_KEY);
     if (UI_THEMES.includes(preview)) return preview;
     const last = localStorage.getItem(LAST_KEY);
-    return UI_THEMES.includes(last) ? last : 'classic';
+    return UI_THEMES.includes(last) ? last : "classic";
   } catch {
-    return 'classic';
+    return "classic";
   }
 }

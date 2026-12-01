@@ -1,4 +1,4 @@
-import React from 'react';
+import React from "react";
 
 // The heading of a floor: its number on a brass button, a kicker, the title
 // (with an <em> for the italic accent) and an optional lede.

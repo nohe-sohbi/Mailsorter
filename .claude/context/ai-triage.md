@@ -21,7 +21,7 @@ last-verified: 2026-08-09
 
 The AI layer turns a list of Gmail message IDs into `pending` suggestions the user
 validates. It is the only place in Mailsorter that spends money per request, so
-almost everything in this subsystem exists to *avoid* calling the model: sender
+almost everything in this subsystem exists to _avoid_ calling the model: sender
 auto-pilot short-circuits first, a globally shared analysis cache second, and only
 the remainder is batched 8 at a time into a Mistral chat completion.
 
@@ -34,11 +34,11 @@ the bounds leak.
 Three call sites reach `internal/ai` from `internal/api`. There are no others
 (`grep -rn "AnalyzeBatch\|AnalyzeEmail(\|AnalyzeSender(" backend/ --include=*.go`).
 
-| Call site | AI method | Cost shape | Quota checked | Cached |
-|---|---|---|---|---|
-| `analysis.go:120` (pass 2, per chunk) | `AnalyzeBatch(chunk, labels)` | 1 request per 8 emails | yes, before the run | yes |
-| `analysis.go:132` (per email, batch fallback) | `AnalyzeEmail(email, labels)` | 1 request per email | yes, before the run | yes |
-| `ai_handlers.go:155` (`AnalyzeSender` handler) | `AnalyzeSender(sender, emails, labels)` | 1 request per HTTP call | **no** | **no** |
+| Call site                                      | AI method                               | Cost shape              | Quota checked       | Cached |
+| ---------------------------------------------- | --------------------------------------- | ----------------------- | ------------------- | ------ |
+| `analysis.go:120` (pass 2, per chunk)          | `AnalyzeBatch(chunk, labels)`           | 1 request per 8 emails  | yes, before the run | yes    |
+| `analysis.go:132` (per email, batch fallback)  | `AnalyzeEmail(email, labels)`           | 1 request per email     | yes, before the run | yes    |
+| `ai_handlers.go:155` (`AnalyzeSender` handler) | `AnalyzeSender(sender, emails, labels)` | 1 request per HTTP call | **no**              | **no** |
 
 `h.aiClient` is `nil` when `MISTRAL_API_KEY` is empty (`cmd/server/main.go:97-104`).
 `AnalyzeEmails`, `AnalyzeSender` and `EnqueueAnalyze` answer 503 in that case;
@@ -49,15 +49,15 @@ suggestion).
 
 Hand-rolled HTTP against `https://api.mistral.ai/v1/chat/completions`. No SDK.
 
-| Knob | Value | Set in |
-|---|---|---|
-| HTTP client timeout | 30 s | `NewMistralClient` |
-| `temperature` | 0.3 | `chatTokens` |
-| `max_tokens`, single-email prompts | 500 | `chat` |
-| `max_tokens`, batch prompt | `120*n + 200`, capped at 4000 | `AnalyzeBatch` |
+| Knob                                          | Value                                                    | Set in                              |
+| --------------------------------------------- | -------------------------------------------------------- | ----------------------------------- |
+| HTTP client timeout                           | 30 s                                                     | `NewMistralClient`                  |
+| `temperature`                                 | 0.3                                                      | `chatTokens`                        |
+| `max_tokens`, single-email prompts            | 500                                                      | `chat`                              |
+| `max_tokens`, batch prompt                    | `120*n + 200`, capped at 4000                            | `AnalyzeBatch`                      |
 | `maxRetries` (extra attempts after the first) | 2, overridable by `MISTRAL_MAX_RETRIES`, clamped at >= 0 | `NewMistralClient`, `SetMaxRetries` |
-| `baseDelay` / `maxDelay` | 500 ms / 8 s | `NewMistralClient` |
-| Snippet truncation | 200 chars single, 160 chars batch | `AnalyzeEmail`, `AnalyzeBatch` |
+| `baseDelay` / `maxDelay`                      | 500 ms / 8 s                                             | `NewMistralClient`                  |
+| Snippet truncation                            | 200 chars single, 160 chars batch                        | `AnalyzeEmail`, `AnalyzeBatch`      |
 
 Retry policy (`chatTokens` + `doChat` + `backoff`):
 
@@ -76,11 +76,11 @@ matrix against an `httptest` server with zero real waiting.
 All prompts are French, ask for JSON only, and are built inline in `mistral.go`.
 Existing smart-label names are injected as context so the model reuses them.
 
-| Method | Shape asked for | Extraction fallback | Normalization |
-|---|---|---|---|
-| `AnalyzeEmail` | one JSON object | substring between first `{` and last `}` | action lowercased, unknown to `keep`, confidence clamped to `[0,1]` |
-| `AnalyzeBatch` | JSON array, same order as input | substring between first `[` and last `]` | same as above, per element |
-| `AnalyzeSender` | one JSON object | substring between first `{` and last `}` | **none** |
+| Method          | Shape asked for                 | Extraction fallback                      | Normalization                                                       |
+| --------------- | ------------------------------- | ---------------------------------------- | ------------------------------------------------------------------- |
+| `AnalyzeEmail`  | one JSON object                 | substring between first `{` and last `}` | action lowercased, unknown to `keep`, confidence clamped to `[0,1]` |
+| `AnalyzeBatch`  | JSON array, same order as input | substring between first `[` and last `]` | same as above, per element                                          |
+| `AnalyzeSender` | one JSON object                 | substring between first `{` and last `}` | **none**                                                            |
 
 `AnalyzeBatch` errors out (so the caller can fall back per email) when there is no
 array in the response, when the array does not parse, or when it returns fewer
@@ -92,37 +92,37 @@ analyses than emails. A longer array is truncated with `results[:len(emails)]`.
 
 ## Key files
 
-| File | Responsibility |
-|---|---|
-| `backend/internal/ai/mistral.go` | The Mistral client: prompts, retry/backoff, response normalization |
-| `backend/internal/ai/mistral_test.go` | Retry matrix (429 then 200, 500 exhausted, 400 not retried), `parseRetryAfter`, backoff cap |
-| `backend/internal/api/analysis.go` | `runAnalysis`, the shared engine: auto-pilot, cache, batching, protection, quota charge |
-| `backend/internal/api/analysis_test.go` | Cache-key determinism and normalization, `localMatchLabel` |
-| `backend/internal/api/ai_handlers.go` | The nine `/api/ai/*` handlers, `/api/senders/*`, `autoApplySender`, `ensureLabel`, `getUserToken` |
-| `backend/internal/api/jobs.go` | Async job queue, 3 workers, `EnqueueAnalyze`, `GetJob` |
-| `backend/internal/api/account.go` | `FreeMonthlyLimit`, `getUsage`, `incrUsage`, `quotaExceeded`, `GET /api/usage` |
-| `backend/internal/api/routes.go` | Route table (52 registrations); the AI block is lines 71-89 |
-| `backend/internal/models/models.go` | `AISuggestion`, `SenderPreference`, `SmartLabel`, `AnalysisJob`, `AnalysisCacheEntry` and the AI request bodies |
-| `frontend/src/services/api.js` | `aiService` and `senderService`: the client mirror of every route below |
-| `frontend/src/pages/Inbox.js` | Sync/async choice, job polling, apply and reject UX |
+| File                                    | Responsibility                                                                                                  |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `backend/internal/ai/mistral.go`        | The Mistral client: prompts, retry/backoff, response normalization                                              |
+| `backend/internal/ai/mistral_test.go`   | Retry matrix (429 then 200, 500 exhausted, 400 not retried), `parseRetryAfter`, backoff cap                     |
+| `backend/internal/api/analysis.go`      | `runAnalysis`, the shared engine: auto-pilot, cache, batching, protection, quota charge                         |
+| `backend/internal/api/analysis_test.go` | Cache-key determinism and normalization, `localMatchLabel`                                                      |
+| `backend/internal/api/ai_handlers.go`   | The nine `/api/ai/*` handlers, `/api/senders/*`, `autoApplySender`, `ensureLabel`, `getUserToken`               |
+| `backend/internal/api/jobs.go`          | Async job queue, 3 workers, `EnqueueAnalyze`, `GetJob`                                                          |
+| `backend/internal/api/account.go`       | `FreeMonthlyLimit`, `getUsage`, `incrUsage`, `quotaExceeded`, `GET /api/usage`                                  |
+| `backend/internal/api/routes.go`        | Route table (52 registrations); the AI block is lines 71-89                                                     |
+| `backend/internal/models/models.go`     | `AISuggestion`, `SenderPreference`, `SmartLabel`, `AnalysisJob`, `AnalysisCacheEntry` and the AI request bodies |
+| `frontend/src/services/api.js`          | `aiService` and `senderService`: the client mirror of every route below                                         |
+| `frontend/src/pages/Inbox.js`           | Sync/async choice, job polling, apply and reject UX                                                             |
 
 ## Routes
 
-| Method | Route | Handler | Notes |
-|---|---|---|---|
-| POST | `/api/ai/analyze` | `AnalyzeEmails` | Synchronous, 90 s context |
-| POST | `/api/ai/analyze-async` | `EnqueueAnalyze` | 202 with `{jobId, status}` |
-| GET | `/api/ai/jobs/{id}` | `GetJob` | Scoped by `userId`, 404 otherwise |
-| POST | `/api/ai/analyze-sender` | `AnalyzeSender` | Billed, unmetered, uncached |
-| POST | `/api/ai/apply` | `ApplySuggestion` | One suggestion |
-| POST | `/api/ai/apply-batch` | `ApplyBatch` | N suggestions, one token refresh |
-| POST | `/api/ai/apply-bulk` | `ApplyBulk` | All stored emails from one sender |
-| GET | `/api/ai/suggestions` | `GetSuggestions` | `?status=` default `pending`, sort `createdAt` desc, limit 100 |
-| POST | `/api/ai/suggestions/{id}/reject` | `RejectSuggestion` | 204 No Content |
-| GET | `/api/senders` | `GetSenders` | Aggregation over `emails`, top 50 by count |
-| POST | `/api/senders/rule` | `CreateSenderRule` | Lives in `rules.go`, promotes a sender to a deterministic rule |
-| PUT | `/api/senders/{id}/preferences` | `UpdateSenderPreference` | Keyed by preference `_id` |
-| GET/POST | `/api/smart-labels` | `GetSmartLabels`, `CreateSmartLabel` | No frontend caller (`grep -rn "smart-labels" frontend/src` is empty) |
+| Method   | Route                             | Handler                              | Notes                                                                |
+| -------- | --------------------------------- | ------------------------------------ | -------------------------------------------------------------------- |
+| POST     | `/api/ai/analyze`                 | `AnalyzeEmails`                      | Synchronous, 90 s context                                            |
+| POST     | `/api/ai/analyze-async`           | `EnqueueAnalyze`                     | 202 with `{jobId, status}`                                           |
+| GET      | `/api/ai/jobs/{id}`               | `GetJob`                             | Scoped by `userId`, 404 otherwise                                    |
+| POST     | `/api/ai/analyze-sender`          | `AnalyzeSender`                      | Billed, unmetered, uncached                                          |
+| POST     | `/api/ai/apply`                   | `ApplySuggestion`                    | One suggestion                                                       |
+| POST     | `/api/ai/apply-batch`             | `ApplyBatch`                         | N suggestions, one token refresh                                     |
+| POST     | `/api/ai/apply-bulk`              | `ApplyBulk`                          | All stored emails from one sender                                    |
+| GET      | `/api/ai/suggestions`             | `GetSuggestions`                     | `?status=` default `pending`, sort `createdAt` desc, limit 100       |
+| POST     | `/api/ai/suggestions/{id}/reject` | `RejectSuggestion`                   | 204 No Content                                                       |
+| GET      | `/api/senders`                    | `GetSenders`                         | Aggregation over `emails`, top 50 by count                           |
+| POST     | `/api/senders/rule`               | `CreateSenderRule`                   | Lives in `rules.go`, promotes a sender to a deterministic rule       |
+| PUT      | `/api/senders/{id}/preferences`   | `UpdateSenderPreference`             | Keyed by preference `_id`                                            |
+| GET/POST | `/api/smart-labels`               | `GetSmartLabels`, `CreateSmartLabel` | No frontend caller (`grep -rn "smart-labels" frontend/src` is empty) |
 
 ## The shared engine: `runAnalysis`
 
@@ -156,29 +156,29 @@ Finally, `h.incrUsage(ctx, userEmail, p.Analyzed)` charges the month.
 
 Progress counters (`analysisProgress`, mirrored into `analysis_jobs`):
 
-| Field | Meaning |
-|---|---|
-| `Total` | Emails resolved from Mongo |
-| `Processed` | Emails whose fate is settled (includes failures) |
-| `AutoApplied` | Settled by sender auto-pilot, no model call |
-| `CachedHits` | Settled from `analysis_cache`, no model call |
-| `Analyzed` | Emails that hit Mistral. This is the only quota-bearing counter |
-| `SuggestionsCreated` | Rows inserted into `ai_suggestions` |
+| Field                | Meaning                                                         |
+| -------------------- | --------------------------------------------------------------- |
+| `Total`              | Emails resolved from Mongo                                      |
+| `Processed`          | Emails whose fate is settled (includes failures)                |
+| `AutoApplied`        | Settled by sender auto-pilot, no model call                     |
+| `CachedHits`         | Settled from `analysis_cache`, no model call                    |
+| `Analyzed`           | Emails that hit Mistral. This is the only quota-bearing counter |
+| `SuggestionsCreated` | Rows inserted into `ai_suggestions`                             |
 
 ## Sync path vs async path
 
-| Aspect | `POST /api/ai/analyze` | `POST /api/ai/analyze-async` |
-|---|---|---|
-| Guard: no AI client | 503 | 503 |
-| Guard: no `X-User-Email` | 401 | 401 |
-| Guard: empty `emailIds` | 400 | 400 |
-| Quota pre-check | `quotaExceeded` -> 402 | `quotaExceeded` -> 402 |
-| Input cap | none | `analysisJobCap = 500`, silently truncated |
-| Context budget | 90 s | 10 s to enqueue, 10 min inside the worker |
-| Execution | inline, blocks the request | `analysis_jobs` row + `h.jobQueue` |
-| Progress | none (`onProgress` is nil) | job document updated after **every** email |
-| Response | `{suggestions, autoApplied, cachedHits}` | 202 `{jobId, status:"queued"}` |
-| Client follow-up | none | poll `GET /api/ai/jobs/{id}` |
+| Aspect                   | `POST /api/ai/analyze`                   | `POST /api/ai/analyze-async`               |
+| ------------------------ | ---------------------------------------- | ------------------------------------------ |
+| Guard: no AI client      | 503                                      | 503                                        |
+| Guard: no `X-User-Email` | 401                                      | 401                                        |
+| Guard: empty `emailIds`  | 400                                      | 400                                        |
+| Quota pre-check          | `quotaExceeded` -> 402                   | `quotaExceeded` -> 402                     |
+| Input cap                | none                                     | `analysisJobCap = 500`, silently truncated |
+| Context budget           | 90 s                                     | 10 s to enqueue, 10 min inside the worker  |
+| Execution                | inline, blocks the request               | `analysis_jobs` row + `h.jobQueue`         |
+| Progress                 | none (`onProgress` is nil)               | job document updated after **every** email |
+| Response                 | `{suggestions, autoApplied, cachedHits}` | 202 `{jobId, status:"queued"}`             |
+| Client follow-up         | none                                     | poll `GET /api/ai/jobs/{id}`               |
 
 Queue mechanics: `h.jobQueue` is `make(chan string, 256)` and `startAnalysisWorkers(3)`
 runs in `NewHandler` (`handlers.go:80-85`). `EnqueueAnalyze` does a non-blocking send;
@@ -194,20 +194,20 @@ polling error). A 402 becomes an action toast pointing at `/pricing`.
 
 ## Analysis cache
 
-| Property | Value |
-|---|---|
-| Collection | `analysis_cache` |
-| Key | `hex(sha256(lower(trim(from)) + "\|" + lower(trim(subject))))` |
-| Index | unique on `key` (`EnsureIndexes`) |
-| Scope | **global, not per user** |
-| Fields | `key`, `action`, `labelName`, `confidence`, `reasoning`, `createdAt` |
-| Write | upsert on every model verdict, before VIP downgrading |
-| Expiry | none. No TTL index exists |
-| Read | `cacheLookup`, any decode error is treated as a miss |
+| Property   | Value                                                                |
+| ---------- | -------------------------------------------------------------------- |
+| Collection | `analysis_cache`                                                     |
+| Key        | `hex(sha256(lower(trim(from)) + "\|" + lower(trim(subject))))`       |
+| Index      | unique on `key` (`EnsureIndexes`)                                    |
+| Scope      | **global, not per user**                                             |
+| Fields     | `key`, `action`, `labelName`, `confidence`, `reasoning`, `createdAt` |
+| Write      | upsert on every model verdict, before VIP downgrading                |
+| Expiry     | none. No TTL index exists                                            |
+| Read       | `cacheLookup`, any decode error is treated as a miss                 |
 
 Sharing semantics are deliberate: the same newsletter blast hitting a thousand inboxes
 is analyzed once. The consequence is that the cached verdict was produced with the
-*first* user's smart-label list in the prompt, and it is replayed verbatim for
+_first_ user's smart-label list in the prompt, and it is replayed verbatim for
 everyone else. Never put user-specific data behind this key.
 
 `analysis_test.go` pins the key contract: deterministic, case and whitespace
@@ -218,13 +218,13 @@ insensitive, and different subjects must not collide.
 `models.AISuggestion` statuses: `pending`, `applied`, `rejected`. Collection
 `ai_suggestions`, index `(userId, status)`.
 
-| Transition | Trigger | Side effects |
-|---|---|---|
-| created `pending` | `persistSuggestion` from a model verdict or a cache hit | label resolved via `localMatchLabel`, `labelId` filled from `smart_labels` if known |
-| created `applied` | `autoApplySender` (auto-pilot) | Gmail mutated immediately, `confidence: 1.0`, reasoning `Auto-appliqué (préférence expéditeur)`, ledger `SourceAIAuto` |
-| `pending` -> `applied` | `ApplySuggestion` or `ApplyBatch` | Gmail mutated, `appliedAt` + `labelId` set, ledger `SourceAI` |
-| `pending` -> `rejected` | `RejectSuggestion` | status only, no Gmail call, 204 |
-| (no suggestion) | `ApplyBulk` | acts straight on `emails`, ledger `SourceBulk`, `ai_suggestions` untouched |
+| Transition              | Trigger                                                 | Side effects                                                                                                           |
+| ----------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| created `pending`       | `persistSuggestion` from a model verdict or a cache hit | label resolved via `localMatchLabel`, `labelId` filled from `smart_labels` if known                                    |
+| created `applied`       | `autoApplySender` (auto-pilot)                          | Gmail mutated immediately, `confidence: 1.0`, reasoning `Auto-appliqué (préférence expéditeur)`, ledger `SourceAIAuto` |
+| `pending` -> `applied`  | `ApplySuggestion` or `ApplyBatch`                       | Gmail mutated, `appliedAt` + `labelId` set, ledger `SourceAI`                                                          |
+| `pending` -> `rejected` | `RejectSuggestion`                                      | status only, no Gmail call, 204                                                                                        |
+| (no suggestion)         | `ApplyBulk`                                             | acts straight on `emails`, ledger `SourceBulk`, `ai_suggestions` untouched                                             |
 
 `localMatchLabel` (`analysis.go:218`) maps a suggested label onto an existing one with
 no extra AI call: case-insensitive exact match, or containment in either direction,
@@ -233,24 +233,24 @@ else the suggestion passes through unchanged.
 Action to Gmail mapping, identical in `autoApplySender`, `ApplySuggestion`,
 `ApplyBatch` and `ApplyBulk`:
 
-| Action | Gmail call |
-|---|---|
-| `archive` | `ModifyMessage(id, nil, ["INBOX"])` |
-| `delete` | `ModifyMessage(id, ["TRASH"], nil)` (trash, never a hard delete) |
-| `label` | `ensureLabel` then `ModifyMessage(id, [labelID], nil)` |
-| `keep` | nothing |
+| Action    | Gmail call                                                       |
+| --------- | ---------------------------------------------------------------- |
+| `archive` | `ModifyMessage(id, nil, ["INBOX"])`                              |
+| `delete`  | `ModifyMessage(id, ["TRASH"], nil)` (trash, never a hard delete) |
+| `label`   | `ensureLabel` then `ModifyMessage(id, [labelID], nil)`           |
+| `keep`    | nothing                                                          |
 
 ### Apply paths compared
 
-| | `/api/ai/apply` | `/api/ai/apply-batch` | `/api/ai/apply-bulk` |
-|---|---|---|---|
-| Input | one suggestion id | list of suggestion ids | `{senderEmail, action, labelName}` |
-| Context timeout | 30 s | 120 s | 120 s |
-| Token refresh | once | once, reused for the whole loop | once |
-| VIP protection | **not checked** | `protectedValues` + `senderOf` per suggestion | `protect.Allowed` per email |
-| Per-item failure | 500, whole request fails | counted in `failed`, loop continues | skipped silently |
-| Ledger source | `SourceAI` | `SourceAI` | `SourceBulk` |
-| Response | `{status:"applied"}` | `{applied, failed, total, appliedIds, protectedSkipped}` | `{applied, total, protectedSkipped}` |
+|                  | `/api/ai/apply`          | `/api/ai/apply-batch`                                    | `/api/ai/apply-bulk`                 |
+| ---------------- | ------------------------ | -------------------------------------------------------- | ------------------------------------ |
+| Input            | one suggestion id        | list of suggestion ids                                   | `{senderEmail, action, labelName}`   |
+| Context timeout  | 30 s                     | 120 s                                                    | 120 s                                |
+| Token refresh    | once                     | once, reused for the whole loop                          | once                                 |
+| VIP protection   | **not checked**          | `protectedValues` + `senderOf` per suggestion            | `protect.Allowed` per email          |
+| Per-item failure | 500, whole request fails | counted in `failed`, loop continues                      | skipped silently                     |
+| Ledger source    | `SourceAI`               | `SourceAI`                                               | `SourceBulk`                         |
+| Response         | `{status:"applied"}`     | `{applied, failed, total, appliedIds, protectedSkipped}` | `{applied, total, protectedSkipped}` |
 
 ## VIP protection inside the AI path
 
@@ -286,31 +286,31 @@ two `/api/smart-labels` routes have no frontend caller.
 
 ## Quota and usage accounting
 
-| Constant / rule | Value | Location |
-|---|---|---|
-| `FreeMonthlyLimit` | 200 AI-analyzed emails per month | `account.go:19` |
-| Period key | `time.Now().UTC().Format("2006-01")` | `currentPeriod` |
-| Storage | `usage` collection, unique index `(userId, period)`, `$inc` on `analyzed` | `EnsureIndexes`, `incrUsage` |
-| Pro | `users.plan == "pro"` is unlimited; `GET /api/usage` reports `limit: -1` | `getPlan`, `GetUsage` |
-| Charged | `progress.Analyzed` only | `runAnalysis` tail |
-| Not charged | cache hits, sender auto-pilot, `keep` verdicts already cached, `AnalyzeSender` | by construction |
+| Constant / rule    | Value                                                                          | Location                     |
+| ------------------ | ------------------------------------------------------------------------------ | ---------------------------- |
+| `FreeMonthlyLimit` | 200 AI-analyzed emails per month                                               | `account.go:19`              |
+| Period key         | `time.Now().UTC().Format("2006-01")`                                           | `currentPeriod`              |
+| Storage            | `usage` collection, unique index `(userId, period)`, `$inc` on `analyzed`      | `EnsureIndexes`, `incrUsage` |
+| Pro                | `users.plan == "pro"` is unlimited; `GET /api/usage` reports `limit: -1`       | `getPlan`, `GetUsage`        |
+| Charged            | `progress.Analyzed` only                                                       | `runAnalysis` tail           |
+| Not charged        | cache hits, sender auto-pilot, `keep` verdicts already cached, `AnalyzeSender` | by construction              |
 
 Enforcement points, and only these two:
 
-| Where | Effect |
-|---|---|
-| `AnalyzeEmails` (before `runAnalysis`) | 402 `Quota mensuel atteint. Passez à Pro pour continuer.` |
-| `EnqueueAnalyze` (before inserting the job) | same 402 |
+| Where                                       | Effect                                                    |
+| ------------------------------------------- | --------------------------------------------------------- |
+| `AnalyzeEmails` (before `runAnalysis`)      | 402 `Quota mensuel atteint. Passez à Pro pour continuer.` |
+| `EnqueueAnalyze` (before inserting the job) | same 402                                                  |
 
 `processAnalysisJob` does not re-check. `AnalyzeSender` never checks.
 
 ## Environment
 
-| Var | Default | Effect |
-|---|---|---|
-| `MISTRAL_API_KEY` | empty | Empty leaves `h.aiClient == nil`: analyze routes answer 503 and `runAnalysis` produces no suggestions |
-| `MISTRAL_MODEL` | `mistral-large-2411` | Sent as `model` on every request |
-| `MISTRAL_MAX_RETRIES` | 2 | Extra attempts after the first, so 3 total by default |
+| Var                   | Default              | Effect                                                                                                |
+| --------------------- | -------------------- | ----------------------------------------------------------------------------------------------------- |
+| `MISTRAL_API_KEY`     | empty                | Empty leaves `h.aiClient == nil`: analyze routes answer 503 and `runAnalysis` produces no suggestions |
+| `MISTRAL_MODEL`       | `mistral-large-2411` | Sent as `model` on every request                                                                      |
+| `MISTRAL_MAX_RETRIES` | 2                    | Extra attempts after the first, so 3 total by default                                                 |
 
 Documented in `.env.example:33-38`, mapped in `docker-compose.yml:31-40`, read in
 `config.go:58-60`.
@@ -371,13 +371,13 @@ Static reading and unit tests only; the suite never contacts Mistral.
 
 In `ai/mistral_test.go`:
 
-| Test | Covers |
-|---|---|
-| `TestChatRetriesOn429ThenSucceeds` | 429, 429, 200 with 3 attempts |
-| `TestChatExhaustsRetriesOn500` | 1 + 2 attempts then failure |
-| `TestChatDoesNotRetryClientError` | a 400 costs exactly one attempt |
-| `TestParseRetryAfter` | delta-seconds only, negatives and garbage to 0 |
-| `TestBackoffHonorsRetryAfterAndCap` | `Retry-After` floor, `maxDelay` ceiling |
+| Test                                | Covers                                         |
+| ----------------------------------- | ---------------------------------------------- |
+| `TestChatRetriesOn429ThenSucceeds`  | 429, 429, 200 with 3 attempts                  |
+| `TestChatExhaustsRetriesOn500`      | 1 + 2 attempts then failure                    |
+| `TestChatDoesNotRetryClientError`   | a 400 costs exactly one attempt                |
+| `TestParseRetryAfter`               | delta-seconds only, negatives and garbage to 0 |
+| `TestBackoffHonorsRetryAfterAndCap` | `Retry-After` floor, `maxDelay` ceiling        |
 
 In `api/analysis_test.go`: cache-key determinism and normalization, `localMatchLabel`.
 

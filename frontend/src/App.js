@@ -1,39 +1,52 @@
-import React, { Suspense, lazy, useEffect, useMemo } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import Inbox from './pages/Inbox';
-import Setup from './pages/Setup';
-import Settings from './pages/Settings';
-import Account from './pages/Account';
-import Rules from './pages/Rules';
-import Snoozed from './pages/Snoozed';
-import Connect from './pages/Connect';
-import History from './pages/History';
-import Pricing from './pages/Pricing';
-import AuthCallback from './pages/AuthCallback';
-import Privacy from './pages/Privacy';
-import Terms from './pages/Terms';
-import Header from './components/Header';
-import { EmailProvider, useMailbox } from './contexts/EmailContext';
-import { InstanceProvider, useInstance } from './contexts/InstanceContext';
-import { ToastProvider } from './ui/Toast';
-import { ConfirmProvider } from './ui/Confirm';
-import { ThemeProvider } from './ui/theme';
-import { Logo, Alert, Inbox as InboxIcon, Mail } from './ui/icons';
-import { CONTACT_EMAIL } from './components/PublicFooter';
-import Spinner from './ui/Spinner';
-import { isAuthed, sessionOwner } from './lib/session';
-import { effectiveUiTheme, bootUiTheme } from './lib/uiTheme';
-import BackToTop from './ui/BackToTop';
-import { HotelThemeProvider, useHotel, loadHotelStyles } from './ui/hotel/HotelTheme';
-import { useHotelFonts } from './ui/hotel/useHotelFonts';
-import Emblem from './ui/hotel/Emblem';
-import Door from './ui/hotel/Door';
-import LiftDoors from './components/hotel/LiftDoors';
+import React, { Suspense, lazy, useEffect, useMemo } from "react";
+import {
+  BrowserRouter as Router,
+  Routes,
+  Route,
+  Navigate,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
+import Inbox from "./pages/Inbox";
+import Setup from "./pages/Setup";
+import Settings from "./pages/Settings";
+import Account from "./pages/Account";
+import Rules from "./pages/Rules";
+import Snoozed from "./pages/Snoozed";
+import Connect from "./pages/Connect";
+import History from "./pages/History";
+import Pricing from "./pages/Pricing";
+import AuthCallback from "./pages/AuthCallback";
+import Privacy from "./pages/Privacy";
+import Terms from "./pages/Terms";
+import Header from "./components/Header";
+import { EmailProvider, useMailbox } from "./contexts/EmailContext";
+import { InstanceProvider, useInstance } from "./contexts/InstanceContext";
+import { ToastProvider } from "./ui/Toast";
+import { ConfirmProvider } from "./ui/Confirm";
+import { ThemeProvider } from "./ui/theme";
+import { Logo, Alert, Inbox as InboxIcon, Mail } from "./ui/icons";
+import { CONTACT_EMAIL } from "./components/PublicFooter";
+import Spinner from "./ui/Spinner";
+import { isAuthed, sessionOwner } from "./lib/session";
+import { effectiveUiTheme, bootUiTheme } from "./lib/uiTheme";
+import BackToTop from "./ui/BackToTop";
+import {
+  HotelThemeProvider,
+  useHotel,
+  loadHotelStyles,
+} from "./ui/hotel/HotelTheme";
+import { useHotelFonts } from "./ui/hotel/useHotelFonts";
+import Emblem from "./ui/hotel/Emblem";
+import Door from "./ui/hotel/Door";
+import LiftDoors from "./components/hotel/LiftDoors";
 
 // The theme the boot screen is drawn in, decided before the instance has
 // answered (see bootUiTheme). Read once: the URL and storage it reads from do
 // not change while the app boots.
-const BOOT_HOTEL = typeof window !== 'undefined' && bootUiTheme(window.location.search) === 'hotel';
+const BOOT_HOTEL =
+  typeof window !== "undefined" &&
+  bootUiTheme(window.location.search) === "hotel";
 // Start the skin and its fonts now rather than after GET /api/config/status:
 // the two requests then run side by side. If the server ends up saying
 // classic, the chunk is simply never applied.
@@ -42,11 +55,16 @@ if (BOOT_HOTEL) loadHotelStyles().catch(() => {});
 // The hotel splash is styled inline: it is on screen before the hotel
 // stylesheet has arrived, which is the whole point of it.
 function HotelBoot({ label }) {
-  const night = typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
+  const night =
+    typeof document !== "undefined" &&
+    document.documentElement.classList.contains("dark");
   return (
     <div
       className="flex min-h-screen flex-col items-center justify-center gap-4 px-6 text-center"
-      style={{ background: night ? '#1C1220' : '#F6E3D9', color: night ? '#F3E6DA' : '#2B1B1E' }}
+      style={{
+        background: night ? "#1C1220" : "#F6E3D9",
+        color: night ? "#F3E6DA" : "#2B1B1E",
+      }}
     >
       <div className="animate-fade-up">
         <Emblem size={64} />
@@ -54,14 +72,17 @@ function HotelBoot({ label }) {
       <span
         style={{
           fontFamily: "'Bodoni Moda', Didot, 'Times New Roman', serif",
-          fontStyle: 'italic',
+          fontStyle: "italic",
           fontWeight: 500,
           fontSize: 26,
         }}
       >
         Mailsorter
       </span>
-      <span className="flex items-center gap-2 text-sm" style={{ color: night ? '#BFA6A8' : '#6E4B52' }}>
+      <span
+        className="flex items-center gap-2 text-sm"
+        style={{ color: night ? "#BFA6A8" : "#6E4B52" }}
+      >
         <Spinner size={16} /> {label}
       </span>
     </div>
@@ -88,10 +109,13 @@ function Unavailable() {
     <BootScreen>
       <Logo size={52} />
       <div className="max-w-sm space-y-2">
-        <h1 className="font-display text-xl font-bold text-ink-900">Service momentanément indisponible</h1>
+        <h1 className="font-display text-xl font-bold text-ink-900">
+          Service momentanément indisponible
+        </h1>
         <p className="text-sm text-muted">
-          Cette instance de Mailsorter n'offre encore aucune façon de se connecter. Elle sera
-          ouverte dès que l'exploitant aura terminé la configuration.
+          Cette instance de Mailsorter n'offre encore aucune façon de se
+          connecter. Elle sera ouverte dès que l'exploitant aura terminé la
+          configuration.
         </p>
       </div>
       <a href={`mailto:${CONTACT_EMAIL}`} className="btn-secondary">
@@ -107,7 +131,7 @@ function Unavailable() {
 // index.html and its new hashes. Once only: the flag, set before the reload and
 // cleared by the next chunk that loads, stops a chunk that is really missing
 // from reloading forever, and without storage there is no flag, so no reload.
-const CHUNK_RELOAD_FLAG = 'mailsorter_chunk_reload';
+const CHUNK_RELOAD_FLAG = "mailsorter_chunk_reload";
 
 function lazyWithReload(load) {
   return lazy(() =>
@@ -123,8 +147,8 @@ function lazyWithReload(load) {
       (err) => {
         let reload = false;
         try {
-          if (sessionStorage.getItem(CHUNK_RELOAD_FLAG) !== '1') {
-            sessionStorage.setItem(CHUNK_RELOAD_FLAG, '1');
+          if (sessionStorage.getItem(CHUNK_RELOAD_FLAG) !== "1") {
+            sessionStorage.setItem(CHUNK_RELOAD_FLAG, "1");
             reload = true;
           }
         } catch {
@@ -135,15 +159,15 @@ function lazyWithReload(load) {
         // Never settles: the fallback stays up until the reload replaces the
         // page, instead of the error screen flashing in between.
         return new Promise(() => {});
-      }
-    )
+      },
+    ),
   );
 }
 
 // Both landings are separate chunks: a visitor downloads only the one this
 // instance serves, fonts included.
-const ClassicLanding = lazyWithReload(() => import('./pages/Login'));
-const HotelLanding = lazyWithReload(() => import('./pages/HotelLanding'));
+const ClassicLanding = lazyWithReload(() => import("./pages/Login"));
+const HotelLanding = lazyWithReload(() => import("./pages/HotelLanding"));
 
 // The only class component in the app: React catches a render error only in a
 // class. It holds the landing chunk that still fails after the one reload, so
@@ -167,9 +191,14 @@ class LandingErrorBoundary extends React.Component {
           <Alert size={28} />
         </span>
         <div className="max-w-sm space-y-2">
-          <h1 className="text-xl font-bold text-ink-900">La page n'a pas pu se charger.</h1>
+          <h1 className="text-xl font-bold text-ink-900">
+            La page n'a pas pu se charger.
+          </h1>
         </div>
-        <button onClick={() => window.location.reload()} className="btn-primary">
+        <button
+          onClick={() => window.location.reload()}
+          className="btn-primary"
+        >
           Recharger
         </button>
       </BootScreen>
@@ -182,8 +211,11 @@ class LandingErrorBoundary extends React.Component {
 function Landing() {
   const { uiTheme } = useInstance();
   const { search } = useLocation();
-  const theme = useMemo(() => effectiveUiTheme(uiTheme, search), [uiTheme, search]);
-  const Page = theme === 'hotel' ? HotelLanding : ClassicLanding;
+  const theme = useMemo(
+    () => effectiveUiTheme(uiTheme, search),
+    [uiTheme, search],
+  );
+  const Page = theme === "hotel" ? HotelLanding : ClassicLanding;
   return (
     <LandingErrorBoundary>
       <Suspense
@@ -208,7 +240,7 @@ function RequireAuth({ children }) {
   const authed = isAuthed();
 
   useEffect(() => {
-    if (!authed) navigate('/', { replace: true });
+    if (!authed) navigate("/", { replace: true });
   }, [authed, navigate]);
 
   return authed ? children : null;
@@ -230,21 +262,26 @@ function RequireAuth({ children }) {
 function RequireMailbox({ children, redirect = true }) {
   const navigate = useNavigate();
   const { mailbox, known, settled, generation } = useMailbox();
-  const remembered = Boolean(localStorage.getItem('hasMailbox'));
+  const remembered = Boolean(localStorage.getItem("hasMailbox"));
   const missing = redirect && known && !mailbox && !remembered;
 
   useEffect(() => {
     if (!redirect || !known) return;
-    if (mailbox) localStorage.setItem('hasMailbox', 'true');
-    else if (!remembered) navigate('/connect', { replace: true });
+    if (mailbox) localStorage.setItem("hasMailbox", "true");
+    else if (!remembered) navigate("/connect", { replace: true });
   }, [redirect, known, mailbox, remembered, navigate]);
 
   if (!settled) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center px-6">
-        <div className="flex animate-fade-in items-center gap-3 text-muted" style={{ animationDelay: '400ms' }}>
+        <div
+          className="flex animate-fade-in items-center gap-3 text-muted"
+          style={{ animationDelay: "400ms" }}
+        >
           <Spinner size={18} className="text-brand-600" />
-          <span className="text-sm font-medium">Chargement de votre boîte...</span>
+          <span className="text-sm font-medium">
+            Chargement de votre boîte...
+          </span>
         </div>
       </div>
     );
@@ -253,7 +290,9 @@ function RequireMailbox({ children, redirect = true }) {
   // Keyed on the mailbox's generation: once another mailbox is connected (a
   // 409 mailboxChanged, a connection from /connect), the screen starts again
   // and loads what it shows of the new one, rather than keep the other's.
-  return missing ? null : <React.Fragment key={generation ?? 'none'}>{children}</React.Fragment>;
+  return missing ? null : (
+    <React.Fragment key={generation ?? "none"}>{children}</React.Fragment>
+  );
 }
 
 // The page under the header. The hotel leaves it transparent so the striped
@@ -268,7 +307,11 @@ function RequireMailbox({ children, redirect = true }) {
 // sign-in or a sign-out, since localStorage itself notifies nobody.
 function SessionEmailProvider({ children }) {
   useLocation();
-  return <EmailProvider key={sessionOwner() || 'signed-out'}>{children}</EmailProvider>;
+  return (
+    <EmailProvider key={sessionOwner() || "signed-out"}>
+      {children}
+    </EmailProvider>
+  );
 }
 
 function AppFrame({ children }) {
@@ -291,7 +334,10 @@ function NotFound() {
         <Door number="404" color="#7A2E3B" crop className="hd-empty__art" />
         <h1 className="hd-title mt-5">Page introuvable</h1>
         <p>Cette adresse ne correspond à aucun écran de Mailsorter.</p>
-        <button onClick={() => navigate('/inbox')} className="btn-primary hd-empty__act">
+        <button
+          onClick={() => navigate("/inbox")}
+          className="btn-primary hd-empty__act"
+        >
           Retour à ma boîte
         </button>
       </div>
@@ -302,11 +348,13 @@ function NotFound() {
       <span className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-ink-100 text-ink-600">
         <InboxIcon size={26} />
       </span>
-      <h1 className="font-display text-2xl font-extrabold tracking-tight text-ink-900">Page introuvable</h1>
+      <h1 className="font-display text-2xl font-extrabold tracking-tight text-ink-900">
+        Page introuvable
+      </h1>
       <p className="mt-2 text-sm text-muted">
         Cette adresse ne correspond à aucun écran de Mailsorter.
       </p>
-      <button onClick={() => navigate('/inbox')} className="btn-primary mt-6">
+      <button onClick={() => navigate("/inbox")} className="btn-primary mt-6">
         Retour à ma boîte
       </button>
     </div>
@@ -316,10 +364,12 @@ function NotFound() {
 function App() {
   // The deployment is probed once, in InstanceProvider, and read here. Pricing
   // and the header read the same value instead of asking again.
-  const { loading, error, isConfigured, isUsable, selfHosted, reload } = useInstance();
+  const { loading, error, isConfigured, isUsable, selfHosted, reload } =
+    useInstance();
   useHotelFonts(BOOT_HOTEL);
 
-  if (loading && BOOT_HOTEL) return <HotelBoot label="Démarrage de Mailsorter..." />;
+  if (loading && BOOT_HOTEL)
+    return <HotelBoot label="Démarrage de Mailsorter..." />;
 
   if (loading) {
     return (
@@ -329,7 +379,9 @@ function App() {
         </div>
         <div className="flex items-center gap-3 text-muted">
           <Spinner size={18} className="text-brand-600" />
-          <span className="text-sm font-medium">Démarrage de Mailsorter...</span>
+          <span className="text-sm font-medium">
+            Démarrage de Mailsorter...
+          </span>
         </div>
       </BootScreen>
     );
@@ -345,10 +397,12 @@ function App() {
           <Alert size={28} />
         </span>
         <div className="max-w-sm space-y-2">
-          <h1 className="text-xl font-bold text-ink-900">Mailsorter ne répond pas</h1>
+          <h1 className="text-xl font-bold text-ink-900">
+            Mailsorter ne répond pas
+          </h1>
           <p className="text-sm text-muted">
-            {error} Réessayez dans un instant. Si vous administrez cette instance, vérifiez que son serveur
-            tourne.
+            {error} Réessayez dans un instant. Si vous administrez cette
+            instance, vérifiez que son serveur tourne.
           </p>
         </div>
         <button onClick={reload} className="btn-primary">
@@ -361,7 +415,8 @@ function App() {
   // Unconfigured: the owner of a self-hosted instance gets the setup briefing,
   // a visitor on a hosted one gets an honest "unavailable" instead of a list of
   // environment variables they do not control.
-  const unconfigured = () => (selfHosted ? <Navigate to="/setup" replace /> : <Unavailable />);
+  const unconfigured = () =>
+    selfHosted ? <Navigate to="/setup" replace /> : <Unavailable />;
   // Gated on "is there a way in at all", not on "does Google work here": an
   // instance whose only door is a mailbox is a working instance, and calling it
   // unconfigured made the hosted edition impossible to enter.
@@ -372,7 +427,13 @@ function App() {
   const guard = (element, mailbox) =>
     isUsable ? (
       <RequireAuth>
-        {mailbox ? <RequireMailbox redirect={mailbox === 'required'}>{element}</RequireMailbox> : element}
+        {mailbox ? (
+          <RequireMailbox redirect={mailbox === "required"}>
+            {element}
+          </RequireMailbox>
+        ) : (
+          element
+        )}
       </RequireAuth>
     ) : (
       unconfigured()
@@ -380,7 +441,9 @@ function App() {
 
   return (
     <Router>
-      <HotelThemeProvider fallback={<HotelBoot label="Démarrage de Mailsorter..." />}>
+      <HotelThemeProvider
+        fallback={<HotelBoot label="Démarrage de Mailsorter..." />}
+      >
         <ToastProvider>
           <ConfirmProvider>
             <SessionEmailProvider>
@@ -403,23 +466,55 @@ function App() {
                         page either. */}
                     <Route
                       path="/setup"
-                      element={isConfigured ? <Navigate to="/" replace /> : <Setup onComplete={reload} />}
+                      element={
+                        isConfigured ? (
+                          <Navigate to="/" replace />
+                        ) : (
+                          <Setup onComplete={reload} />
+                        )
+                      }
                     />
-                    <Route path="/" element={isUsable ? <Landing /> : unconfigured()} />
-                    <Route path="/inbox" element={guard(<Inbox />, 'required')} />
-                    <Route path="/rules" element={guard(<Rules />, 'required')} />
-                    <Route path="/snoozed" element={guard(<Snoozed />, 'required')} />
-                    <Route path="/history" element={guard(<History />, 'required')} />
-                    <Route path="/settings" element={guard(<Settings />, 'known')} />
+                    <Route
+                      path="/"
+                      element={isUsable ? <Landing /> : unconfigured()}
+                    />
+                    <Route
+                      path="/inbox"
+                      element={guard(<Inbox />, "required")}
+                    />
+                    <Route
+                      path="/rules"
+                      element={guard(<Rules />, "required")}
+                    />
+                    <Route
+                      path="/snoozed"
+                      element={guard(<Snoozed />, "required")}
+                    />
+                    <Route
+                      path="/history"
+                      element={guard(<History />, "required")}
+                    />
+                    <Route
+                      path="/settings"
+                      element={guard(<Settings />, "known")}
+                    />
                     {/* Brancher une boite par IMAP. Garde comme les autres: on
                         branche une boite SUR un compte, donc il faut deja etre
                         connecte a Mailsorter. */}
                     <Route path="/connect" element={guard(<Connect />)} />
-                    <Route path="/account" element={guard(<Account />, 'known')} />
+                    <Route
+                      path="/account"
+                      element={guard(<Account />, "known")}
+                    />
                     {/* A self-hosted instance bills nobody, so there is no pricing
                         page to land on: the route redirects rather than rendering
                         an empty one. */}
-                    <Route path="/pricing" element={selfHosted ? <Navigate to="/" replace /> : <Pricing />} />
+                    <Route
+                      path="/pricing"
+                      element={
+                        selfHosted ? <Navigate to="/" replace /> : <Pricing />
+                      }
+                    />
                     <Route path="/auth/callback" element={<AuthCallback />} />
                     {/* Public and unconditional. Google's OAuth verification
                         expects the privacy policy to be reachable from the home
@@ -427,8 +522,14 @@ function App() {
                     <Route path="/confidentialite" element={<Privacy />} />
                     <Route path="/conditions" element={<Terms />} />
                     {/* Redirects for legacy routes */}
-                    <Route path="/emails" element={<Navigate to="/inbox" replace />} />
-                    <Route path="/triage" element={<Navigate to="/inbox" replace />} />
+                    <Route
+                      path="/emails"
+                      element={<Navigate to="/inbox" replace />}
+                    />
+                    <Route
+                      path="/triage"
+                      element={<Navigate to="/inbox" replace />}
+                    />
                     {/* Anything else used to render a blank page under the header. */}
                     <Route path="*" element={<NotFound />} />
                   </Routes>

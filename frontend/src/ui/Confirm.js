@@ -1,6 +1,12 @@
-import React, { createContext, useCallback, useContext, useRef, useState } from 'react';
-import Modal from './Modal';
-import { Alert } from './icons';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useRef,
+  useState,
+} from "react";
+import Modal from "./Modal";
+import { Alert } from "./icons";
 
 const ConfirmContext = createContext(null);
 
@@ -18,7 +24,7 @@ const ConfirmContext = createContext(null);
 // decision.
 export function ConfirmProvider({ children }) {
   const [state, setState] = useState(null);
-  const [typed, setTyped] = useState('');
+  const [typed, setTyped] = useState("");
   const resolveRef = useRef(null);
   const confirmButtonRef = useRef(null);
   // settle() closes the dialog in the same batch, so a "busy" state would never
@@ -34,13 +40,13 @@ export function ConfirmProvider({ children }) {
       resolveRef.current(false);
       resolveRef.current = null;
     }
-    setTyped('');
+    setTyped("");
     submittingRef.current = false;
     setState({
-      title: 'Confirmer',
-      message: '',
-      confirmLabel: 'Confirmer',
-      cancelLabel: 'Annuler',
+      title: "Confirmer",
+      message: "",
+      confirmLabel: "Confirmer",
+      cancelLabel: "Annuler",
       danger: false,
       typeToConfirm: null,
       ...options,
@@ -54,7 +60,7 @@ export function ConfirmProvider({ children }) {
     resolveRef.current?.(value);
     resolveRef.current = null;
     setState(null);
-    setTyped('');
+    setTyped("");
     submittingRef.current = false;
   }, []);
 
@@ -65,7 +71,9 @@ export function ConfirmProvider({ children }) {
   }, [settle]);
 
   const needsTyping = Boolean(state?.typeToConfirm);
-  const canConfirm = !needsTyping || typed.trim().toLowerCase() === state.typeToConfirm.toLowerCase();
+  const canConfirm =
+    !needsTyping ||
+    typed.trim().toLowerCase() === state.typeToConfirm.toLowerCase();
 
   return (
     <ConfirmContext.Provider value={confirm}>
@@ -81,14 +89,20 @@ export function ConfirmProvider({ children }) {
         footer={
           state && (
             <>
-              <button onClick={() => settle(false)} className="btn-secondary w-full sm:w-auto">
+              <button
+                onClick={() => settle(false)}
+                className="btn-secondary w-full sm:w-auto"
+              >
                 {state.cancelLabel}
               </button>
               <button
                 ref={confirmButtonRef}
                 onClick={onConfirm}
                 disabled={!canConfirm}
-                className={(state.danger ? 'btn-danger' : 'btn-primary') + ' w-full sm:w-auto'}
+                className={
+                  (state.danger ? "btn-danger" : "btn-primary") +
+                  " w-full sm:w-auto"
+                }
               >
                 {state.confirmLabel}
               </button>
@@ -104,19 +118,27 @@ export function ConfirmProvider({ children }) {
               </span>
             )}
             <div className="min-w-0 flex-1 space-y-3">
-              {state.message && <p className="text-sm text-ink-700">{state.message}</p>}
-              {state.detail && <p className="text-xs text-muted">{state.detail}</p>}
+              {state.message && (
+                <p className="text-sm text-ink-700">{state.message}</p>
+              )}
+              {state.detail && (
+                <p className="text-xs text-muted">{state.detail}</p>
+              )}
               {needsTyping && (
                 <label className="block">
                   <span className="mb-1.5 block text-xs font-semibold text-ink-700">
-                    Tapez <span className="font-mono text-danger-600">{state.typeToConfirm}</span> pour confirmer
+                    Tapez{" "}
+                    <span className="font-mono text-danger-600">
+                      {state.typeToConfirm}
+                    </span>{" "}
+                    pour confirmer
                   </span>
                   <input
                     className="input"
                     value={typed}
                     onChange={(e) => setTyped(e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter' && canConfirm) onConfirm();
+                      if (e.key === "Enter" && canConfirm) onConfirm();
                     }}
                     autoComplete="off"
                     aria-label={`Tapez ${state.typeToConfirm} pour confirmer`}
@@ -133,6 +155,6 @@ export function ConfirmProvider({ children }) {
 
 export function useConfirm() {
   const ctx = useContext(ConfirmContext);
-  if (!ctx) throw new Error('useConfirm must be used within a ConfirmProvider');
+  if (!ctx) throw new Error("useConfirm must be used within a ConfirmProvider");
   return ctx;
 }

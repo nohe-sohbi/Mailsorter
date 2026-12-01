@@ -18,60 +18,65 @@
  */
 
 .theme-hotel {
-  --h-bg: #F6E3D9;
-  --h-bg-alt: #FBF1E4;
-  --h-surface: #FFFAF2;
-  --h-sunk: #F7D6DC;
-  --h-pink: #EFB7C3;
-  --h-pile-1: #F8ECDC;
-  --h-pile-2: #F1E1CC;
-  --h-text: #2B1B1E;
-  --h-muted: #6E4B52;
-  --h-line: #2B1B1E;
+  --h-bg: #f6e3d9;
+  --h-bg-alt: #fbf1e4;
+  --h-surface: #fffaf2;
+  --h-sunk: #f7d6dc;
+  --h-pink: #efb7c3;
+  --h-pile-1: #f8ecdc;
+  --h-pile-2: #f1e1cc;
+  --h-text: #2b1b1e;
+  --h-muted: #6e4b52;
+  --h-line: #2b1b1e;
   --h-hair: rgba(43, 27, 30, 0.16);
-  --h-plum: #7A2E3B;
-  --h-on-plum: #FBF1E4;
-  --h-accent: #7A2E3B;
-  --h-mustard: #E3A93B;
-  --h-mustard-soft: #FBE8C4;
-  --h-on-mustard: #2B1B1E;
-  --h-teal: #2F6F73;
-  --h-teal-soft: #D5E7E4;
-  --h-teal-text: #2F6F73;
-  --h-offset: #7A2E3B;
+  --h-plum: #7a2e3b;
+  --h-on-plum: #fbf1e4;
+  --h-accent: #7a2e3b;
+  --h-mustard: #e3a93b;
+  --h-mustard-soft: #fbe8c4;
+  --h-on-mustard: #2b1b1e;
+  --h-teal: #2f6f73;
+  --h-teal-soft: #d5e7e4;
+  --h-teal-text: #2f6f73;
+  --h-offset: #7a2e3b;
   --h-stripe: rgba(122, 46, 59, 0.045);
   --h-glow: rgba(255, 214, 120, 0.9);
-  --h-font-display: 'Bodoni Moda', Didot, 'Times New Roman', serif;
-  --h-font-ui: 'Jost', Futura, ui-sans-serif, system-ui, sans-serif;
+  --h-font-display: "Bodoni Moda", Didot, "Times New Roman", serif;
+  --h-font-ui: "Jost", Futura, ui-sans-serif, system-ui, sans-serif;
   --h-ease: cubic-bezier(0.4, 0, 0.2, 1);
 
   font-family: var(--h-font-ui);
   color: var(--h-text);
-  background: repeating-linear-gradient(90deg, var(--h-stripe) 0 24px, transparent 24px 48px), var(--h-bg);
+  background: repeating-linear-gradient(
+      90deg,
+      var(--h-stripe) 0 24px,
+      transparent 24px 48px
+    ),
+    var(--h-bg);
   -webkit-font-smoothing: antialiased;
 }
 
 .dark .theme-hotel {
-  --h-bg: #1C1220;
+  --h-bg: #1c1220;
   --h-bg-alt: #221620;
-  --h-surface: #2A1A24;
-  --h-sunk: #33202C;
-  --h-pink: #5A2A3A;
+  --h-surface: #2a1a24;
+  --h-sunk: #33202c;
+  --h-pink: #5a2a3a;
   --h-pile-1: #241620;
-  --h-pile-2: #1F131B;
-  --h-text: #F3E6DA;
-  --h-muted: #BFA6A8;
-  --h-line: #0B0609;
+  --h-pile-2: #1f131b;
+  --h-text: #f3e6da;
+  --h-muted: #bfa6a8;
+  --h-line: #0b0609;
   --h-hair: rgba(243, 230, 218, 0.12);
-  --h-plum: #A8455A;
-  --h-on-plum: #FFF4E8;
-  --h-accent: #EE9CB0;
-  --h-mustard: #F4CF6B;
-  --h-mustard-soft: #3A2A18;
-  --h-on-mustard: #2B1B1E;
-  --h-teal: #4F9A96;
-  --h-teal-soft: #1E3533;
-  --h-teal-text: #7CC4BF;
+  --h-plum: #a8455a;
+  --h-on-plum: #fff4e8;
+  --h-accent: #ee9cb0;
+  --h-mustard: #f4cf6b;
+  --h-mustard-soft: #3a2a18;
+  --h-on-mustard: #2b1b1e;
+  --h-teal: #4f9a96;
+  --h-teal-soft: #1e3533;
+  --h-teal-text: #7cc4bf;
   --h-offset: #000000;
   --h-stripe: rgba(244, 207, 107, 0.03);
 }
@@ -85,7 +90,7 @@
  * lower opsz keeps the hairlines thick enough at that size. */
 .ht-disp {
   font-family: var(--h-font-display);
-  font-variation-settings: 'opsz' 28;
+  font-variation-settings: "opsz" 28;
   font-weight: 400;
 }
 
@@ -107,16 +112,45 @@
   letter-spacing: 0.16em;
   text-transform: uppercase;
   cursor: pointer;
-  transition: transform 0.12s, box-shadow 0.12s, background-color 0.2s;
+  transition:
+    transform 0.12s,
+    box-shadow 0.12s,
+    background-color 0.2s;
 }
-.ht-btn:disabled { opacity: 0.6; cursor: not-allowed; }
-.ht-btn-primary { background: var(--h-plum); color: var(--h-on-plum); box-shadow: 0 3px 0 var(--h-line); }
-.ht-btn-primary:not(:disabled):hover { transform: translateY(-1px); box-shadow: 0 4px 0 var(--h-line); }
-.ht-btn-primary:not(:disabled):active { transform: translateY(2px); box-shadow: 0 1px 0 var(--h-line); }
-.ht-btn-secondary:not(:disabled):hover { background: var(--h-sunk); }
-.ht-btn-gold { background: var(--h-mustard); color: var(--h-on-mustard); box-shadow: 0 3px 0 var(--h-line); }
-.ht-btn-gold:not(:disabled):hover { transform: translateY(-1px); box-shadow: 0 4px 0 var(--h-line); }
-.ht-btn-sm { height: 32px; padding: 0 12px; font-size: 10.5px; }
+.ht-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.ht-btn-primary {
+  background: var(--h-plum);
+  color: var(--h-on-plum);
+  box-shadow: 0 3px 0 var(--h-line);
+}
+.ht-btn-primary:not(:disabled):hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 0 var(--h-line);
+}
+.ht-btn-primary:not(:disabled):active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--h-line);
+}
+.ht-btn-secondary:not(:disabled):hover {
+  background: var(--h-sunk);
+}
+.ht-btn-gold {
+  background: var(--h-mustard);
+  color: var(--h-on-mustard);
+  box-shadow: 0 3px 0 var(--h-line);
+}
+.ht-btn-gold:not(:disabled):hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 0 var(--h-line);
+}
+.ht-btn-sm {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 10.5px;
+}
 
 .ht-link {
   padding: 0;
@@ -129,7 +163,10 @@
   cursor: pointer;
 }
 
-.theme-hotel :focus-visible { outline: 3px solid var(--h-mustard); outline-offset: 2px; }
+.theme-hotel :focus-visible {
+  outline: 3px solid var(--h-mustard);
+  outline-offset: 2px;
+}
 
 /* ---------- Fields ---------- */
 
@@ -143,7 +180,10 @@
   font-size: 15px;
   outline: none;
 }
-.ht-input::placeholder { color: var(--h-muted); opacity: 0.7; }
+.ht-input::placeholder {
+  color: var(--h-muted);
+  opacity: 0.7;
+}
 
 /* The registration-card field: a dotted line to write on. */
 .ht-field {
@@ -160,8 +200,14 @@
   font-size: 16px;
   outline: none;
 }
-.ht-field::placeholder { color: var(--h-muted); opacity: 0.75; }
-.ht-field:focus { border-bottom-style: solid; border-bottom-color: var(--h-plum); }
+.ht-field::placeholder {
+  color: var(--h-muted);
+  opacity: 0.75;
+}
+.ht-field:focus {
+  border-bottom-style: solid;
+  border-bottom-color: var(--h-plum);
+}
 
 .ht-label {
   display: block;
@@ -175,15 +221,19 @@
 
 /* ---------- Surfaces ---------- */
 
-.ht-card { background: var(--h-surface); border: 1.5px solid var(--h-line); box-shadow: 7px 7px 0 var(--h-offset); }
+.ht-card {
+  background: var(--h-surface);
+  border: 1.5px solid var(--h-line);
+  box-shadow: 7px 7px 0 var(--h-offset);
+}
 
 /* The slab between two floors. */
 .ht-slab {
   height: 14px;
-  background: #7A2E3B;
+  background: #7a2e3b;
   border-top: 2px solid var(--h-line);
   border-bottom: 2px solid var(--h-line);
-  box-shadow: inset 0 3px 0 #E3A93B;
+  box-shadow: inset 0 3px 0 #e3a93b;
 }
 
 /* ---------- Tags, badges, toast ---------- */
@@ -202,7 +252,7 @@
   font-weight: 600;
 }
 .ht-tag::after {
-  content: '';
+  content: "";
   position: absolute;
   right: 7px;
   top: 50%;
@@ -213,9 +263,17 @@
   background: var(--h-bg);
   border: 1.5px solid var(--h-line);
 }
-.ht-tag.is-gold { background: var(--h-mustard); color: var(--h-on-mustard); }
-.ht-tag.is-teal { background: var(--h-teal); color: #fff; }
-.ht-tag.is-plain { background: var(--h-surface); }
+.ht-tag.is-gold {
+  background: var(--h-mustard);
+  color: var(--h-on-mustard);
+}
+.ht-tag.is-teal {
+  background: var(--h-teal);
+  color: #fff;
+}
+.ht-tag.is-plain {
+  background: var(--h-surface);
+}
 
 .ht-badge {
   display: inline-grid;
@@ -239,21 +297,27 @@
   align-items: center;
   gap: 16px;
   padding: 11px 16px 11px 18px;
-  background: #2B1B1E;
-  color: #FBF1E4;
+  background: #2b1b1e;
+  color: #fbf1e4;
   font-size: 14.5px;
   box-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.5);
 }
 .ht-toast button {
-  color: #F4CF6B;
-  border-bottom: 1.5px solid #F4CF6B;
+  color: #f4cf6b;
+  border-bottom: 1.5px solid #f4cf6b;
   font-size: 12.5px;
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
-.dark .theme-hotel .ht-toast { background: #F3E6DA; color: #2B1B1E; }
-.dark .theme-hotel .ht-toast button { color: #7A2E3B; border-bottom-color: #7A2E3B; }
+.dark .theme-hotel .ht-toast {
+  background: #f3e6da;
+  color: #2b1b1e;
+}
+.dark .theme-hotel .ht-toast button {
+  color: #7a2e3b;
+  border-bottom-color: #7a2e3b;
+}
 
 /* ---------- Elevator panel (the menu) ---------- */
 
@@ -265,24 +329,43 @@
   border: 2px solid var(--h-line);
   border-radius: 40px;
 }
-.ht-panel a { display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; }
+.ht-panel a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  text-decoration: none;
+}
 .ht-panel i {
   display: grid;
   place-items: center;
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: #E3A93B;
-  border: 1.5px solid #2B1B1E;
-  color: #2B1B1E;
+  background: #e3a93b;
+  border: 1.5px solid #2b1b1e;
+  color: #2b1b1e;
   font-style: normal;
   font-family: var(--h-font-display);
   font-weight: 700;
   font-size: 13px;
-  transition: background-color 0.3s, box-shadow 0.3s;
+  transition:
+    background-color 0.3s,
+    box-shadow 0.3s;
 }
-.ht-panel a.is-on i { background: #FBF1E4; box-shadow: 0 0 0 3px rgba(251, 241, 228, 0.3), 0 0 14px 3px var(--h-glow); }
-.ht-panel span { font-size: 8.5px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: #FBF1E4; }
+.ht-panel a.is-on i {
+  background: #fbf1e4;
+  box-shadow:
+    0 0 0 3px rgba(251, 241, 228, 0.3),
+    0 0 14px 3px var(--h-glow);
+}
+.ht-panel span {
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #fbf1e4;
+}
 
 /* ---------- Switch, checkbox ---------- */
 
@@ -297,7 +380,7 @@
   transition: background-color 0.2s;
 }
 .ht-switch::after {
-  content: '';
+  content: "";
   position: absolute;
   top: 3px;
   left: 3px;
@@ -308,8 +391,12 @@
   border: 1.5px solid var(--h-line);
   transition: transform 0.2s var(--h-ease);
 }
-.ht-switch.is-on { background: var(--h-mustard); }
-.ht-switch.is-on::after { transform: translateX(21px); }
+.ht-switch.is-on {
+  background: var(--h-mustard);
+}
+.ht-switch.is-on::after {
+  transform: translateX(21px);
+}
 
 .ht-check {
   display: inline-grid;
@@ -320,9 +407,11 @@
   border: 1.5px solid var(--h-line);
   background: var(--h-surface);
 }
-.ht-check.is-on { background: var(--h-plum); }
+.ht-check.is-on {
+  background: var(--h-plum);
+}
 .ht-check.is-on::after {
-  content: '';
+  content: "";
   width: 8px;
   height: 4px;
   border-left: 2px solid var(--h-on-plum);
@@ -332,22 +421,34 @@
 
 /* ---------- Numbered plaque, proposal ---------- */
 
-.ht-plq { display: grid; grid-template-columns: 42px 1fr; gap: 14px; align-items: center; }
+.ht-plq {
+  display: grid;
+  grid-template-columns: 42px 1fr;
+  gap: 14px;
+  align-items: center;
+}
 .ht-plq b {
   display: grid;
   place-items: center;
   width: 42px;
   height: 42px;
   border-radius: 50%;
-  background: #E3A93B;
+  background: #e3a93b;
   border: 1.5px solid var(--h-line);
-  color: #7A2E3B;
+  color: #7a2e3b;
   font-family: var(--h-font-display);
   font-style: italic;
   font-size: 17px;
 }
-.ht-plq p { font-size: 15px; line-height: 1.45; color: var(--h-muted); }
-.ht-plq strong { color: var(--h-text); font-weight: 600; }
+.ht-plq p {
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--h-muted);
+}
+.ht-plq strong {
+  color: var(--h-text);
+  font-weight: 600;
+}
 
 .ht-prop {
   display: flex;
@@ -357,7 +458,10 @@
   background: var(--h-mustard-soft);
   border: 1.5px solid var(--h-line);
 }
-.ht-prop svg { flex-shrink: 0; color: var(--h-accent); }
+.ht-prop svg {
+  flex-shrink: 0;
+  color: var(--h-accent);
+}
 .ht-prop small {
   display: block;
   font-size: 10.5px;
@@ -374,14 +478,34 @@
   font-size: 23px;
   color: var(--h-accent);
 }
-.ht-prop.is-safe { background: var(--h-teal-soft); }
-.ht-prop.is-safe svg, .ht-prop.is-safe b { color: var(--h-teal-text); }
+.ht-prop.is-safe {
+  background: var(--h-teal-soft);
+}
+.ht-prop.is-safe svg,
+.ht-prop.is-safe b {
+  color: var(--h-teal-text);
+}
 
 /* ---------- Key on its hook ---------- */
 
-.ht-key { display: flex; flex-direction: column; align-items: center; }
-.ht-key__hook { width: 12px; height: 12px; border-radius: 50%; background: #E3A93B; border: 1.5px solid #2B1B1E; }
-.ht-key__str { width: 1.5px; height: 12px; background: #FBF1E4; opacity: 0.8; }
+.ht-key {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.ht-key__hook {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #e3a93b;
+  border: 1.5px solid #2b1b1e;
+}
+.ht-key__str {
+  width: 1.5px;
+  height: 12px;
+  background: #fbf1e4;
+  opacity: 0.8;
+}
 .ht-key__tag {
   flex-direction: column;
   align-items: flex-start;
@@ -394,56 +518,133 @@
   transform-origin: 50% -30px;
   transition: transform 0.3s;
 }
-.ht-key:hover .ht-key__tag { transform: rotate(calc(var(--tilt, 0deg) * -2)); }
+.ht-key:hover .ht-key__tag {
+  transform: rotate(calc(var(--tilt, 0deg) * -2));
+}
 .ht-key__tag small {
   display: block;
   font-size: 9px;
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: #7A2E3B;
+  color: #7a2e3b;
   opacity: 0.85;
 }
 
 /* ---------- Illustration text (SVG) ---------- */
 
-.hf-sign { font: 600 12px var(--h-font-ui); letter-spacing: 7px; fill: #FBF1E4; text-anchor: middle; }
-.hf-sign--lit { fill: #F4CF6B; }
-.hf-num, .hf-dn { font: 700 9px var(--h-font-ui); fill: #2B1B1E; text-anchor: middle; }
-.hf-lab { font: 600 7.4px var(--h-font-ui); letter-spacing: 1.2px; fill: #7A2E3B; text-anchor: middle; }
-.hf-lab--wide { letter-spacing: 2px; }
+.hf-sign {
+  font: 600 12px var(--h-font-ui);
+  letter-spacing: 7px;
+  fill: #fbf1e4;
+  text-anchor: middle;
+}
+.hf-sign--lit {
+  fill: #f4cf6b;
+}
+.hf-num,
+.hf-dn {
+  font: 700 9px var(--h-font-ui);
+  fill: #2b1b1e;
+  text-anchor: middle;
+}
+.hf-lab {
+  font: 600 7.4px var(--h-font-ui);
+  letter-spacing: 1.2px;
+  fill: #7a2e3b;
+  text-anchor: middle;
+}
+.hf-lab--wide {
+  letter-spacing: 2px;
+}
 /* The two sizes below are set by the plate the word is printed on, not by
  * taste: COMPLET takes 25 units on a 28-unit tag and DÉRANGER 34 on a
  * 38-unit hanger. At 6px / 0.8 and 6.4px / 0.6 they ran 3.5 and 1.9 units
  * past each edge: the C of COMPLET vanished on the envelope behind it, the
  * D of DÉRANGER on the plum door, plum on plum. */
-.hf-tiny { font: 700 5.2px var(--h-font-ui); letter-spacing: 0; fill: #FBF1E4; text-anchor: middle; }
-.hf-tiny--lg { font-size: 7px; letter-spacing: 0.8px; }
-.hf-sg { font: 700 6.6px var(--h-font-ui); letter-spacing: 0.5px; text-anchor: middle; }
-.hf-hg { font: 700 6px var(--h-font-ui); letter-spacing: 0; fill: #7A2E3B; text-anchor: middle; }
-.hf-hg--ink { fill: #2B1B1E; }
-.hf-z { font: italic 600 13px var(--h-font-display); fill: #7A2E3B; }
-.hf-z--sm { font-size: 10px; }
-.hf-vault { font: 700 10px var(--h-font-ui); letter-spacing: 2.4px; fill: #2B1B1E; text-anchor: middle; }
+.hf-tiny {
+  font: 700 5.2px var(--h-font-ui);
+  letter-spacing: 0;
+  fill: #fbf1e4;
+  text-anchor: middle;
+}
+.hf-tiny--lg {
+  font-size: 7px;
+  letter-spacing: 0.8px;
+}
+.hf-sg {
+  font: 700 6.6px var(--h-font-ui);
+  letter-spacing: 0.5px;
+  text-anchor: middle;
+}
+.hf-hg {
+  font: 700 6px var(--h-font-ui);
+  letter-spacing: 0;
+  fill: #7a2e3b;
+  text-anchor: middle;
+}
+.hf-hg--ink {
+  fill: #2b1b1e;
+}
+.hf-z {
+  font: italic 600 13px var(--h-font-display);
+  fill: #7a2e3b;
+}
+.hf-z--sm {
+  font-size: 10px;
+}
+.hf-vault {
+  font: 700 10px var(--h-font-ui);
+  letter-spacing: 2.4px;
+  fill: #2b1b1e;
+  text-anchor: middle;
+}
 
 /* ---------- Motion ---------- */
 
 @keyframes ht-lift {
-  0%, 18% { transform: translateY(0); }
-  42%, 62% { transform: translateY(104px); }
-  86%, 100% { transform: translateY(0); }
+  0%,
+  18% {
+    transform: translateY(0);
+  }
+  42%,
+  62% {
+    transform: translateY(104px);
+  }
+  86%,
+  100% {
+    transform: translateY(0);
+  }
 }
 @keyframes ht-blink {
-  0%, 40% { opacity: 0; }
-  44%, 60% { opacity: 1; }
-  64%, 100% { opacity: 0; }
+  0%,
+  40% {
+    opacity: 0;
+  }
+  44%,
+  60% {
+    opacity: 1;
+  }
+  64%,
+  100% {
+    opacity: 0;
+  }
 }
-.ht-facade.is-animated .hf-cab { animation: ht-lift 6.4s ease-in-out infinite; }
-.ht-facade.is-animated .hf-lamp { animation: ht-blink 6.4s steps(1) infinite; }
+.ht-facade.is-animated .hf-cab {
+  animation: ht-lift 6.4s ease-in-out infinite;
+}
+.ht-facade.is-animated .hf-lamp {
+  animation: ht-blink 6.4s steps(1) infinite;
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .ht-facade .hf-cab, .ht-facade .hf-lamp { animation: none; }
-  .theme-hotel *, .theme-hotel *::before, .theme-hotel *::after {
+  .ht-facade .hf-cab,
+  .ht-facade .hf-lamp {
+    animation: none;
+  }
+  .theme-hotel *,
+  .theme-hotel *::before,
+  .theme-hotel *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;

@@ -266,3 +266,22 @@ func TestAISettingsInputLengthBounds(t *testing.T) {
 		})
 	}
 }
+
+// The operator's Ollama defaults to localhost, the server itself. A user's must
+// say where it is, and that address follows the same rule as any other.
+func TestBaseURLProblemForOllama(t *testing.T) {
+	cases := map[string]bool{
+		"":                                false,
+		"https://ollama.example.com":      true,
+		"https://127.0.0.1:11434":         false,
+		"http://ollama.example.com:11434": false,
+	}
+	for url, wantAccepted := range cases {
+		if got := baseURLProblem("ollama", url) == ""; got != wantAccepted {
+			t.Errorf("baseURLProblem(ollama, %q) accepted = %v, want %v", url, got, wantAccepted)
+		}
+	}
+	if got := baseURLProblem("openai-compatible", ""); got != "" {
+		t.Errorf("baseURLProblem(openai-compatible, \"\") = %q, want accepted (the default URL is a constant)", got)
+	}
+}

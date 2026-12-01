@@ -1,5 +1,15 @@
-.hl-vault { display: grid; grid-template-columns: 380px 1fr; gap: 56px; align-items: center; margin-top: 48px; }
-.hl-vault__art { display: block; width: 100%; height: auto; }
+.hl-vault {
+  display: grid;
+  grid-template-columns: 380px 1fr;
+  gap: 56px;
+  align-items: center;
+  margin-top: 48px;
+}
+.hl-vault__art {
+  display: block;
+  width: 100%;
+  height: auto;
+}
 .hl-vplq {
   position: relative;
   margin-bottom: 16px;
@@ -17,16 +27,32 @@
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: #E3A93B;
+  background: #e3a93b;
   border: 1.5px solid var(--h-line);
-  color: #7A2E3B;
+  color: #7a2e3b;
   font-family: var(--h-font-display);
   font-style: italic;
   font-size: 14px;
 }
-.hl-vplq h3 { font-family: var(--h-font-display); font-optical-sizing: auto; font-weight: 400; font-size: 22px; }
-.hl-vplq p { margin-top: 4px; font-size: 15px; line-height: 1.5; color: var(--h-muted); }
+.hl-vplq h3 {
+  font-family: var(--h-font-display);
+  font-optical-sizing: auto;
+  font-weight: 400;
+  font-size: 22px;
+}
+.hl-vplq p {
+  margin-top: 4px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--h-muted);
+}
 @media (max-width: 1000px) {
-  .hl-vault { grid-template-columns: 1fr; gap: 32px; }
-  .hl-vault__art { max-width: 280px; margin: 0 auto; }
+  .hl-vault {
+    grid-template-columns: 1fr;
+    gap: 32px;
+  }
+  .hl-vault__art {
+    max-width: 280px;
+    margin: 0 auto;
+  }
 }

@@ -17,15 +17,15 @@ l'ancienne landing restant intacte.
 
 ## 2. Décisions prises
 
-| Sujet | Décision |
-|---|---|
-| Audience | Grand public d'abord. Objectif : créer un compte. La technique sert d'argument de confiance |
-| Direction artistique | "Grand Hôtel" : hôtel en coupe symétrique façon maison de poupée, dessiné en SVG. Rose poudré, bordeaux, moutarde, canard, crème, encre |
-| Ton | Franc, avec de l'humour. L'humour vient de la galère de la boîte mail, jamais du décor. L'hôtel se voit, il ne parle pas |
-| Architecture du style | Tokens partagés dans un seul fichier, lus par la landing, la moodboard et plus tard le dashboard (option A) |
-| Interrupteur | Variable d'environnement `UI_THEME` lue par le backend, renvoyée par `/api/config/status`. Pas de rebuild pour basculer |
-| Ancienne landing | Conservée telle quelle (`pages/Login.js`), servie quand `UI_THEME=classic` |
-| Assets | Tout en SVG dessiné à la main. Pas d'image générée (animations, mode nuit, poids, texte net) |
+| Sujet                 | Décision                                                                                                                                |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Audience              | Grand public d'abord. Objectif : créer un compte. La technique sert d'argument de confiance                                             |
+| Direction artistique  | "Grand Hôtel" : hôtel en coupe symétrique façon maison de poupée, dessiné en SVG. Rose poudré, bordeaux, moutarde, canard, crème, encre |
+| Ton                   | Franc, avec de l'humour. L'humour vient de la galère de la boîte mail, jamais du décor. L'hôtel se voit, il ne parle pas                |
+| Architecture du style | Tokens partagés dans un seul fichier, lus par la landing, la moodboard et plus tard le dashboard (option A)                             |
+| Interrupteur          | Variable d'environnement `UI_THEME` lue par le backend, renvoyée par `/api/config/status`. Pas de rebuild pour basculer                 |
+| Ancienne landing      | Conservée telle quelle (`pages/Login.js`), servie quand `UI_THEME=classic`                                                              |
+| Assets                | Tout en SVG dessiné à la main. Pas d'image générée (animations, mode nuit, poids, texte net)                                            |
 
 ## 3. Périmètre
 
@@ -81,26 +81,26 @@ Confinés à la classe `.theme-hotel` posée sur la racine de la landing (et plu
 dashboard), jamais sur `:root`. Débranché, le thème ne laisse aucune trace. Variante de nuit
 sous `.dark .theme-hotel`, pilotée par le réglage jour / nuit / auto existant (`ui/theme.js`).
 
-| Token | Jour | Nuit | Rôle |
-|---|---|---|---|
-| `--h-bg` | `#F6E3D9` | `#1C1220` | fond de page (rayures) |
-| `--h-bg-alt` | `#FBF1E4` | `#221620` | une section sur deux, listes |
-| `--h-surface` | `#FFFAF2` | `#2A1A24` | cartes, champs, panneaux |
-| `--h-sunk` | `#F7D6DC` | `#33202C` | survol, ligne sélectionnée |
-| `--h-pink` | `#EFB7C3` | `#5A2A3A` | avatars, étiquettes, façade |
-| `--h-text` | `#2B1B1E` | `#F3E6DA` | texte |
-| `--h-muted` | `#6E4B52` | `#BFA6A8` | texte secondaire |
-| `--h-line` | `#2B1B1E` | `#0B0609` | tous les traits |
-| `--h-hair` | encre 16 % | crème 12 % | filets fins |
-| `--h-plum` | `#7A2E3B` | `#A8455A` | action principale |
-| `--h-on-plum` | `#FBF1E4` | `#FFF4E8` | texte sur bordeaux |
-| `--h-accent` | `#7A2E3B` | `#EE9CB0` | texte d'accent (italiques, liens) |
-| `--h-mustard` | `#E3A93B` | `#F4CF6B` | badges, compteurs, étage actif, focus |
-| `--h-mustard-soft` | `#FBE8C4` | `#3A2A18` | fond des propositions |
-| `--h-teal` | `#2F6F73` | `#4F9A96` | protégé, sûr |
-| `--h-teal-soft` / `--h-teal-text` | `#D5E7E4` / `#2F6F73` | `#1E3533` / `#7CC4BF` | encadré "protégé" |
-| `--h-offset` | `#7A2E3B` | `#000000` | ombre décalée pleine |
-| `--h-pile-1` / `--h-pile-2` | `#F8ECDC` / `#F1E1CC` | `#241620` / `#1F131B` | cartes en retrait dans une pile |
+| Token                             | Jour                  | Nuit                  | Rôle                                  |
+| --------------------------------- | --------------------- | --------------------- | ------------------------------------- |
+| `--h-bg`                          | `#F6E3D9`             | `#1C1220`             | fond de page (rayures)                |
+| `--h-bg-alt`                      | `#FBF1E4`             | `#221620`             | une section sur deux, listes          |
+| `--h-surface`                     | `#FFFAF2`             | `#2A1A24`             | cartes, champs, panneaux              |
+| `--h-sunk`                        | `#F7D6DC`             | `#33202C`             | survol, ligne sélectionnée            |
+| `--h-pink`                        | `#EFB7C3`             | `#5A2A3A`             | avatars, étiquettes, façade           |
+| `--h-text`                        | `#2B1B1E`             | `#F3E6DA`             | texte                                 |
+| `--h-muted`                       | `#6E4B52`             | `#BFA6A8`             | texte secondaire                      |
+| `--h-line`                        | `#2B1B1E`             | `#0B0609`             | tous les traits                       |
+| `--h-hair`                        | encre 16 %            | crème 12 %            | filets fins                           |
+| `--h-plum`                        | `#7A2E3B`             | `#A8455A`             | action principale                     |
+| `--h-on-plum`                     | `#FBF1E4`             | `#FFF4E8`             | texte sur bordeaux                    |
+| `--h-accent`                      | `#7A2E3B`             | `#EE9CB0`             | texte d'accent (italiques, liens)     |
+| `--h-mustard`                     | `#E3A93B`             | `#F4CF6B`             | badges, compteurs, étage actif, focus |
+| `--h-mustard-soft`                | `#FBE8C4`             | `#3A2A18`             | fond des propositions                 |
+| `--h-teal`                        | `#2F6F73`             | `#4F9A96`             | protégé, sûr                          |
+| `--h-teal-soft` / `--h-teal-text` | `#D5E7E4` / `#2F6F73` | `#1E3533` / `#7CC4BF` | encadré "protégé"                     |
+| `--h-offset`                      | `#7A2E3B`             | `#000000`             | ombre décalée pleine                  |
+| `--h-pile-1` / `--h-pile-2`       | `#F8ECDC` / `#F1E1CC` | `#241620` / `#1F131B` | cartes en retrait dans une pile       |
 
 Principes : une couleur, un sens ; bordures de 1,5 px et ombres décalées pleines, aucune
 ombre floue sur l'interface, aucun dégradé ; angles droits sauf boutons d'ascenseur, badges
@@ -172,14 +172,14 @@ Tarifs absent du menu en `self-hosted`.
 
 Couloir de six portes illustrées, chacune avec son texte :
 
-| Porte | Titre | Texte | Badge |
-|---|---|---|---|
-| Panneau de direction | Les évidences n'ont pas besoin d'IA. | Vos règles passent avant le modèle. Plus rapide, et ça ne touche pas à votre quota. | Gmail |
-| Réveil | Pas maintenant. | Un e-mail disparaît et revient ce soir, demain ou ce week-end. Comme si vous l'aviez reçu à ce moment-là. | Gmail |
-| Cordon VIP | Votre mère ne sera jamais archivée. | Les expéditeurs protégés échappent à tout tri automatique. Même quand ils écrivent en majuscules. | aucun (respecté en IMAP) |
-| "Ne pas déranger" | Désabonnez-vous en un clic. | Sans chercher le lien minuscule en gris clair tout en bas du mail. | Gmail |
-| Journal et café | Un récap par jour. Pas un de plus. | Chaque matin, si vous le voulez, un e-mail résume ce qui a été trié ces sept derniers jours. | Gmail |
-| Horloge | Il repasse toutes les 30 minutes. | Activez-le une fois : les nouveaux e-mails sont relevés sans que vous ayez à ouvrir l'app. Ni à y penser. | aucun (marche aussi en IMAP) |
+| Porte                | Titre                                | Texte                                                                                                     | Badge                        |
+| -------------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| Panneau de direction | Les évidences n'ont pas besoin d'IA. | Vos règles passent avant le modèle. Plus rapide, et ça ne touche pas à votre quota.                       | Gmail                        |
+| Réveil               | Pas maintenant.                      | Un e-mail disparaît et revient ce soir, demain ou ce week-end. Comme si vous l'aviez reçu à ce moment-là. | Gmail                        |
+| Cordon VIP           | Votre mère ne sera jamais archivée.  | Les expéditeurs protégés échappent à tout tri automatique. Même quand ils écrivent en majuscules.         | aucun (respecté en IMAP)     |
+| "Ne pas déranger"    | Désabonnez-vous en un clic.          | Sans chercher le lien minuscule en gris clair tout en bas du mail.                                        | Gmail                        |
+| Journal et café      | Un récap par jour. Pas un de plus.   | Chaque matin, si vous le voulez, un e-mail résume ce qui a été trié ces sept derniers jours.              | Gmail                        |
+| Horloge              | Il repasse toutes les 30 minutes.    | Activez-le une fois : les nouveaux e-mails sont relevés sans que vous ayez à ouvrir l'app. Ni à y penser. | aucun (marche aussi en IMAP) |
 
 ### Règle d'honnêteté
 
@@ -189,8 +189,8 @@ réponse "Ça marche avec Outlook ?". Porter une fonction en IMAP, c'est retirer
 
 État sur `fbf24e1` :
 
-| Marche aussi en IMAP | Réservé à Gmail |
-|---|---|
+| Marche aussi en IMAP                                                                      | Réservé à Gmail                                                                                           |
+| ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | lecture, tri par IA, expéditeurs protégés, actions une par une, tri toutes les 30 minutes | classement (libellés), annulation, règles, report, désabonnement, récap, actions groupées, pièces jointes |
 
 Sur une instance sans Google (`isConfigured` faux), rien de ce qui dépend de Gmail n'est promis :
@@ -288,25 +288,25 @@ utilisé par les deux landings. `Login.js` garde exactement son rendu.
 
 ## 8. Fichiers
 
-| Fichier | Rôle |
-|---|---|
-| `backend/internal/config/config.go` (+ test) | `UITheme`, `UI_THEME`, validation |
-| `backend/internal/models/models.go` | champ `uiTheme` de `InstanceStatus` |
-| `backend/internal/api/handlers.go` (+ test) | variable `UITheme`, statut |
-| `backend/cmd/server/main.go` | fixe `api.UITheme` |
-| `docker-compose.yml`, `.env.example` | `UI_THEME` |
-| `frontend/src/contexts/InstanceContext.js` | expose `uiTheme` |
-| `frontend/src/lib/uiTheme.js` | thème effectif et prévisualisation |
-| `frontend/src/lib/useAuthForm.js` | logique d'authentification partagée |
-| `frontend/src/App.js` | choix de la landing sur `/`, chargement à la demande |
-| `frontend/src/pages/Login.js` | landing classique, branchée sur le hook, rendu inchangé |
-| `frontend/src/pages/HotelLanding.js` | landing "Grand Hôtel" |
-| `frontend/src/components/landing/features.js` | `GMAIL_ONLY` et le texte des fonctions |
-| `frontend/src/components/landing/*` | sections : en-tête, hall, fiche, démo, couloir, coffre, tableau à clés, tarifs, questions, sortie, rail d'ascenseur |
-| `frontend/src/ui/hotel/*` | illustrations et briques réutilisables : `Emblem`, `HotelFacade` (jour, nuit), `Door` (et ses accessoires), `Vault`, `KeyTag`, `ElevatorPanel` |
-| `frontend/src/styles/hotel.css` | tokens, classes `h-*`, animations |
-| `frontend/tailwind.config.js` | couleurs `hotel` et familles de polices |
-| `docs/design/moodboard.html` | la moodboard |
+| Fichier                                       | Rôle                                                                                                                                           |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `backend/internal/config/config.go` (+ test)  | `UITheme`, `UI_THEME`, validation                                                                                                              |
+| `backend/internal/models/models.go`           | champ `uiTheme` de `InstanceStatus`                                                                                                            |
+| `backend/internal/api/handlers.go` (+ test)   | variable `UITheme`, statut                                                                                                                     |
+| `backend/cmd/server/main.go`                  | fixe `api.UITheme`                                                                                                                             |
+| `docker-compose.yml`, `.env.example`          | `UI_THEME`                                                                                                                                     |
+| `frontend/src/contexts/InstanceContext.js`    | expose `uiTheme`                                                                                                                               |
+| `frontend/src/lib/uiTheme.js`                 | thème effectif et prévisualisation                                                                                                             |
+| `frontend/src/lib/useAuthForm.js`             | logique d'authentification partagée                                                                                                            |
+| `frontend/src/App.js`                         | choix de la landing sur `/`, chargement à la demande                                                                                           |
+| `frontend/src/pages/Login.js`                 | landing classique, branchée sur le hook, rendu inchangé                                                                                        |
+| `frontend/src/pages/HotelLanding.js`          | landing "Grand Hôtel"                                                                                                                          |
+| `frontend/src/components/landing/features.js` | `GMAIL_ONLY` et le texte des fonctions                                                                                                         |
+| `frontend/src/components/landing/*`           | sections : en-tête, hall, fiche, démo, couloir, coffre, tableau à clés, tarifs, questions, sortie, rail d'ascenseur                            |
+| `frontend/src/ui/hotel/*`                     | illustrations et briques réutilisables : `Emblem`, `HotelFacade` (jour, nuit), `Door` (et ses accessoires), `Vault`, `KeyTag`, `ElevatorPanel` |
+| `frontend/src/styles/hotel.css`               | tokens, classes `h-*`, animations                                                                                                              |
+| `frontend/tailwind.config.js`                 | couleurs `hotel` et familles de polices                                                                                                        |
+| `docs/design/moodboard.html`                  | la moodboard                                                                                                                                   |
 
 ## 9. Vérification
 

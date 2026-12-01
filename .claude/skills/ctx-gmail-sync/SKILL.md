@@ -21,6 +21,7 @@ metadata:
 The Gmail v1 integration layer: OAuth scopes and token refresh, message listing and fetching, header and MIME body parsing, the retry/backoff wrapper, label and mutation operations, the inbox upsert into MongoDB, and List-Unsubscribe handling. Use when working on: gmail, gmail api, oauth scopes, token refresh, sync inbox, messages list, messages get, messages modify, retry backoff, 429, list-unsubscribe, one-click unsubscribe, mime body, base64url, mailbox stats.
 
 **Key files:**
+
 - `backend/internal/gmail/gmail.go`
 - `backend/internal/gmail/retry.go`
 - `backend/internal/gmail/body_test.go`

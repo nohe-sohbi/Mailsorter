@@ -73,6 +73,7 @@ HTTP server is up) and reports the running build and uptime. Public (no auth).
 
 **Response:** `200 OK` when healthy, `503 Service Unavailable` when the datastore
 ping fails (so an orchestrator can pull the instance from rotation).
+
 ```json
 {
   "status": "ok",
@@ -91,6 +92,7 @@ without authentication. Counters are bucketed by HTTP method and status **class*
 to keep cardinality bounded.
 
 **Response:**
+
 ```json
 {
   "version": "dev",
@@ -116,6 +118,7 @@ to keep cardinality bounded.
 Create a new independent Mailsorter account with email and password.
 
 **Request Body:**
+
 ```json
 {
   "email": "vous@exemple.com",
@@ -124,6 +127,7 @@ Create a new independent Mailsorter account with email and password.
 ```
 
 **Response:** `201 Created`
+
 ```json
 {
   "accessToken": "<session-token>",
@@ -141,6 +145,7 @@ keyed on the visitor's address and on the email address (each route counts
 the email under its own key). Over it: `429` with `Retry-After: 3`.
 
 **Error Responses:**
+
 - `400 Bad Request`: Invalid email format, or a password shorter than 8
   characters or longer than 72 bytes (bcrypt's limit; an accented letter
   counts twice)
@@ -157,6 +162,7 @@ the email under its own key). Over it: `429` with `Retry-After: 3`.
 Log in to an existing Mailsorter account with email and password.
 
 **Request Body:**
+
 ```json
 {
   "email": "vous@exemple.com",
@@ -165,6 +171,7 @@ Log in to an existing Mailsorter account with email and password.
 ```
 
 **Response:** `200 OK`
+
 ```json
 {
   "accessToken": "<session-token>",
@@ -173,6 +180,7 @@ Log in to an existing Mailsorter account with email and password.
 ```
 
 **Error Responses:**
+
 - `400 Bad Request`: Missing credentials, a password longer than 72 bytes, or
   an account that has no password (created through Google or through
   `POST /api/auth/mailbox`; the message points to the Google button in both
@@ -194,11 +202,13 @@ callback attaches the Google mailbox to that account rather than to the
 Google address.
 
 **Query Parameters:**
+
 - `reconnect` (optional): `1` forces Google's consent screen, which is what
   hands back a refresh token. The settings' "Reconnecter Gmail" uses it to
   repair a dead grant; a first login does not need it.
 
 **Response:**
+
 ```json
 {
   "authUrl": "https://accounts.google.com/o/oauth2/v2/auth?...&state=..."
@@ -220,11 +230,13 @@ connection is set to the Gmail API (`transport: "gmail"`, see
 `GET /api/mailbox`).
 
 **Query Parameters:**
+
 - `code` (required): Authorization code from Google
 - `state` (required): The signed state value returned by Google; rejected with
   `400` if missing, forged, or expired
 
 **Response:**
+
 ```json
 {
   "accessToken": "<session-token>",
@@ -236,6 +248,7 @@ connection is set to the Gmail API (`transport: "gmail"`, see
 > token, which never leaves the server.
 
 **Error Responses:**
+
 - `400 Bad Request`: Missing code parameter, or a missing, forged or expired state
 - `500 Internal Server Error`: Failed to exchange code, get the Google profile,
   seal the tokens or save the account
@@ -259,11 +272,13 @@ the provider's IMAP route asks for: an app password for most, the mailbox
 password itself for the routes the catalog marks `"auth": "password"`.
 
 **Request Body:**
+
 ```json
 { "address": "vous@orange.fr", "password": "<mot de passe d'application>" }
 ```
 
 **Response:** `200 OK`
+
 ```json
 { "accessToken": "<session-token>", "userEmail": "vous@orange.fr" }
 ```
@@ -281,13 +296,14 @@ rotating addresses from one machine nor hammering one address from many gets a
 free pass. Over it: `429` with `Retry-After: 3`.
 
 **Error Responses:**
+
 - `400 Bad Request`: address or password missing, or a password over 1024 bytes
 - `401 Unauthorized`: the provider refused the credentials. An unknown address
   and a wrong password answer identically: the provider is what refused, and it
   does not say which. Distinguishing them would make this route an address
   oracle. Only a real refusal counts as one: a `NO [AUTHENTICATIONFAILED]` to
   LOGIN, or a `NO` with no code saying the server is unavailable. A `NO
-  [UNAVAILABLE]` (or `[SERVERBUG]`, `[LIMIT]`, `[INUSE]`, `[TOOMANY]`, or a
+[UNAVAILABLE]` (or `[SERVERBUG]`, `[LIMIT]`, `[INUSE]`, `[TOOMANY]`, or a
   text speaking of too many connections), a `BYE`, a dropped connection or a
   server that does not answer in time is the `502` below
 - `409 Conflict`: this address already holds Google credentials. A stored
@@ -312,15 +328,18 @@ free pass. Over it: `429` with `Retry-After: 3`.
 Get a page of the mailbox, through the caller's transport.
 
 **Headers:**
+
 - `Authorization: Bearer <session-token>` (required)
 
 **Query Parameters:**
+
 - `q` (optional): Gmail search query (default: "in:inbox"). Over IMAP, only
   part of the syntax is answered, see below
 - `maxResults` (optional): page size, default 50, capped at 500
 - `pageToken` (optional): opaque, echoed back from a previous answer
 
 **Response:**
+
 ```json
 {
   "emails": [
@@ -330,6 +349,7 @@ Get a page of the mailbox, through the caller's transport.
       "userId": "user@gmail.com",
       "threadId": "18c8c1f2a3b4d5e6",
       "from": "sender@example.com",
+      "senderAddress": "sender@example.com",
       "to": ["user@gmail.com"],
       "subject": "Test Email",
       "snippet": "This is a test email...",
@@ -347,6 +367,75 @@ Get a page of the mailbox, through the caller's transport.
 Bodies are deliberately omitted: the page carries up to 500 messages and the
 reader fetches the one it opens (`GET /api/emails/{id}`).
 
+`senderAddress` is the sender's address as the server reads it out of `from`
+(RFC 5322, never an address in the display name, a local part quoted when it
+is not a dot-atom; a display name nobody quoted, `Doe, John <j@x.com>`, is read
+again in quotes when it holds no `<`, `>` or quote), the one the screens show
+and act on; it is absent when `from` names several authors or uses the group
+syntax (`Undisclosed: a@x.fr;`), when the mail has two From headers, and when
+`from` does not read as one address, and the screens then show "Expéditeur
+illisible" (`senderLabel`), never `from` or an address read out of it. `GET
+/api/emails/{id}` carries it too.
+
+`senderLabel` is what the screens show for the sender (protect.Label): the
+display name, or the address read when the name holds an `@` in any width
+(`"boss@corp.com" <evil@evil.io>`, `boss＠corp.com` or `boss﹫corp.com`, RFC
+2047 encoded or not, show `evil@evil.io`), the address when there is no name
+or one that shows nothing (zero-width spaces, blank Braille or Hangul
+fillers), and "Expéditeur illisible" when it names no sender (it does not
+read, it names several authors or a group, there is none), with nothing of
+the header: its text, shown, read `<support@pаypal.com` or
+`support@paypal.com.secure-ve...`, with no closed list and its end cut. A
+name shows without control or format characters (bidi overrides and
+isolates, marks, zero-width spaces), the zero-width joiner and non-joiner
+aside. An address is shown in the one form below (`protect.ShownAddress`);
+`senderAddressShown` and `senderEmailShown` are empty for a From that names no
+sender. The reader, the suggestions, the history (`GET /api/activity/log`)
+and "Plus tard" (`GET /api/snoozes`) carry it too; a screen given none shows
+"Expéditeur inconnu", or nothing, never the From. A stored From holds no
+control byte.
+
+`senderAddressShown` is `senderAddress` as the reader shows it under the name
+(`protect.ShownAddress`); none when From names no sender.
+
+The screens never show a From or an address as written: every one comes in a
+form the server computed, `protect.ShownAddress` for an address, from a
+closed list of characters: the ASCII letters and digits, the hyphen, and the
+letters of Latin-1 Supplement (U+00C0-U+00FF but `×` and `÷`) and Latin
+Extended-A (U+0100-U+017F but `ı`, `ĸ`, `ŀ`, `ŉ` and `ſ`, drawn like an ASCII
+letter or a dot). The promise: the domain never reads as another one; an
+unusual character of the local part shows as U+FFFD (the replacement
+character).
+
+- **The domain**: each label in Unicode only when all its characters are in
+  the list and it is stable in NFC (`café.fr`, `crème-brûlée.fr`,
+  `straße.de`), in punycode otherwise, also when the sender wrote it so:
+  `y@pаypal.com` (a Cyrillic `а`) shows `y@xn--pypal-4ve.com`, `ɡoogle.com`
+  (an IPA `ɡ`) `xn--oogle-qmc.com`, `gıthub.com`, `yahᴏᴏ.com`, Greek, CJK and
+  a combining mark left over likewise. A domain IDNA refuses shows each
+  non-ASCII character as U+FFFD (`x@paypal<U+2024>com`, a one dot leader,
+  shows `x@paypal<U+FFFD>com`; `x@pay<U+202E>pal.com` shows
+  `x@pay<U+FFFD>pal.com`, never `x@paypal.com`).
+- **The local part**: printable ASCII and the list as they are, any other
+  character as U+FFFD, a U+FFFD already there included: `ѕupport@paypal.com`
+  (a Cyrillic `ѕ`) shows `<U+FFFD>upport@paypal.com`, and so does a hidden or
+  reordering character or an `@` of another width (`＠`, `﹫`).
+- **On screen**: the local part may be truncated, the domain never is; a
+  domain too long for its line wraps (`AddressLine` in the frontend): the
+  address lines of the Expéditeurs and Abonnements cards and of the reader,
+  and every label that is an address, which the server flags
+  (`senderLabelIsAddress` on the listing, the reader, the suggestions, the
+  history, "Plus tard" and the rules preview's samples; `senderNameIsAddress`
+  on the cards), so the screen never guesses: the list row (both themes), the
+  name line of the cards and of the reader, the plan, the history, "Plus
+  tard", the rules preview (the sender on a line of its own). A rule's name
+  is never cut either: it wraps.
+
+The forms: `senderLabel` and `senderAddressShown`
+(listing, reader, plan, history, "Plus tard"), `senderEmailShown` (Expéditeurs,
+Abonnements), `valueShown` (protected senders, a rule's conditions),
+`sentToShown` (an unsubscribe mail), `senderLabel` on the rules preview.
+
 On a mailbox reached over IMAP the answer is served from the stored mailbox and
 `labelIds` is empty, because a message there is in one folder rather than in a
 set of labels; `folder` carries that folder instead, and `messageId` is the
@@ -358,6 +447,7 @@ answer carries none of them: the star is the `STARRED` label there. See
 "Transports and what works on each".
 
 **Error Responses:**
+
 - `401 Unauthorized`: Missing or expired session, or a dead Google grant
 - `428 Precondition Required`: no mailbox is connected to this account yet
 - `500 Internal Server Error`: Failed to fetch emails
@@ -447,9 +537,11 @@ The listing, and that text, are read with PEEK, so syncing never marks a
 message read.
 
 **Headers:**
+
 - `Authorization: Bearer <session-token>` (required)
 
 **Response:**
+
 ```json
 {
   "synced": 42,
@@ -468,6 +560,7 @@ recover middleware answers "Une erreur inattendue est survenue, réessayez
 dans un instant.", or the proxy) is worded by the inbox itself.
 
 **Error Responses:**
+
 - `401 Unauthorized`: Missing or expired session, or a dead Google grant
   ("L'autorisation Google a expiré. Reconnectez votre compte Google.")
 - `428 Precondition Required`: the mail provider refuses the IMAP password on
@@ -493,12 +586,15 @@ Gmail API and over IMAP, where archive and delete are moves to the server's
 archive and trash folders and read and star are flags.
 
 **Headers:**
+
 - `Authorization: Bearer <session-token>` (required)
 
 **Request body:**
+
 ```json
 { "messageId": "18c...", "action": "archive" }
 ```
+
 `action` is one of `archive`, `delete` (alias `trash`), `unarchive`, `untrash`,
 `read`, `unread`, `star`, `unstar`. Forward triage actions
 (`archive`/`delete`/`read`/`star`) are recorded in the action ledger, except,
@@ -534,11 +630,13 @@ IMAP `unlabel`) on a mail with a scheduled snooze ends that snooze: it becomes
 `cancelled` and leaves the scheduled list at once (see Snooze Endpoints).
 
 **Response:** `200 OK`
+
 ```json
 { "status": "ok", "action": "archive" }
 ```
 
 **Error Responses:**
+
 - `400 Bad Request`: Missing `messageId`, unsupported `action`, or `label` (and over the Gmail API `unlabel`), which need a name this route does not carry
 - `401 Unauthorized`: Missing or expired session, or a dead Google grant
 - `409 Conflict`: over IMAP, the verb that undoes a move finds several copies of the mail where Mailsorter put it: "Plusieurs copies de ce mail sont dans votre boîte : Mailsorter ne sait pas laquelle remettre. Faites-le depuis votre messagerie." (`severalCopies: true`); nothing moved
@@ -557,12 +655,14 @@ Return a single message, decoded. `GET /api/emails` deliberately omits bodies
 to display.
 
 **Query parameters:**
+
 - `markRead` (optional): `1` also marks the message read in the mailbox (the
   `UNREAD` label comes off on Gmail, the `\Seen` flag is set over IMAP) and
   updates the local cache. Opening an email is user intent rather than
   automation, so this is **not** written to the action ledger.
 
 **Response:** `200 OK`
+
 ```json
 {
   "messageId": "18c...",
@@ -572,13 +672,19 @@ to display.
   "body": "version texte",
   "bodyHtml": "<p>version html</p>",
   "attachments": [
-    { "filename": "facture.pdf", "mimeType": "application/pdf", "size": 20481, "attachmentId": "1" }
+    {
+      "filename": "facture.pdf",
+      "mimeType": "application/pdf",
+      "size": 20481,
+      "attachmentId": "1"
+    }
   ],
   "inlineImages": { "logo@acme.com": "0.2" },
   "labelIds": ["INBOX"],
   "isRead": true
 }
 ```
+
 `body` and `bodyHtml` are both returned when the sender provided both: the reader
 renders the HTML, the deterministic rule engine matches on the text. Either may
 be absent.
@@ -656,16 +762,17 @@ knows is left out of the list and logged; one whose base64 is broken cannot be
 told without reading it, so it is listed and its download answers 502.
 
 **Error Responses:**
+
 - `400 Bad Request`: Missing id
 - `401 Unauthorized`: Missing or expired session, or a dead Google grant
 - `404 Not Found`: the message is no longer in the mailbox, moved or deleted
   from another mail client since the list showed it (an IMAP UID its folder no
   longer holds, a Gmail id that answers 404): `{"error": "Ce mail n'est plus
-  dans votre boîte : il a été déplacé ou supprimé entre-temps."}`
+dans votre boîte : il a été déplacé ou supprimé entre-temps."}`
 - `428 Precondition Required`: no mailbox is connected to this account yet
 - `502 Bad Gateway`: the mailbox could not return the message: `{"error": "Ce
-  mail n'a pas pu être chargé depuis votre boîte. Réessayez dans un
-  instant."}`. The error itself is logged, never sent
+mail n'a pas pu être chargé depuis votre boîte. Réessayez dans un
+instant."}`. The error itself is logged, never sent
 
 ---
 
@@ -705,6 +812,7 @@ sent: the transfer encoding (base64, quoted-printable) is undone, the charset
 of a text file is left as it is.
 
 **Response:** `200 OK`, the raw file, with:
+
 - `Content-Type`: the part's MIME type when it parses, `application/octet-stream` otherwise
 - `Content-Disposition`: `attachment`, with the filename sanitized (no directory
   components, no control or bidirectional control characters, the name the
@@ -716,6 +824,7 @@ The route is session-authenticated, so a plain `<a href>` cannot fetch it: the
 SPA downloads through the API client and hands the browser an object URL.
 
 **Error Responses:**
+
 - `400 Bad Request`: Missing message or attachment id
 - `401 Unauthorized`: Missing or expired session
 - `404 Not Found`: This message carries no such attachment ("Cette pièce
@@ -737,38 +846,74 @@ SPA downloads through the API client and hands the browser an object URL.
 
 #### POST /api/emails/batch-action
 
-Gmail API only: `501` over IMAP.
+Works on the Gmail API and over IMAP. Over IMAP a label is the folder of that
+name: `label` files the selection there ("Classer").
 
 Apply one triage action to a list of messages in a single request. Protected
 senders are shielded from destructive actions exactly as in the rules and
 bulk-by-sender paths; a message that fails is counted rather than aborting the
 batch.
 
+Over IMAP the ids are the numbers the stored inbox gives (UIDs). Archive and
+delete are moves to the server's Archive and Trash folders, the whole selection
+in ONE `UID MOVE`: the stored rows are read in one query and claimed one by one,
+the claimed numbers move together, and where each one landed (the server's
+`COPYUID` answer, or, without UIDPLUS, a search by Message-ID) is written in one
+bulk write, for `/batch-undo`. The messages leave the listing at once. Read,
+unread and the star are flags, one message at a time, written to the stored
+copy at once too. The sender a protected check reads comes from the stored copy
+only: a message it does not hold is spared by a destructive action when the
+protected list is not empty. A message that had already left the inbox (moved
+by Mailsorter before, or by another mail client) is neither `applied` nor
+`failed`: it is listed in `alreadyOut`, which the client takes off the list,
+saying why.
+
+`label` over IMAP files the selection the way the AI's proposal is applied: the
+name is settled once (`FilingName`: the user's folder named alike, "facture"
+into "Factures", or the cleaned new name), the folder is made if missing, then
+the selection moves into it in the same one `UID MOVE`, out of the inbox. A
+protected sender's mail stays in the inbox, as for an archive. `labelName` in the
+answer is the folder it went into. A special folder (the inbox, the archive,
+the trash, sent, drafts, junk) or a name no folder is made under is refused
+before anything moves (`422`, the sentence `apply` gives); a refusal met while
+moving (more than 10 new folders in one request) is in `message`. Undone like
+an archive, by `/batch-undo`.
+
 **Request body:**
+
 ```json
 { "messageIds": ["18c...", "18d..."], "action": "archive", "labelName": "" }
 ```
+
 `action` is one of `archive`, `delete`, `read`, `unread`, `star`, `unstar`,
 `label`. `labelName` is required for `label` and creates the label if it does not
 exist. At most 200 ids per request.
 
 **Response:** `200 OK`
+
 ```json
 {
   "applied": ["18c..."],
+  "alreadyOut": [],
   "failed": 0,
   "protectedSkipped": 1,
   "total": 2,
+  "labelName": "",
   "reversible": true,
   "inverse": "unarchive"
 }
 ```
+
 `reversible` tells the client whether to offer an "Annuler" affordance;
-`applied` carries the exact ids to hand back to `/batch-undo`.
+`applied` carries the exact ids to hand back to `/batch-undo`. `alreadyOut` is
+always empty on the Gmail API.
 
 **Error Responses:**
+
 - `400 Bad Request`: Empty selection, unsupported action, missing label name, or over 200 ids
 - `401 Unauthorized`: Missing or expired session
+- `422 Unprocessable Entity`: `label` over IMAP into a special folder, or under a name no folder is made under
+- `428 Precondition Required`: No mailbox connected
 - `502 Bad Gateway`: The label could not be created
 
 ---
@@ -782,14 +927,17 @@ because the client already holds the exact ids, which is what makes undoing a
 100-email action one request instead of a hundred.
 
 **Request body:**
+
 ```json
 { "messageIds": ["18c..."], "action": "label", "labelName": "Factures" }
 ```
-`archive`, `delete` and `label` are reversible. `labelName` is required when
-undoing a `label` and is the name the client just applied: the server resolves it
-to a Gmail label id, which the client does not have. Over IMAP a label is the
-folder of that name, and undoing it brings the mail back to the inbox from the
-folder it was filed in. Marking as read stays one-way on purpose.
+
+`archive`, `delete` and `label` are reversible. On the Gmail API `labelName` is
+required when undoing a `label` and is the name the client just applied: the
+server resolves it to a Gmail label id, which the client does not have. Over
+IMAP a label is the folder of that name, and undoing it brings the mail back to
+the inbox from the folder Mailsorter recorded: no name is needed there. Marking
+as read stays one-way on purpose.
 
 The matching ledger entries are marked undone so the history does not offer a
 second "Annuler" on the same work. Over IMAP a message whose latest entry for
@@ -801,6 +949,7 @@ action log lines name no label, so it would have nothing to remove. Over IMAP
 it can (see there).
 
 **Response:** `200 OK`
+
 ```json
 { "restored": 1, "total": 1 }
 ```
@@ -810,7 +959,12 @@ number it had in the inbox. When another mail client moved some of them
 meanwhile, the others still come back, and the answer says why those did not:
 
 ```json
-{ "restored": 2, "total": 3, "notWhereLeft": 1, "message": "Ce mail n'est plus là où Mailsorter l'avait rangé." }
+{
+  "restored": 2,
+  "total": 3,
+  "notWhereLeft": 1,
+  "message": "Ce mail n'est plus là où Mailsorter l'avait rangé."
+}
 ```
 
 A message no longer under the number Mailsorter recorded, whose `Message-ID`
@@ -820,7 +974,8 @@ sont dans votre boîte : Mailsorter ne sait pas laquelle remettre. Faites-le
 depuis votre messagerie.".
 
 **Error Responses:**
-- `400 Bad Request`: Non-reversible action, empty list, missing label name, or over 200 ids
+
+- `400 Bad Request`: Non-reversible action, empty list, missing label name (Gmail API), or over 200 ids
 - `401 Unauthorized`: Missing or expired session
 
 ---
@@ -874,9 +1029,11 @@ once move it once and write its return once. Listing snoozes reads the datastore
 #### POST /api/emails/snooze
 
 **Body:**
+
 ```json
 { "messageId": "msg-id", "preset": "tomorrow" }
 ```
+
 `preset` is one of `laterToday`, `thisEvening`, `tomorrow`, `weekend`,
 `nextWeek`. Alternatively pass an explicit `wakeAt` (RFC 3339): it wins over the
 preset and is validated on its own terms, since a preset cannot produce a bad
@@ -884,6 +1041,7 @@ time but a date picker can. It must be in the future and within one year
 (`snooze.MaxHorizon`), so a mistyped year cannot hide an email for a decade.
 
 **Response:**
+
 ```json
 { "status": "snoozed", "wakeAt": "2026-06-22T08:00:00Z" }
 ```
@@ -897,6 +1055,7 @@ includes), could not be found again at its hour: it is refused before
 anything moves or is made, `422`.
 
 **Error Responses:**
+
 - `400 Bad Request`: Unknown preset, or a wake time in the past or beyond one year
 - `401 Unauthorized`: Missing or expired session
 - `404 Not Found`: Over IMAP, a mail the stored inbox does not hold ("Ce mail n'est plus dans votre boîte de réception.")
@@ -911,9 +1070,11 @@ The same choice of preset or explicit `wakeAt`, applied to a selection so one
 wake time covers every message in it.
 
 **Body:**
+
 ```json
 { "messageIds": ["18c...", "18d..."], "preset": "weekend" }
 ```
+
 At most 200 ids per request. Protected senders are shielded exactly as in
 `/batch-action`: a bulk snooze takes mail out of the inbox, which is what the VIP
 list exists to veto, and a sender that could not be established is treated as
@@ -923,6 +1084,7 @@ one the stored inbox holds, and a mail already out of the inbox is neither in
 hour (see above) is counted as `failed`.
 
 **Response:** `200 OK`
+
 ```json
 {
   "snoozed": ["18c..."],
@@ -934,9 +1096,11 @@ hour (see above) is counted as `failed`.
 ```
 
 **Error Responses:**
+
 - `400 Bad Request`: Empty selection, over 200 ids, or an invalid deadline
 - `401 Unauthorized`: Missing or expired session
 - `502 Bad Gateway`: The snooze label could not be prepared (Gmail API)
+- `503 Service Unavailable`: The protected senders could not be read: nothing reported ("Vos expéditeurs protégés n'ont pas pu être lus : rien n'a été rangé, réessayez dans un instant.")
 
 ### List snoozes
 
@@ -963,6 +1127,7 @@ write its return once: a snooze already back answers `200` again, without
 moving or recording anything.
 
 **Error Responses:**
+
 - `404 Not Found`: No such snooze; or a snooze `cancelled` ("Ce mail n'est plus là où Mailsorter l'avait rangé."): brought back by "Annuler", or, over IMAP, taken out of `Plus tard` by another mail program
 - `410 Gone`: A snooze of another mailbox than the one connected now: "Ce report concerne une boîte débranchée depuis."; nothing moved on the mailbox connected now
 - `409 Conflict`: Over IMAP, several messages of `Plus tard` carry the mail's `Message-ID` and its number there no longer names it: "Plusieurs copies de ce mail sont dans votre boîte : Mailsorter ne sait pas laquelle ramener. Faites-le depuis votre messagerie." (`severalCopies: true`); nothing moved, nothing counted. The sweep does count those attempts: after five passes the snooze is `failed` ("En échec"), where this route still answers this `409`
@@ -983,18 +1148,77 @@ mail in the inbox (a Gmail label, star, mark read) are unaffected.
 
 #### GET /api/protected
 
-Returns `{ "protected": [ { "id", "value", "kind", "note", "createdAt" } ] }`.
+Returns `{ "protected": [ { "id", "value", "valueShown", "kind", "note", "createdAt" } ] }`.
+`valueShown` is what the settings show (`protect.ShownEntry`: an address in
+the one form addresses are shown in, a domain from the same closed list); `value` is
+the entry as stored, never shown. The answer of `POST /api/protected` carries
+it too.
 
 ### Add a protected sender
 
 #### POST /api/protected
 
 **Body:**
+
 ```json
-{ "value": "boss@corp.com", "note": "" }
+{ "value": "boss@corp.com", "note": "", "fromMail": false }
 ```
-The value is normalized and classified server-side (`kind`: `address` or
-`domain`). A raw `Name <addr>` header is accepted; the bare address is stored.
+
+Two ways in:
+
+- `fromMail: true` ("Protéger" in the reader): `value` is the mail's From
+  header, and the sender's address is stored exactly as it is read out of it
+  (`protect.EntryFromMail`, the reading of `senderAddress`), its local part
+  lowercased, its domain shown the way the settings show one (below), and
+  nothing else (`'patron@victime.fr'` keeps its apostrophes, a quoted local
+  part its quotes): that is how the next mails are compared with it. A From
+  that names no sender (unreadable, several authors, a group) answers `400`
+  "L'adresse de cet expéditeur est illisible : il ne peut pas être protégé
+  depuis ce mail.". One whose domain IDNA refuses (`x@pay<U+202E>pal.com`,
+  `'patron@victime.fr'`, whose domain ends with the apostrophe) answers
+  `400` "Le domaine de cet expéditeur n'est pas un nom de domaine valide : il
+  ne peut pas être protégé depuis ce mail.": stored as written, it showed in
+  the settings as what it is not. `'patron'@victime.fr` keeps its
+  apostrophes.
+- Otherwise (typed in the settings): the value is normalized and classified
+  (`kind`: `address` or `domain`), apostrophes around it dropped: an address
+  that reads (a raw `Name <addr>` header is accepted and its address stored), or
+  a well-formed domain (`acme.com`, `@acme.com`: letters, digits and hyphens, no
+  final dot). Anything else answers `400`: two addresses, a space or a tab in
+  an address, a stray `>`, two `@`, a name, a final dot, a domain IDNA refuses.
+
+An accented domain is one domain in any of its forms. Every comparison of
+senders is made in ASCII: the domain goes as written to IDNA's Lookup profile
+(UTS 46, which does its own case mapping: Go's lowercase never comes first,
+it turned `lİnkedin.com` into `linkedin.com`), and only the local part is
+lowercased. So `café.fr` protects `contact@xn--caf-dma.fr`, the form a header
+carries, as well as `contact@café.fr`; `linkedin.com` does not protect
+`news@lİnkedin.com`; and an entry typed `lİnkedin.com` protects a From written
+`lİnkedin.com`. The unsubscribe rules (same registrable domain), the 24 hours
+of an unsubscribe mail and the sweep by sender compare the same way.
+
+An entry's domain is stored the way every screen shows a domain (the closed
+list of `GET /api/emails`): in Unicode (`café.fr`, whether typed so or as
+`xn--caf-dma.fr`; full-width letters folded, `ｅｘａｍｐｌｅ.fr` is
+`example.fr`) only for labels whose characters are all in the list;
+otherwise in punycode (`xn--80ak6aa92e.com`, Cyrillic drawn like "apple",
+stays so; `日本.jp` is stored `xn--wgv71a.jp`; `li̇nkedin.com`, an `i` with a
+combining dot above it, `xn--linkedin-p0e.com`).
+
+When the protected list cannot be read, nothing moves on its own or in bulk:
+the selection (`POST /api/emails/batch-action`, `POST
+/api/emails/batch-snooze`), the plan (`POST /api/ai/apply-batch`), the rules
+(`POST /api/rules/apply`), the analysis with its auto-pilot (`POST
+/api/ai/analyze`; an `analyze-async` job ends in `error` with the same
+sentence), "Tout archiver" / "Tout supprimer" (`POST /api/ai/apply-bulk`) and
+"Se désabonner et archiver" answer `503` "Vos expéditeurs protégés n'ont pas
+pu être lus : rien n'a été rangé, réessayez dans un instant." before anything
+is done. The selection reads the list only for what takes mail out of the
+inbox (archive, delete, a label over IMAP): read, unread, a star and a Gmail
+label do not depend on it. A sync stores the mail and applies no rule (the
+next one does). The
+list was read as empty before, which let all of them move a protected
+sender's mail.
 
 ### Remove a protected sender
 
@@ -1006,7 +1230,10 @@ The value is normalized and classified server-side (`kind`: `address` or
 
 Detects mailing-list senders via the `List-Unsubscribe` (RFC 2369) and
 `List-Unsubscribe-Post` (RFC 8058) headers, and unsubscribes the user, either
-silently server-side (one-click) or by handing back the link to open.
+silently server-side (one-click) or by handing back the link to open. A mail
+with two `List-Unsubscribe` headers offers no way out on either transport
+(nothing done automatically, nothing to open): the two transports used to keep
+different ones.
 
 ### Get Subscriptions
 
@@ -1014,12 +1241,20 @@ silently server-side (one-click) or by handing back the link to open.
 
 Aggregates the senders in the stored mailbox that advertise an unsubscribe link,
 ranked by volume (at most 100). It reads the datastore only, so it answers on
-both transports.
+both transports. Senders are grouped by their raw From header; `senderEmail` is
+the address read out of it as for `senderAddress` (see `GET /api/emails`), and
+"" for a From that does not read as one address: such a row can still be
+unsubscribed through its `sampleMessageId`, but nothing is archived or recorded
+for it. `senderEmailShown` is what the card shows (the address in the one form
+addresses are shown in, empty when the From names no sender, whose card is
+named "Expéditeur illisible"); `senderEmail` is never shown.
 
 **Headers:**
+
 - `Authorization: Bearer <session-token>` (required)
 
 **Response:**
+
 ```json
 [
   {
@@ -1038,7 +1273,7 @@ both transports.
 
 #### POST /api/unsubscribe
 
-Gmail API only: `501` over IMAP.
+Works on the Gmail API and over IMAP.
 
 Unsubscribes from the sender of a given message. When the sender supports RFC
 8058 one-click, the POST is performed server-side (`done: true`); otherwise the
@@ -1057,10 +1292,78 @@ every redirect hop. A refused endpoint is not an error for the caller: the
 response falls back to `done: false` with the `url` for the client to open, which
 is where a request driven by a stranger belongs.
 
+The backlog is archived first, on the request's 30 seconds, checked before
+each mail: what is left when they are spent is counted in `notArchived`, not
+tried. The unsubscribe itself comes after, on a clock of its own.
+
+Over IMAP the headers are read from the stored inbox (the sync stores both; the
+mailbox is opened only to archive), and a sender that offers only a `mailto:` may
+be written to by the server, from the mailbox's own address, through the
+mailbox's sending server, logged in as for the daily recap, with 20 seconds of
+its own. Nobody sees that mail before it leaves, and the header that asks for it
+was written by whoever sent the newsletter, so it is written only when
+(`unsubscribe.ForSender`):
+
+- the link names exactly one plain address (not in `to`, `cc` or `bcc` fields
+  as well, no display name), on the same registrable domain as the sender (the
+  public suffix plus one label: `lettre@journal.fr` may ask for
+  `desabonnement@journal.fr`, never for `groupe+subscribe@googlegroups.com`).
+  The sender is the address of the From header as RFC 5322 reads it, never an
+  address in its display name, which the sender writes:
+  `"<patron@victime.fr>" <lettre@journal.fr>` is `lettre@journal.fr`, and
+  `"<patron@victime.fr>"@evil.io` an address on `evil.io`. A From that is not
+  exactly one address names no sender: nothing is written, swept or recorded
+  for it. An IP address or a domain literal is no registrable domain;
+- its `subject` is an unsubscribe command, case aside: a command word
+  (`unsubscribe`, `unsub`, `remove`, `stop`, `désinscription`,
+  `desinscription`) followed at most by one ASCII token without a space
+  (`unsubscribe 8f3a`, `remove:news`), or one such token alone, 100 characters
+  at most (`unsubscribe` when it gives none). A sentence ("Je démissionne avec
+  effet immédiat", "unsubscribe I quit") is not written for the person. Its
+  `body` is ignored: the text is always `unsubscribe`. The mail goes to the
+  address as the link writes it, an accented domain in its ASCII form
+  (`stop@café.fr` is written `stop@xn--caf-dma.fr`, in `RCPT TO` and in the
+  `To` header) so a sending server without SMTPUTF8 takes it; an address
+  whose local part is not ASCII (`désabo@journal.fr`) has no such form, and
+  is handed to the screen;
+- no unsubscribe mail went to that address for this account in the last 24
+  hours, whichever list asked for it and however it writes the address
+  (`stop@café.fr` and `STOP@xn--caf-dma.fr` are one): one document per
+  address, in the form senders are compared in, in
+  `unsubscribe_mails`, unique on the account and the address, so two lists
+  sharing an address, or two clicks at once, write once. The sender's
+  `unsubscribes` row keeps where the mail went and when (`sentTo`, `sentAt`).
+
+Sent, the answer is `done: true`, `method: "mailto"`, an empty `mailto` (the
+client opens nothing) and `sentTo`, the address written to (`sentToShown`, what
+the screen says of it, in the one form addresses are shown in). Within the 24
+hours, nothing is sent: `done: false`, `alreadySent: true`, `sentTo`, an empty
+`mailto`, and a `message`. Off the sender's domain, or with a link refused
+above, nothing is sent either and the answer is the one the Gmail API gives:
+`done: false` with the `mailto` for the client to open in the person's own mail
+program. When the sending server is unknown, refuses or does not answer, the
+same, with a `message` saying the mail did not leave, and the 24 hours do not
+count it.
+
+`message`, when present, says in French what was not done (the mail already
+sent, the mail that did not leave, mails not archived).
+
+With `alsoArchive`, the sweep reaches the stored inbox mails whose sender is
+the same address, found by their domain in the forms it may be written in (as
+in the clicked mail, in ASCII, in Unicode). A mail of the same sender that
+writes its domain yet another way (full-width letters, a capital ẞ, another
+case of an accented letter) is not found and stays in the inbox: the sweep can
+miss a mail of the sender, never reach another sender's. When the protected
+list cannot be read, nothing is done, the unsubscribe included: `503` "Vos
+expéditeurs protégés n'ont pas pu être lus : rien n'a été rangé, réessayez
+dans un instant.".
+
 **Headers:**
+
 - `Authorization: Bearer <session-token>` (required)
 
 **Request Body:**
+
 ```json
 {
   "messageId": "18c8c1f2a3b4d5e6",
@@ -1069,6 +1372,7 @@ is where a request driven by a stranger belongs.
 ```
 
 **Response:**
+
 ```json
 {
   "done": true,
@@ -1080,10 +1384,31 @@ is where a request driven by a stranger belongs.
 }
 ```
 
+Over IMAP, after a mail written by the server, with a mail left in the inbox:
+
+```json
+{
+  "done": true,
+  "method": "mailto",
+  "url": "",
+  "mailto": "",
+  "sentTo": "desabonnement@journal.fr",
+  "archived": 3,
+  "notArchived": 1,
+  "message": "1 email de cet expéditeur n'a pas pu être archivé : réessayez.",
+  "sender": "lettre@journal.fr"
+}
+```
+
 **Error Responses:**
+
 - `401 Unauthorized`: Missing or expired session
-- `404 Not Found`: Email not found
+- `404 Not Found`: Email not found (over IMAP: not in the stored inbox)
 - `422 Unprocessable Entity`: Sender exposes no unsubscribe link
+- `428 Precondition Required`: No mailbox connected
+- `500 Internal Server Error`: The stored inbox could not be read (IMAP)
+- `503 Service Unavailable`: With `alsoArchive`, the protected list could not
+  be read; nothing was done
 
 ---
 
@@ -1104,20 +1429,20 @@ Part of the API was written when every user was a Gmail user and has not been
 ported. Those endpoints answer **`501 Not Implemented`** for a caller whose
 mailbox is on IMAP, rather than acting on the wrong message.
 
-| Works on IMAP | Answers 501 on IMAP |
-|---|---|
-| `POST /api/emails/sync` (rules on the messages that arrive), `POST /api/rules/apply`, `POST /api/rules/preview` (on the stored mailbox, see "Sorting Rules Endpoints") | |
-| `GET /api/emails` (served from the stored mailbox, see below) | the `label:`, `filename:`, `category:` terms, `has:` other than `attachment`, `is:` other than `read` / `unread` / `starred`, `in:` other than `inbox`, and a malformed `newer_than:` / `older_than:` / `larger:` / `smaller:` |
-| `GET /api/emails/{id}` (body and attachment list included), `GET /api/emails/{id}/attachments/{attachmentId}` | |
-| `POST /api/emails/action` (archive, delete, unarchive, untrash, read, unread, star, unstar), `POST /api/emails/batch-undo`, `POST /api/activity/undo` (a moved message, archived, deleted or filed in a folder, is fetched back from where Mailsorter put it, see below) | `POST /api/emails/batch-action` |
-| `GET /api/stats` (inbox total and unread, counted locally) | the sent, draft, spam, trash and per-label counters stay at zero |
-| `POST /api/ai/analyze`, `POST /api/ai/analyze-async` (no sender auto-pilot) | `POST /api/ai/apply-bulk` |
-| `POST /api/ai/apply`, `POST /api/ai/apply-batch` (archive, delete, keep, and label, which files the mail in the folder of that name) | |
-| Suggestions, senders, saved searches, protected senders, rules CRUD, history, activity and digest preview (datastore only) | |
-| `POST /api/emails/snooze`, `POST /api/emails/batch-snooze`, `POST /api/snoozes/{id}/wake` and the wake sweep (the mail waits in the folder `Plus tard`, see Snooze Endpoints) | |
-| `GET /api/subscriptions` (from the stored mailbox) | `POST /api/unsubscribe` |
-| `POST /api/account/digest/test` and the daily digest loop (through the mailbox's sending server, see there) | `POST /api/smart-labels` |
-| `GET /api/labels` (the user's own folders) | |
+| Works on IMAP                                                                                                                                                                                                                                                                                                                                                                         | Answers 501 on IMAP                                                                                                                                                                                                            |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `POST /api/emails/sync` (rules on the messages that arrive), `POST /api/rules/apply`, `POST /api/rules/preview` (on the stored mailbox, see "Sorting Rules Endpoints")                                                                                                                                                                                                                |                                                                                                                                                                                                                                |
+| `GET /api/emails` (served from the stored mailbox, see below)                                                                                                                                                                                                                                                                                                                         | the `label:`, `filename:`, `category:` terms, `has:` other than `attachment`, `is:` other than `read` / `unread` / `starred`, `in:` other than `inbox`, and a malformed `newer_than:` / `older_than:` / `larger:` / `smaller:` |
+| `GET /api/emails/{id}` (body and attachment list included), `GET /api/emails/{id}/attachments/{attachmentId}`                                                                                                                                                                                                                                                                         |                                                                                                                                                                                                                                |
+| `POST /api/emails/action` (archive, delete, unarchive, untrash, read, unread, star, unstar), `POST /api/emails/batch-action` (the same, and label, which files the selection in the folder of that name), `POST /api/emails/batch-undo`, `POST /api/activity/undo` (a moved message, archived, deleted or filed in a folder, is fetched back from where Mailsorter put it, see below) |                                                                                                                                                                                                                                |
+| `GET /api/stats` (inbox total and unread, counted locally)                                                                                                                                                                                                                                                                                                                            | the sent, draft, spam, trash and per-label counters stay at zero                                                                                                                                                               |
+| `POST /api/ai/analyze`, `POST /api/ai/analyze-async` (sender auto-pilot included, a label filing into the folder), `POST /api/ai/apply-bulk` (archive, delete, label)                                                                                                                                                                                                                 |                                                                                                                                                                                                                                |
+| `POST /api/ai/apply`, `POST /api/ai/apply-batch` (archive, delete, keep, and label, which files the mail in the folder of that name)                                                                                                                                                                                                                                                  |                                                                                                                                                                                                                                |
+| Suggestions, senders, saved searches, protected senders, rules CRUD, history, activity and digest preview (datastore only)                                                                                                                                                                                                                                                            |                                                                                                                                                                                                                                |
+| `POST /api/emails/snooze`, `POST /api/emails/batch-snooze`, `POST /api/snoozes/{id}/wake` and the wake sweep (the mail waits in the folder `Plus tard`, see Snooze Endpoints)                                                                                                                                                                                                         |                                                                                                                                                                                                                                |
+| `GET /api/subscriptions` (from the stored mailbox), `POST /api/unsubscribe` (a `mailto:` is sent through the mailbox's sending server)                                                                                                                                                                                                                                                |                                                                                                                                                                                                                                |
+| `POST /api/account/digest/test` and the daily digest loop (through the mailbox's sending server, see there)                                                                                                                                                                                                                                                                           | `POST /api/smart-labels`                                                                                                                                                                                                       |
+| `GET /api/labels` (the user's own folders)                                                                                                                                                                                                                                                                                                                                            |                                                                                                                                                                                                                                |
 
 ### The listing is served from the stored mailbox on IMAP
 
@@ -1233,7 +1558,9 @@ and the history entries carry it.
   comes back as a new generation.
 - Every read (the list, its filters, the counters, the reader, the senders,
   the subscriptions, the AI's plan, the rules and their preview, the history's
-  "Annuler") is of the generation connected now. Every write carries the
+  "Annuler", a selection and its shield, "Tout archiver" / "Tout supprimer",
+  "Se désabonner" and its sweep, the auto-pilot) is of the generation
+  connected now. Every write carries the
   generation of the operation that makes it: a sync, a run of the rules, an
   analysis or an "Annuler" still running on a mailbox since replaced writes
   only rows that are never read.
@@ -1302,6 +1629,7 @@ are final like any entry of another mailbox.
 #### GET /api/mailbox
 
 **Headers:**
+
 - `Authorization: Bearer <session-token>` (required)
 
 **Response:** `200 OK`. `mailbox` is `null` when nothing is connected, which is
@@ -1309,6 +1637,7 @@ a normal state rather than an error. `generation` names the mailbox for the
 screen, which sends it back with its requests (`X-Mailbox-Generation`, see
 "Mailbox generations"): the row's `id` over IMAP, `"gmail"` through Google,
 `""` when nothing is connected.
+
 ```json
 {
   "generation": "665...",
@@ -1356,6 +1685,7 @@ could be fixed.
 host, port and TLS mode are resolved from the address against
 `internal/provider`. A body that could name its own host would let any caller
 make the server open an authenticated connection wherever they liked.
+
 ```json
 {
   "address": "someone@orange.fr",
@@ -1398,6 +1728,7 @@ on the previous mailbox.
 returns under `mailbox`.
 
 **Error Responses:**
+
 - `400 Bad Request`: missing address or password, or a password over 1024 bytes
 - `401 Unauthorized`: no session, or the provider rejected the credentials:
   "Identifiants refusés par le fournisseur. Vérifiez le mot de passe
@@ -1435,6 +1766,7 @@ nothing. The body names no address, so no other mailbox can be reached.
 under `mailbox`.
 
 **Error Responses:**
+
 - `400 Bad Request`: no password, or one over 1024 bytes
 - `401 Unauthorized`: no session, or the provider refused the password:
   "Identifiants refusés par le fournisseur. Vérifiez le mot de passe
@@ -1476,6 +1808,7 @@ connected again, whose inbox then shows its own mails only.
 connected.
 
 **Error Responses:**
+
 - `500 Internal Server Error`: the stored row could not be deleted (nothing
   is disconnected). An erasing that fails once the row is deleted is logged
   and done again at the next connection: nothing of that mailbox is read
@@ -1504,11 +1837,18 @@ empty inbox is a state the app celebrates, so it must not be what a failed
 count looks like.
 
 **Response:** `200 OK` (a `MailboxStats`)
+
 ```json
 {
-  "totalMessages": 10432, "totalThreads": 8210, "unreadCount": 57,
-  "inboxCount": 120, "sentCount": 900, "draftCount": 3,
-  "spamCount": 12, "trashCount": 40, "labelStats": []
+  "totalMessages": 10432,
+  "totalThreads": 8210,
+  "unreadCount": 57,
+  "inboxCount": 120,
+  "sentCount": 900,
+  "draftCount": 3,
+  "spamCount": 12,
+  "trashCount": 40,
+  "labelStats": []
 }
 ```
 
@@ -1521,7 +1861,10 @@ Returns the 7-day series plus breakdowns by action and by source:
 ```json
 {
   "total": 42,
-  "days": [{ "date": "2026-06-15", "count": 3 }, "... 7 entries, oldest first ..."],
+  "days": [
+    { "date": "2026-06-15", "count": 3 },
+    "... 7 entries, oldest first ..."
+  ],
   "byAction": { "archive": 18, "delete": 9, "label": 12, "keep": 3 },
   "bySource": { "direct": 20, "rule": 12, "ai": 10 }
 }
@@ -1575,6 +1918,7 @@ generations") carries `mailboxGone: true` and is never `undoable`: the screen
 shows it "Définitif", "Cette action concerne une boîte débranchée depuis."
 
 **Query parameters:**
+
 - `source` (optional): filter on (`direct`, `rule`, `ai`, `ai-auto`, `bulk`,
   `snooze`, `unsubscribe`, `undo`)
 - `limit`: defaults to `50`, capped at `200`
@@ -1588,7 +1932,7 @@ shows it "Définitif", "Cette action concerne une boîte débranchée depuis."
 An entry of an applied AI `label` proposal, and its reversal, also carry
 `labelName`: the label it filed the mail under, over IMAP the folder.
 
-Entries carry `subject`/`from` so the history can say *which* email it is talking
+Entries carry `subject`/`from` so the history can say _which_ email it is talking
 about. They are captured when the action is logged, and resolved from the stored
 mailbox at read time for entries written before the ledger carried an identity.
 Note that `q` matches only what is **stored on the entry**: those older entries
@@ -1682,8 +2026,15 @@ How many emails the AI analyzed for the caller this month, against their cap.
 Only model calls count: cache hits and sender auto-pilot do not.
 
 **Response:** `200 OK`
+
 ```json
-{ "used": 42, "limit": 200, "period": "2026-11", "plan": "free", "billingOn": false }
+{
+  "used": 42,
+  "limit": 200,
+  "period": "2026-11",
+  "plan": "free",
+  "billingOn": false
+}
 ```
 
 `limit` is `-1` for no cap: any account of a self-hosted instance
@@ -1701,6 +2052,7 @@ The caller's account record, through the same redaction the RGPD export uses
 Stripe identifiers.
 
 **Response:** `200 OK`
+
 ```json
 {
   "email": "you@example.com",
@@ -1765,7 +2117,7 @@ Returns a single JSON document with everything Mailsorter stores about the
 caller: a **redacted** account profile (the same one as
 `GET /api/account/profile`), the current settings, plus every user-owned
 dataset (rules, protected senders, snoozes, suggestions, sender preferences,
-smart labels, unsubscribes, usage, action log, analysis jobs, saved searches,
+smart labels, unsubscribes, the unsubscribe mails written, usage, action log, analysis jobs, saved searches,
 the mailbox connection, the AI provider override, a Pro waitlist signup made
 while signed in, labels, and `emails`: the local mirror of the synced messages,
 decoded bodies included). Served as a downloadable attachment. The mailbox
@@ -1795,7 +2147,7 @@ that does not.
 
 Every dataset is a key, an empty list when the user has none: `rules`,
 `protectedSenders`, `snoozes`, `suggestions`, `senderPreferences`,
-`smartLabels`, `unsubscribes`, `usage`, `actionLog`, `analysisJobs`,
+`smartLabels`, `unsubscribes`, `unsubscribeMails`, `usage`, `actionLog`, `analysisJobs`,
 `savedSearches`, `mailAccounts`, `aiSettings`, `waitlist`, `labels`, `emails`.
 
 ### Delete account (RGPD / right to erasure)
@@ -1810,7 +2162,15 @@ Returns per-dataset deletion counts. The shared analysis cache is not per-user
 (it is keyed on a hash of sender and subject) and is not part of this.
 
 ```json
-{ "status": "deleted", "deleted": { "rules": 4, "protectedSenders": 2, "actionLog": 137, "account": 1 } }
+{
+  "status": "deleted",
+  "deleted": {
+    "rules": 4,
+    "protectedSenders": 2,
+    "actionLog": 137,
+    "account": 1
+  }
+}
 ```
 
 ### Send today's digest now
@@ -1841,11 +2201,17 @@ authenticated session with the sending server, and a burst of refused
 passwords is what gets the instance's address throttled by a provider.
 
 **Response:** `200 OK`
+
 ```json
-{ "status": "sent", "subject": "Mailsorter : 34 emails triés cette semaine", "total": 34 }
+{
+  "status": "sent",
+  "subject": "Mailsorter : 34 emails triés cette semaine",
+  "total": 34
+}
 ```
 
 **Error Responses:**
+
 - `401 Unauthorized`: Missing session, or a dead Google grant (the SPA offers
   "Reconnecter Gmail"). Never on IMAP: the SPA signs out on a 401 before the
   reason shows.
@@ -1870,7 +2236,6 @@ passwords is what gets the instance's address throttled by a provider.
 
 The matching preview, without sending anything, is `GET /api/stats/digest`.
 
-
 ---
 
 ## Billing Endpoints (Stripe)
@@ -1887,14 +2252,17 @@ waitlist and `/api/billing/checkout` returns `503`.
 Creates a subscription Checkout Session and returns the hosted URL to redirect to.
 
 **Headers:**
+
 - `Authorization: Bearer <session-token>` (required)
 
 **Response:**
+
 ```json
 { "url": "https://checkout.stripe.com/c/pay/cs_test_..." }
 ```
 
 **Error Responses:**
+
 - `401 Unauthorized`: Missing or expired session
 - `409 Conflict`: User is already on Pro
 - `502 Bad Gateway`: Stripe call failed
@@ -1910,6 +2278,7 @@ header (HMAC-SHA256, 5-minute tolerance) before processing. Keeps the user's
 `customer.subscription.updated/deleted` -> pro/free.
 
 **Headers:**
+
 - `Stripe-Signature` (required): Stripe webhook signature
 
 **Response:** `200 OK` on success, `400 Bad Request` on signature failure.
@@ -1927,14 +2296,17 @@ update payment details, switch plans, or cancel, entirely self-service. Returns
 the hosted URL to redirect to.
 
 **Headers:**
+
 - `Authorization: Bearer <session-token>` (required)
 
 **Response:**
+
 ```json
 { "url": "https://billing.stripe.com/p/session/..." }
 ```
 
 **Error Responses:**
+
 - `401 Unauthorized`: Missing or expired session
 - `404 Not Found`: No subscription / Stripe customer to manage
 - `502 Bad Gateway`: Stripe call failed
@@ -1965,9 +2337,13 @@ reasoning, persisted as a pending suggestion the user reviews and applies.
 
 Analyze a set of messages now, by the ids `GET /api/emails` returns (Gmail
 message ids, or IMAP UIDs), at most 200. A message missing from the stored
-mailbox is fetched through the caller's session first. Over the Gmail API,
-senders on auto-pilot get their learned action applied inline (source
-`ai-auto`), without the model. Then the shared cache answers what it already
+mailbox is fetched through the caller's session first. Senders on auto-pilot
+get their learned action applied inline (source `ai-auto`), without the model,
+on both transports, except a protected sender's destructive one (over IMAP a
+`label` is one: it files the mail in the folder of that name, settled and made
+as when a proposal is applied). A filing refused there (a special folder, an
+eleventh new folder) goes on to the cache and the model like any other email.
+Then the shared cache answers what it already
 knows, and the rest goes to the configured AI provider in batches of 8, falling
 back to one email at a time when a batch answer does not line up. The caller's
 own provider is tried first when they set one, then the instance's, in
@@ -1991,18 +2367,25 @@ suggestion is stored per email, replacing a pending one for the same email;
 only model calls count toward the quota.
 
 **Request body:**
+
 ```json
 { "emailIds": ["18c...", "18d..."] }
 ```
 
 **Response:** `200 OK`
+
 ```json
 {
   "suggestions": [
     {
-      "id": "662...", "emailId": "18c...", "action": "archive",
-      "labelName": "", "labelId": "", "confidence": 0.92,
-      "reasoning": "Promotional newsletter", "status": "pending"
+      "id": "662...",
+      "emailId": "18c...",
+      "action": "archive",
+      "labelName": "",
+      "labelId": "",
+      "confidence": 0.92,
+      "reasoning": "Promotional newsletter",
+      "status": "pending"
     }
   ],
   "autoApplied": 3,
@@ -2011,6 +2394,7 @@ only model calls count toward the quota.
 ```
 
 **Error Responses:**
+
 - `400 Bad Request`: no ids, or more than 200
 - `402 Payment Required`: the hosted free quota is spent
 - `500 Internal Server Error`: nothing could be analyzed (the message names why)
@@ -2027,6 +2411,7 @@ error.
 **Request body:** `{ "emailIds": ["18c...", "18d..."] }`
 
 **Response:** `202 Accepted`
+
 ```json
 { "jobId": "662...", "status": "queued" }
 ```
@@ -2041,13 +2426,24 @@ no AI provider.
 Poll an analysis job.
 
 **Response:** `200 OK` (an `AnalysisJob`)
+
 ```json
 {
-  "id": "662...", "status": "running", "total": 120, "processed": 40,
-  "autoApplied": 6, "suggestionsCreated": 30, "cachedHits": 4
+  "id": "662...",
+  "status": "running",
+  "total": 120,
+  "processed": 40,
+  "autoApplied": 6,
+  "suggestionsCreated": 30,
+  "cachedHits": 4
 }
 ```
-`status` is one of `queued`, `running`, `done`, `error` (with an `error` field).
+
+`status` is one of `queued`, `running`, `done`, `error` (with an `error` field,
+a French sentence for the screen: "Vos expéditeurs protégés n'ont pas pu être
+lus : rien n'a été rangé, réessayez dans un instant." when the protected list
+could not be read, "Analyse interrompue. Réessayez." otherwise; the cause is
+in the server's log).
 
 ### Learn a sender
 
@@ -2062,9 +2458,20 @@ afterwards with the user's, as `POST /api/ai/analyze` does.
 **Request body:** `{ "senderEmail": "news@acme.com" }`
 
 **Response:** `200 OK`
+
 ```json
-{ "analysis": { "...": "AI verdict" }, "emailCount": 12, "preference": { "...": "SenderPreference" } }
+{
+  "analysis": { "...": "AI verdict" },
+  "emailCount": 12,
+  "preference": { "...": "SenderPreference" }
+}
 ```
+
+**Error Responses:**
+
+- `422 Unprocessable Entity`: A `senderEmail` that names no sender (the card "Expéditeur illisible",
+  `senderUnreadable`) answers `422` "Cet expéditeur est illisible : aucune action
+  ne peut viser tous ses mails."
 
 ### Apply one suggestion
 
@@ -2143,8 +2550,17 @@ pas été appliquées.").
 **Request body:** `{ "suggestionIds": ["a", "b", "c"] }`
 
 **Response:** `200 OK`
+
 ```json
-{ "applied": 8, "failed": 1, "total": 10, "appliedIds": ["a", "b"], "protectedSkipped": 1, "mailboxGone": 0, "reversible": true }
+{
+  "applied": 8,
+  "failed": 1,
+  "total": 10,
+  "appliedIds": ["a", "b"],
+  "protectedSkipped": 1,
+  "mailboxGone": 0,
+  "reversible": true
+}
 ```
 
 `reversible` says whether `POST /api/emails/batch-undo` can reverse what this
@@ -2156,23 +2572,44 @@ on the Gmail API and over IMAP. A
 
 #### POST /api/ai/apply-bulk
 
-Gmail API only: `501` over IMAP.
+Works on the Gmail API and over IMAP. Over IMAP `label` files every mail of the
+sender in the folder of that name, settled, made and refused as for
+`batch-action`, and the archive, the trash and the filing move in one
+`UID MOVE`; `labelName` in the answer is the folder, a refusal met while moving
+is in `message`.
 
 Apply one action to every stored email from a sender ("learn once, clean up
 everything"). `senderEmail` is the `senderEmail` of a `GET /api/senders` row, a
 stored From header, and is matched exactly: the action reaches the mails that row
 counts and nothing else, never a From that merely contains it. A protected
-sender's mail is skipped for `archive`, `trash` and `delete`.
+sender's mail is skipped for `archive`, `trash` and `delete`, and over IMAP for
+`label` too. Over IMAP the
+stored copy of the inbox is what is swept (the messages still in it), and a
+mail that already left the inbox is not counted.
 
 **Request body:**
+
 ```json
-{ "senderEmail": "Acme News <news@acme.com>", "action": "archive", "labelName": "" }
+{
+  "senderEmail": "Acme News <news@acme.com>",
+  "action": "archive",
+  "labelName": ""
+}
 ```
 
 **Response:** `200 OK`
+
 ```json
 { "applied": 34, "total": 40, "protectedSkipped": 0 }
 ```
+
+A `senderEmail` that names no sender (it does not read, two authors, a group:
+the card "Expéditeur illisible", `senderUnreadable`) answers `422` "Cet
+expéditeur est illisible : aucune action ne peut viser tous ses mails.", and so
+do the other actions on all of a sender's mail: `POST /api/ai/analyze-sender`,
+`POST /api/senders/rule`, and turning the auto-pilot on (`PUT
+/api/senders/{id}/preferences`). The auto-pilot never acts for such a From,
+and the screens offer none of them on its card.
 
 ### List suggestions
 
@@ -2183,7 +2620,8 @@ List the caller's suggestions, filtered by `status` (default `pending`), the
 
 **Response:** `200 OK`, an array of `AISuggestion` enriched with the identity of
 the email each one is about: `subject`, `from`, `snippet`, resolved in one
-lookup. Without them the client had to find the message among those currently on
+lookup, and `senderAddress`, read as for `GET /api/emails`: what the plan groups
+by and makes a sender rule of. Without them the client had to find the message among those currently on
 screen, so any suggestion for an email outside the loaded page asked the user to
 approve an action on an email shown as "Sans sujet" from "Expéditeur inconnu".
 The three fields are omitted when the message is no longer in the stored mailbox.
@@ -2208,6 +2646,7 @@ refused came back on the next refresh. Nothing changes in the mailbox.
 **Request body:** `{ "suggestionIds": ["a", "b", "c"] }`
 
 **Response:** `200 OK`
+
 ```json
 { "rejected": 3, "total": 3 }
 ```
@@ -2234,11 +2673,21 @@ not lift the hosted free quota.
 The catalog the settings screen offers. Authenticated, and carries no secret.
 
 **Response:** `200 OK`
+
 ```json
 [
-  { "name": "mistral", "displayName": "Mistral AI", "requiresApiKey": true, "requiresUrl": false,
+  {
+    "name": "mistral",
+    "displayName": "Mistral AI",
+    "requiresApiKey": true,
+    "requiresUrl": false,
     "defaultModel": "mistral-small-latest",
-    "models": ["mistral-small-latest", "mistral-medium-latest", "mistral-large-latest"] }
+    "models": [
+      "mistral-small-latest",
+      "mistral-medium-latest",
+      "mistral-large-latest"
+    ]
+  }
 ]
 ```
 
@@ -2251,15 +2700,25 @@ and `openai-compatible` (no default model, `requiresUrl`).
 #### GET /api/ai/settings
 
 **Response:** `200 OK`. Without a personal setting:
+
 ```json
 { "configured": false, "provider": "mistral,ollama", "instanceMode": true }
 ```
+
 `provider` is then the instance's active providers in the order they are
 tried, comma-joined, or `none`. With one:
+
 ```json
-{ "configured": true, "provider": "openai", "model": "gpt-6-luna", "baseUrl": "",
-  "apiKeyMasked": "sk-a...9xQ2", "instanceMode": false }
+{
+  "configured": true,
+  "provider": "openai",
+  "model": "gpt-6-luna",
+  "baseUrl": "",
+  "apiKeyMasked": "sk-a...9xQ2",
+  "instanceMode": false
+}
 ```
+
 The key never leaves the server: `apiKeyMasked` shows its first and last four
 characters, or `****` for a key of 8 characters or fewer.
 
@@ -2268,8 +2727,14 @@ characters, or `****` for a key of 8 characters or fewer.
 #### PUT /api/ai/settings
 
 **Request body:**
+
 ```json
-{ "provider": "openai", "apiKey": "sk-...", "model": "gpt-6-luna", "baseUrl": "" }
+{
+  "provider": "openai",
+  "apiKey": "sk-...",
+  "model": "gpt-6-luna",
+  "baseUrl": ""
+}
 ```
 
 Replaces the stored setting as a whole: a field left empty is stored empty, the
@@ -2284,6 +2749,7 @@ on the operator's network is set in the instance's `.env`, never here.
 **Response:** `200 OK` -> `{ "status": "saved" }`
 
 **Error Responses:**
+
 - `400 Bad Request`: unknown provider, a field over its length limit (key 1024,
   model 256, address 2048), or a refused address
 - `500 Internal Server Error`: the key could not be sealed or the setting saved
@@ -2297,9 +2763,19 @@ provider alone, with no instance fallback, and asks it to classify a fixed test
 email. Nothing is stored.
 
 **Response:** `200 OK`
+
 ```json
-{ "status": "ok", "provider": "openai", "model": "gpt-6-luna",
-  "test": { "action": "keep", "label_name": "", "confidence": 0.8, "reasoning": "..." } }
+{
+  "status": "ok",
+  "provider": "openai",
+  "model": "gpt-6-luna",
+  "test": {
+    "action": "keep",
+    "label_name": "",
+    "confidence": 0.8,
+    "reasoning": "..."
+  }
+}
 ```
 
 **Error Responses:** `400` for every failure, including the provider's own: an
@@ -2327,16 +2803,31 @@ Senders of the stored mailbox, the 50 with the most emails, with their counts
 and any learned preference. Reads the datastore only.
 
 **Response:** `200 OK`, an array of `SenderStats`:
+
 ```json
 [
   {
-    "senderEmail": "news@acme.com", "senderDomain": "acme.com",
-    "senderName": "Acme", "emailCount": 12,
-    "preference": { "autoApply": true, "defaultAction": "archive", "defaultLabel": "" }
+    "senderEmail": "Acme <news@acme.com>",
+    "senderEmailShown": "news@acme.com",
+    "senderDomain": "acme.com",
+    "senderName": "Acme",
+    "emailCount": 12,
+    "preference": {
+      "autoApply": true,
+      "defaultAction": "archive",
+      "defaultLabel": ""
+    }
   }
 ]
 ```
-`preference` is omitted when the sender has none.
+
+`preference` is omitted when the sender has none. `senderUnreadable` (both
+lists) marks a From that names no sender: its card is named "Expéditeur
+illisible", shows no address and offers no action on all of its mail (see `POST
+/api/ai/apply-bulk`). `senderEmail` is the card's
+key, the raw From the mails were grouped by, sent back for a sender-wide
+action and never shown; `senderEmailShown` is what the card shows, as on the
+Abonnements tab.
 
 ### Create a rule from a sender
 
@@ -2348,25 +2839,43 @@ contains the sender gets the action whenever the rules run (at sync time with
 Endpoints").
 
 **Request body:**
+
 ```json
 { "senderEmail": "news@acme.com", "action": "archive", "labelName": "" }
 ```
+
 `action` is one of `archive`, `trash`, `label`, `markRead`, `star`; `labelName`
 is required when `action` is `label`.
 
 **Response:** `201 Created`, the created `SortingRule` (see the Sorting Rules
 section for its shape).
 
+**Error Responses:**
+
+- `422 Unprocessable Entity`: A `senderEmail` that names no sender (the card "Expéditeur illisible",
+  `senderUnreadable`) answers `422` "Cet expéditeur est illisible : aucune action
+  ne peut viser tous ses mails." (it answered `400` "Adresse
+  d'expéditeur requise" before)
+
 ### Update a sender preference
 
 #### PUT /api/senders/{id}/preferences
 
 **Request body:**
+
 ```json
 { "autoApply": true, "defaultAction": "archive", "defaultLabel": "" }
 ```
 
 **Response:** `200 OK` -> `{ "status": "updated" }`
+
+**Error Responses:**
+
+- `404 Not Found`: Preference not found
+- `422 Unprocessable Entity`: `autoApply` turned on for a preference whose
+  `senderEmail` names no sender (one saved before senders were read so): "Cet
+  expéditeur est illisible : aucune action ne peut viser tous ses mails.". The
+  auto-pilot never acts for such a From anyway.
 
 ---
 
@@ -2443,6 +2952,19 @@ A rule has the shape:
 ```
 
 - **`matchAll`** : `true` ANDs every condition, `false` ORs them.
+- **`nameShown`** (`GET /api/rules`, and the answer of a duplication; never
+  stored): the name as the screen shows it, deduced from the rule, never read
+  out of the name's text. A name that is "Expéditeur : " and the raw value of
+  one of the rule's conditions on the sender (`from`), then anything ("
+  (copie)", a word typed), shows that value in the one form addresses are
+  shown in and the rest with each hidden or reordering character as U+FFFD; any
+  other name is shown that second way. `"a b"@pаypal.com` stays one address. The editor shows a condition's `valueShown`
+  under its field when it differs from `value`.
+- **Condition `valueShown`** (`GET /api/rules` only, never stored): the value
+  as the screen shows it, an address in the one form addresses are shown in
+  (a rule made from a sender holds the sender's address as written), other
+  text with what would hide or reorder made visible. A rule made from a sender
+  is named `Expéditeur : ` and that shown address.
 - **Condition `field`** : `from`, `subject`, `snippet`, `to`, `body`.
 - **Condition `operator`** : text: `contains`, `notContains`, `equals`,
   `notEquals`, `startsWith`, `endsWith`, `regex` (all case-insensitive except
@@ -2450,7 +2972,7 @@ A rule has the shape:
   days** compared against the email's received date (an undated email never
   matches a temporal condition).
 - **`actions`** : an **ordered list** of actions, all applied on the Gmail API
-  (e.g. *label* and *archive*). Each is `{ "type": ..., "labelName": ... }`
+  (e.g. _label_ and _archive_). Each is `{ "type": ..., "labelName": ... }`
   where `type` is `archive`, `trash`, `label` (requires `labelName`),
   `markRead` or `star`. The ones that change the message where it is (`label`,
   `markRead`, `star`) run first, in the order written, then the ones that move
@@ -2483,6 +3005,7 @@ Validates and creates a rule. Returns the created rule. **Status:** `201 Created
 **Request Body:** rule fields without `id`/timestamps (see shape above).
 
 **Error Responses:**
+
 - `400 Bad Request`: Invalid body or validation error (e.g. missing label for a
   `label` action, invalid regex, unknown field/operator)
 
@@ -2493,6 +3016,7 @@ Validates and creates a rule. Returns the created rule. **Status:** `201 Created
 Validates and updates an existing rule. **Response:** `{ "status": "updated" }`.
 
 **Error Responses:**
+
 - `400 Bad Request`: Invalid rule ID or validation error
 - `404 Not Found`: Rule not found
 
@@ -2503,6 +3027,7 @@ Validates and updates an existing rule. **Response:** `{ "status": "updated" }`.
 Deletes a rule. **Response:** `{ "status": "deleted" }`.
 
 **Error Responses:**
+
 - `400 Bad Request`: Invalid rule ID
 - `404 Not Found`: Rule not found
 
@@ -2516,6 +3041,7 @@ priority order and the first match's actions are applied, each journaled with
 source `rule`. Never calls the AI, never consumes quota.
 
 **Response:**
+
 ```json
 {
   "applied": 18,
@@ -2526,6 +3052,7 @@ source `rule`. Never calls the AI, never consumes quota.
 ```
 
 **Error Responses:**
+
 - `500`: the stored copy of an IMAP inbox could not be read
 - `502`: the mailbox could not be read (the Gmail listing, or the text of IMAP
   messages a rule needs)
@@ -2539,21 +3066,36 @@ without touching it. This is the safe way to check a ruleset before applying
 it: it runs the same matching function as `POST /api/rules/apply`.
 
 **Response:** `200 OK`
+
 ```json
 {
   "scanned": 120,
   "willApply": 18,
   "byRule": [
-    { "ruleName": "Archiver les newsletters Acme", "action": "archive", "matched": 12 }
+    {
+      "ruleName": "Expéditeur : news@acme.com",
+      "ruleNameShown": "Expéditeur : news@acme.com",
+      "action": "archive",
+      "matched": 12
+    }
   ],
   "samples": [
     {
-      "messageId": "18c...", "from": "news@acme.com", "subject": "...",
-      "ruleName": "Archiver les newsletters Acme", "action": "archive"
+      "messageId": "18c...",
+      "from": "news@acme.com",
+      "subject": "...",
+      "ruleName": "Expéditeur : news@acme.com",
+      "action": "archive",
+      "senderLabel": "news@acme.com",
+      "senderLabelIsAddress": true
     }
   ]
 }
 ```
+
+`ruleNameShown` is the rule's name as the screen shows it (as `nameShown` of
+`GET /api/rules`), `senderLabel` and `senderLabelIsAddress` the sample's sender
+as every screen shows it (see `GET /api/emails`).
 `samples` is capped server-side. When the user has no rules, `willApply` is `0`
 and the arrays are empty. It does not model the protected senders: `willApply`
 is what `apply` would at most act on. Over IMAP it counts the messages a rule
@@ -2572,20 +3114,24 @@ semantics rather than a display preference: `FirstMatch` stops at the first rule
 that matches, so which rule wins IS its priority.
 
 **Request body:**
+
 ```json
 { "ids": ["665...a1", "665...a2", "665...a3"] }
 ```
+
 The list is the desired order, first evaluated first. Ids the account does not
 own are ignored, and rules the client did not mention keep their relative order
 behind the ones it did, so a stale list can never drop a rule out of the ruleset
 or collapse two rules onto the same priority.
 
 **Response:** `200 OK`
+
 ```json
 { "status": "reordered", "reordered": 3 }
 ```
 
 **Error Responses:**
+
 - `400 Bad Request`: Empty list, or no id matching a rule the caller owns
 - `401 Unauthorized`: Missing or expired session
 
@@ -2599,9 +3145,12 @@ is named `<name> (copie)` (then `(copie 2)`, since the per-rule apply counter is
 keyed by name) and arrives **disabled**: until it is edited it would be a second
 rule acting on the same mail as the one it was cloned from.
 
-**Response:** `201 Created`, the new rule.
+**Response:** `201 Created`, the new rule, with `nameShown` and each
+condition's `valueShown` as `GET /api/rules` gives them: the screen says the
+copy's name in that form ("Expéditeur : " and its address, then " (copie)").
 
 **Error Responses:**
+
 - `400 Bad Request`: Invalid rule id
 - `404 Not Found`: Rule not found
 
@@ -2614,6 +3163,7 @@ account state: no ids, no owner, no applied counters. That is what makes
 importing it into another account a supported operation.
 
 **Response:** `200 OK` with a `Content-Disposition: attachment` header.
+
 ```json
 {
   "version": 1,
@@ -2623,8 +3173,13 @@ importing it into another account a supported operation.
       "name": "Newsletters",
       "enabled": true,
       "matchAll": true,
-      "conditions": [{ "field": "from", "operator": "contains", "value": "news@" }],
-      "actions": [{ "type": "label", "labelName": "Veille" }, { "type": "archive" }],
+      "conditions": [
+        { "field": "from", "operator": "contains", "value": "news@" }
+      ],
+      "actions": [
+        { "type": "label", "labelName": "Veille" },
+        { "type": "archive" }
+      ],
       "priority": 0
     }
   ]
@@ -2647,11 +3202,13 @@ one bad rule creates none of them, because a half-applied import leaves a rulese
 that is neither the old one nor the file's. Errors name the offending entry.
 
 **Response:** `201 Created`
+
 ```json
 { "status": "imported", "imported": 4 }
 ```
 
 **Error Responses:**
+
 - `400 Bad Request`: Not an export, a newer format version, an empty file, an
   invalid rule (named in the message), or a ruleset that would exceed 200 rules
 - `401 Unauthorized`: Missing or expired session
@@ -2676,9 +3233,11 @@ orders itself by what has earned its place. At most 24 per account.
 #### POST /api/searches
 
 **Request body:**
+
 ```json
 { "name": "Recrutement", "query": "in:inbox from:linkedin.com" }
 ```
+
 The name is trimmed and collapsed (60 characters max); the query is trimmed
 (512 characters max) and must be a single line.
 
@@ -2688,6 +3247,7 @@ already keeps **renames that chip** rather than growing a second, identical one.
 **Response:** `201 Created`, the stored search.
 
 **Error Responses:**
+
 - `400 Bad Request`: Missing name or query, over the length limits, a multiline
   query, or the account is already at 24 searches
 - `401 Unauthorized`: Missing or expired session
@@ -2733,9 +3293,11 @@ shared namespace, `Other Users/`, `Public/`, even when the personal prefix is
 empty), and a folder that cannot hold mail.
 
 **Headers:**
+
 - `Authorization: Bearer <session-token>` (required)
 
 **Response:**
+
 ```json
 [
   {
@@ -2760,6 +3322,7 @@ empty), and a folder that cannot hold mail.
 ```
 
 **Error Responses:**
+
 - `401 Unauthorized`: Missing or expired session, or a dead Google grant
 - `428 Precondition Required`: no mailbox is connected to this account yet
 - `500 Internal Server Error`: Failed to fetch labels
@@ -2781,11 +3344,20 @@ screen of the SPA calls these two routes.
 #### GET /api/smart-labels
 
 **Response:** `200 OK`, the caller's smart labels:
+
 ```json
 [
-  { "id": "665...", "userId": "you@example.com", "name": "Factures", "gmailLabelId": "Label_12",
-    "description": "", "keywords": [], "emailCount": 0,
-    "createdAt": "2026-11-02T10:00:00Z", "updatedAt": "2026-11-02T10:00:00Z" }
+  {
+    "id": "665...",
+    "userId": "you@example.com",
+    "name": "Factures",
+    "gmailLabelId": "Label_12",
+    "description": "",
+    "keywords": [],
+    "emailCount": 0,
+    "createdAt": "2026-11-02T10:00:00Z",
+    "updatedAt": "2026-11-02T10:00:00Z"
+  }
 ]
 ```
 
@@ -2800,6 +3372,7 @@ Gmail API only: `501` over IMAP. Creates the label in Gmail, then stores it.
 **Response:** `201 Created`, the stored smart label.
 
 **Error Responses:**
+
 - `400 Bad Request`: name missing or over 100 characters
 - `428 Precondition Required`: no mailbox is connected to this account yet
 - `500 Internal Server Error`: Gmail refused the label, or it could not be stored
@@ -2824,6 +3397,7 @@ empty. Signing up twice is not an error: the row is upserted on the address.
 **Response:** `200 OK` -> `{ "joined": true, "email": "you@example.com" }`
 
 **Error Responses:**
+
 - `400 Bad Request`: not a usable address (or over 254 characters), or a
   `source` over 64 characters
 - `500 Internal Server Error`: the row could not be stored
@@ -2842,8 +3416,15 @@ is running, and which landing to render. It is the only public route under
 `/api/config/`, and it returns nothing beyond these five fields.
 
 **Response:** `200 OK`
+
 ```json
-{ "isConfigured": true, "mailboxSignIn": true, "billingOn": false, "edition": "self-hosted", "uiTheme": "hotel" }
+{
+  "isConfigured": true,
+  "mailboxSignIn": true,
+  "billingOn": false,
+  "edition": "self-hosted",
+  "uiTheme": "hotel"
+}
 ```
 
 `mailboxSignIn` says whether a mailbox can be connected over IMAP here: it is
@@ -2892,6 +3473,7 @@ the provider has no domain to be recognized by: a Workspace address falls to
 the generic entry and gets the same `422`.
 
 **Response:** `200 OK`
+
 ```json
 {
   "edition": "self-hosted",
@@ -2906,8 +3488,12 @@ the generic entry and gets the same `422`.
           "auth": "oauth",
           "autodiscover": false,
           "capabilities": {
-            "labels": true, "providerSearch": true, "stableIds": true,
-            "threads": true, "send": true, "push": true
+            "labels": true,
+            "providerSearch": true,
+            "stableIds": true,
+            "threads": true,
+            "send": true,
+            "push": true
           },
           "blockers": ["own-cloud-project"],
           "note": "Pleine fidélité. L'utilisateur crée son projet Google Cloud, ..."
@@ -2919,10 +3505,18 @@ the generic entry and gets the same `422`.
           "imap": { "host": "imap.gmail.com", "port": 993, "tls": "implicit" },
           "smtp": { "host": "smtp.gmail.com", "port": 587, "tls": "starttls" },
           "capabilities": {
-            "labels": true, "providerSearch": true, "stableIds": true,
-            "threads": true, "send": true, "push": false
+            "labels": true,
+            "providerSearch": true,
+            "stableIds": true,
+            "threads": true,
+            "send": true,
+            "push": false
           },
-          "blockers": ["two-factor-required", "advanced-protection", "datacenter-ip"],
+          "blockers": [
+            "two-factor-required",
+            "advanced-protection",
+            "datacenter-ip"
+          ],
           "note": "Aucune surface de conformité: pas de client OAuth, ..."
         }
       ]
@@ -2963,22 +3557,22 @@ authorizations for the life of the Cloud project) and never carries Proton
 Every endpoint answers failures with the same JSON envelope (see **Errors**
 above): `{ "error": "...", "status": <code> }`, `Content-Type: application/json`.
 
-| Status | Means | Typical body |
-|---|---|---|
-| `400` | The request is malformed or rejected on its merits | `{ "error": "Requête illisible.", "status": 400 }` |
-| `401` | No session, an expired one, a dead Google grant, wrong sign-in credentials, or credentials the mail provider refused (on the routes where they were just typed, marked `mailboxRejected: true`) | `{ "error": "Authentication required", "status": 401 }` |
-| `402` | The hosted service's free monthly AI quota is spent (`analyze` and `analyze-async` only) | `{ "error": "Quota mensuel atteint. Passez à Pro pour continuer.", "status": 402 }` |
-| `404` | No such resource for this caller, or no such route | `{ "error": "Rule not found", "status": 404 }` |
-| `405` | The route exists, not with this method | `{ "error": "Method not allowed on this route", "status": 405 }` |
-| `409` | Already done or already taken: an action undone twice, an existing account, an address already linked to Google, a user already on Pro; over IMAP, an "Annuler" that finds several copies of the mail where Mailsorter put it (`severalCopies: true`, nothing moved); or a screen loaded on another mailbox than the one connected now (`X-Mailbox-Generation`, `mailboxChanged: true`) | `{ "error": "Action déjà annulée", "status": 409 }`, `{ "error": "Plusieurs copies de ce mail sont dans votre boîte : Mailsorter ne sait pas laquelle remettre. Faites-le depuis votre messagerie.", "status": 409, "severalCopies": true }` |
-| `413` | Body over 1 MiB, or an attachment over 30 MiB | `{ "error": "Requête trop volumineuse.", "status": 413 }` |
-| `422` | Valid request the target cannot serve: an address with no IMAP route in this edition, a sender with no unsubscribe link | `{ "error": "Cette boîte ne se connecte pas par IMAP sur cette instance.", "status": 422 }` |
-| `428` | No mailbox is connected to this account yet; or the mail provider refuses the IMAP password on file (to be connected again on `/connect`: not a `401`, which the SPA takes for a dead Mailsorter session and signs out) | `{ "error": "Aucune boîte mail n'est branchée à ce compte.", "status": 428 }` (the screens then offer "Brancher une boîte", to `/connect`), `{ "error": "Identifiants refusés par le fournisseur. Vérifiez le mot de passe d'application.", "status": 428, "passwordRefused": true }` (the screens then lead to the new password form, `/connect?motdepasse=1`) |
-| `429` | Rate limited: 20 req/s sustained, burst 40, per account or visitor; the sign-in limiter, which also throttles connecting a mailbox and a new app password, is far lower | `{ "error": "Too many requests", "status": 429 }` |
-| `500` | Mailsorter failed (usually the datastore) | `{ "error": "Failed to load rules", "status": 500 }` |
-| `501` | Not implemented for this mailbox: a Gmail-only route called on an IMAP mailbox, a label on IMAP, a query term the stored mailbox cannot answer | `{ "error": "Cette action n'est pas encore disponible sur une boîte branchée en IMAP.", "status": 501 }` |
-| `502` | A service Mailsorter depends on failed: Gmail, the mail server, Stripe; or the IMAP mailbox could not be opened (out of reach, too slow, unavailable) | `{ "error": "Report impossible : ...", "status": 502 }`, `{ "error": "Votre boîte n'a pas répondu, réessayez dans un instant.", "status": 502 }` |
-| `503` | A dependency is not configured (AI, billing), or the datastore is unreachable (`/health`) | `{ "error": "Aucune IA n'est configurée sur cette instance.", "status": 503 }` |
+| Status | Means                                                                                                                                                                                                                                                                                                                                                                                   | Typical body                                                                                                                                                                                                                                                                                                                                                    |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `400`  | The request is malformed or rejected on its merits                                                                                                                                                                                                                                                                                                                                      | `{ "error": "Requête illisible.", "status": 400 }`                                                                                                                                                                                                                                                                                                              |
+| `401`  | No session, an expired one, a dead Google grant, wrong sign-in credentials, or credentials the mail provider refused (on the routes where they were just typed, marked `mailboxRejected: true`)                                                                                                                                                                                         | `{ "error": "Authentication required", "status": 401 }`                                                                                                                                                                                                                                                                                                         |
+| `402`  | The hosted service's free monthly AI quota is spent (`analyze` and `analyze-async` only)                                                                                                                                                                                                                                                                                                | `{ "error": "Quota mensuel atteint. Passez à Pro pour continuer.", "status": 402 }`                                                                                                                                                                                                                                                                             |
+| `404`  | No such resource for this caller, or no such route                                                                                                                                                                                                                                                                                                                                      | `{ "error": "Rule not found", "status": 404 }`                                                                                                                                                                                                                                                                                                                  |
+| `405`  | The route exists, not with this method                                                                                                                                                                                                                                                                                                                                                  | `{ "error": "Method not allowed on this route", "status": 405 }`                                                                                                                                                                                                                                                                                                |
+| `409`  | Already done or already taken: an action undone twice, an existing account, an address already linked to Google, a user already on Pro; over IMAP, an "Annuler" that finds several copies of the mail where Mailsorter put it (`severalCopies: true`, nothing moved); or a screen loaded on another mailbox than the one connected now (`X-Mailbox-Generation`, `mailboxChanged: true`) | `{ "error": "Action déjà annulée", "status": 409 }`, `{ "error": "Plusieurs copies de ce mail sont dans votre boîte : Mailsorter ne sait pas laquelle remettre. Faites-le depuis votre messagerie.", "status": 409, "severalCopies": true }`                                                                                                                    |
+| `413`  | Body over 1 MiB, or an attachment over 30 MiB                                                                                                                                                                                                                                                                                                                                           | `{ "error": "Requête trop volumineuse.", "status": 413 }`                                                                                                                                                                                                                                                                                                       |
+| `422`  | Valid request the target cannot serve: an address with no IMAP route in this edition, a sender with no unsubscribe link                                                                                                                                                                                                                                                                 | `{ "error": "Cette boîte ne se connecte pas par IMAP sur cette instance.", "status": 422 }`                                                                                                                                                                                                                                                                     |
+| `428`  | No mailbox is connected to this account yet; or the mail provider refuses the IMAP password on file (to be connected again on `/connect`: not a `401`, which the SPA takes for a dead Mailsorter session and signs out)                                                                                                                                                                 | `{ "error": "Aucune boîte mail n'est branchée à ce compte.", "status": 428 }` (the screens then offer "Brancher une boîte", to `/connect`), `{ "error": "Identifiants refusés par le fournisseur. Vérifiez le mot de passe d'application.", "status": 428, "passwordRefused": true }` (the screens then lead to the new password form, `/connect?motdepasse=1`) |
+| `429`  | Rate limited: 20 req/s sustained, burst 40, per account or visitor; the sign-in limiter, which also throttles connecting a mailbox and a new app password, is far lower                                                                                                                                                                                                                 | `{ "error": "Too many requests", "status": 429 }`                                                                                                                                                                                                                                                                                                               |
+| `500`  | Mailsorter failed (usually the datastore)                                                                                                                                                                                                                                                                                                                                               | `{ "error": "Failed to load rules", "status": 500 }`                                                                                                                                                                                                                                                                                                            |
+| `501`  | Not implemented for this mailbox: a Gmail-only route called on an IMAP mailbox, a query term the stored mailbox cannot answer                                                                                                                                                                                                                                                           | `{ "error": "Cette action n'est pas encore disponible sur une boîte branchée en IMAP.", "status": 501 }`                                                                                                                                                                                                                                                        |
+| `502`  | A service Mailsorter depends on failed: Gmail, the mail server, Stripe; or the IMAP mailbox could not be opened (out of reach, too slow, unavailable)                                                                                                                                                                                                                                   | `{ "error": "Report impossible : ...", "status": 502 }`, `{ "error": "Votre boîte n'a pas répondu, réessayez dans un instant.", "status": 502 }`                                                                                                                                                                                                                |
+| `503`  | A dependency is not configured (AI, billing), the datastore is unreachable (`/health`), or the protected senders could not be read by a call that would move mail (nothing moved)                                                                                                                                                                                                       | `{ "error": "Aucune IA n'est configurée sur cette instance.", "status": 503 }`, `{ "error": "Vos expéditeurs protégés n'ont pas pu être lus : rien n'a été rangé, réessayez dans un instant.", "status": 503 }`                                                                                                                                                 |
 
 A `401` on a route the SPA considers non-optional clears the session and returns
 the user to the login screen, unless it is marked `mailboxRejected` (the mail
@@ -2988,6 +3582,7 @@ provider refused a password just typed, which says nothing of the session).
 
 The allowed origins come from `ALLOWED_ORIGINS` (comma separated, read at
 startup, no rebuild needed). Unset, they are:
+
 - `http://localhost:3000`
 - `http://localhost`
 - `https://mailsorter.sohbi.dev`

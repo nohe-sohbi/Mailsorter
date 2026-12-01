@@ -26,6 +26,7 @@ metadata:
 The React SPA: routing and boot gate, the EmailContext store, the single axios client in services/api.js, the Tailwind design system, and Inbox.js, the 1068 line triage cockpit. Use when working on: inbox, react, spa, frontend, emailcontext, useemails, api.js, axios, tailwind, design system, icons, toast, react-router, suggestions, keyboard shortcuts.
 
 **Key files:**
+
 - `frontend/src/pages/Inbox.js`
 - `frontend/src/contexts/EmailContext.js`
 - `frontend/src/services/api.js`

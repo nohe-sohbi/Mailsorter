@@ -1,8 +1,14 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { useLocation } from 'react-router-dom';
-import { useInstance } from '../../contexts/InstanceContext';
-import { effectiveUiTheme, rememberUiTheme } from '../../lib/uiTheme';
-import { useHotelFonts } from './useHotelFonts';
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import { useLocation } from "react-router-dom";
+import { useInstance } from "../../contexts/InstanceContext";
+import { effectiveUiTheme, rememberUiTheme } from "../../lib/uiTheme";
+import { useHotelFonts } from "./useHotelFonts";
 
 // Whether the dashboard wears the Grand Hotel theme. Same switch as the
 // landing (UI_THEME, served by GET /api/config/status, with the per-tab ?ui=
@@ -18,7 +24,10 @@ let stylesReady = false;
 
 export function loadHotelStyles() {
   if (!stylesPromise) {
-    stylesPromise = Promise.all([import('../../styles/hotel.css'), import('../../styles/hotel-app.css')]).then(
+    stylesPromise = Promise.all([
+      import("../../styles/hotel.css"),
+      import("../../styles/hotel-app.css"),
+    ]).then(
       () => {
         stylesReady = true;
       },
@@ -26,7 +35,7 @@ export function loadHotelStyles() {
         // Let the next mount try again rather than caching the failure.
         stylesPromise = null;
         throw err;
-      }
+      },
     );
   }
   return stylesPromise;
@@ -44,24 +53,27 @@ function useBodyTheme(on, landing) {
   useEffect(() => {
     if (!on) return undefined;
     const { body, documentElement: html } = document;
-    body.classList.add('theme-hotel');
-    html.classList.add('ht-html');
+    body.classList.add("theme-hotel");
+    html.classList.add("ht-html");
     return () => {
-      body.classList.remove('theme-hotel');
-      html.classList.remove('ht-html');
+      body.classList.remove("theme-hotel");
+      html.classList.remove("ht-html");
     };
   }, [on]);
   useEffect(() => {
     if (!on || landing) return undefined;
-    document.body.classList.add('ht-app');
-    return () => document.body.classList.remove('ht-app');
+    document.body.classList.add("ht-app");
+    return () => document.body.classList.remove("ht-app");
   }, [on, landing]);
 }
 
 export function HotelThemeProvider({ fallback = null, children }) {
   const { uiTheme } = useInstance();
   const { search, pathname } = useLocation();
-  const wanted = useMemo(() => effectiveUiTheme(uiTheme, search) === 'hotel', [uiTheme, search]);
+  const wanted = useMemo(
+    () => effectiveUiTheme(uiTheme, search) === "hotel",
+    [uiTheme, search],
+  );
   const [ready, setReady] = useState(stylesReady);
   const [failed, setFailed] = useState(false);
 
@@ -78,7 +90,7 @@ export function HotelThemeProvider({ fallback = null, children }) {
       () => live && setReady(true),
       // A stylesheet that will not load is not worth a blank screen: the app
       // falls back to the classic look it carries anyway.
-      () => live && setFailed(true)
+      () => live && setFailed(true),
     );
     return () => {
       live = false;
@@ -86,7 +98,7 @@ export function HotelThemeProvider({ fallback = null, children }) {
   }, [wanted, ready]);
 
   const on = wanted && ready && !failed;
-  useBodyTheme(on, pathname === '/');
+  useBodyTheme(on, pathname === "/");
   useHotelFonts(on);
 
   if (wanted && !ready && !failed) return fallback;
