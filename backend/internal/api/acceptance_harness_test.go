@@ -1360,3 +1360,58 @@ func (a *testApp) ownAIKeyAlreadySaved(key ownAIKey) {
 		a.fatalf("enregistrement de la clé IA personnelle : %v", err)
 	}
 }
+
+// deleteOwnAIKey is "Rétablir l'IA de l'instance" on that card, once
+// confirmed: DELETE /api/ai/settings. It returns the status and the body
+// exactly as received. The card says "Fournisseur d'IA de l'instance rétabli."
+// on any 2xx, whatever the body, so the status is what the user is told.
+func (a *testApp) deleteOwnAIKey() (int, string) {
+	a.t.Helper()
+	return a.callRaw(http.MethodDelete, "/api/ai/settings", nil)
+}
+
+// ownAIKeyStoreFails makes the datastore fail every delete of a personal AI
+// key, and returns what makes it accept them again. No seam in the
+// production code: the collection the app keeps them in is set aside under
+// another name, and a view on it takes its name. The app reads through the
+// view as before (the key is still there, and Réglages still shows it), and
+// MongoDB itself refuses any write to a view, which is the error the app's
+// DeleteOne gets back.
+//
+// Before handing back, it proves the failure with the delete the app sends,
+// on an address that has no key: a trick that let the delete through would
+// make a sentence about a failing datastore pass without proving anything.
+func (a *testApp) ownAIKeyStoreFails() (restore func()) {
+	a.t.Helper()
+	coll := a.h.db.AISettings()
+	db := coll.Database().Name()
+	aside := coll.Name() + "_hors_service"
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := a.h.db.Client.Database("admin").RunCommand(ctx, bson.D{
+		{Key: "renameCollection", Value: db + "." + coll.Name()},
+		{Key: "to", Value: db + "." + aside},
+	}).Err(); err != nil {
+		a.fatalf("le banc d'essai ne peut pas mettre de côté les clés IA personnelles : %v", err)
+	}
+	if err := coll.Database().CreateView(ctx, coll.Name(), aside, mongo.Pipeline{}); err != nil {
+		a.fatalf("le banc d'essai ne peut pas rendre la base indisponible pour les clés IA personnelles : %v", err)
+	}
+	if _, err := coll.DeleteOne(ctx, bson.M{"userId": "personne@banc-d-essai.test"}); err == nil {
+		a.fatalf("le banc d'essai n'a pas rendu la base indisponible : elle accepte encore de supprimer une clé IA personnelle, le scénario ne prouverait rien (à corriger dans acceptance_harness_test.go)")
+	}
+	return func() {
+		a.t.Helper()
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := coll.Drop(ctx); err != nil {
+			a.fatalf("le banc d'essai ne peut pas retirer la vue qui rend la base indisponible : %v", err)
+		}
+		if err := a.h.db.Client.Database("admin").RunCommand(ctx, bson.D{
+			{Key: "renameCollection", Value: db + "." + aside},
+			{Key: "to", Value: db + "." + coll.Name()},
+		}).Err(); err != nil {
+			a.fatalf("le banc d'essai ne peut pas remettre en place les clés IA personnelles : %v", err)
+		}
+	}
+}
