@@ -235,9 +235,14 @@ function Privacy() {
 
       <LegalSection n="7" title="Durée de conservation">
         <p>
-          Vos données sont conservées tant que votre compte existe. Il n'y a pas
-          de purge automatique : c'est vous qui décidez quand effacer, et
-          l'effacement est immédiat et total (section 8).
+          Par défaut, vos données sont conservées tant que votre compte existe.
+          Dans Réglages, « Durée de conservation », vous pouvez choisir de ne
+          garder que 30 jours, 90 jours ou 1 an : au-delà, les copies des mails
+          sortis de votre boîte de réception, votre historique et les analyses
+          de l'IA sont effacés automatiquement, dans l'heure qui suit. Les
+          copies des mails encore dans votre boîte de réception ne le sont
+          jamais. Vous pouvez aussi tout effacer à tout moment, immédiatement
+          (section 8).
         </p>
         <p>
           Révoquer l'accès de Mailsorter depuis votre compte Google coupe

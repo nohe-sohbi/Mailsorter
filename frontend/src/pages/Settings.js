@@ -26,6 +26,7 @@ import {
   Sparkles,
   Check,
   Alert,
+  History,
 } from "../ui/icons";
 import Modal from "../ui/Modal";
 import { useHotel } from "../ui/hotel/HotelTheme";
@@ -176,6 +177,88 @@ function AutoSyncSettings({ settings, onSaved, rulesRun }) {
           </p>
         )}
       </div>
+    </div>
+  );
+}
+
+// How long Mailsorter keeps the copies of mails out of the inbox, the history
+// and the AI's analyses. The four choices are the server's (internal/retention);
+// "Toujours" is the default and erases nothing.
+const RETENTION_CHOICES = [
+  { days: 0, label: "Toujours" },
+  { days: 365, label: "1 an" },
+  { days: 90, label: "90 jours" },
+  { days: 30, label: "30 jours" },
+];
+
+function RetentionSettings({ settings, onSaved }) {
+  const toast = useToast();
+  const [saving, setSaving] = useState(false);
+  const current = settings.retentionDays || 0;
+
+  const persist = async (days) => {
+    if (days === current) return;
+    setSaving(true);
+    try {
+      const { data } = await accountService.updateSettings({
+        retentionDays: days,
+      });
+      onSaved(data);
+      toast.success(
+        days
+          ? "Durée de conservation enregistrée. Le ménage passe dans l'heure."
+          : "Mailsorter garde de nouveau tout.",
+      );
+    } catch (err) {
+      toast.error(errText(err, "Enregistrement impossible."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="card animate-fade-up mt-6 p-7">
+      <div className="mb-1 flex items-center gap-2">
+        <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-50 text-brand-600">
+          <History size={18} />
+        </span>
+        <h2 className="text-lg font-bold text-ink-900">Durée de conservation</h2>
+      </div>
+      <p className="mb-5 text-sm text-muted">
+        Combien de temps Mailsorter garde{" "}
+        <span className="font-semibold text-ink-700">
+          les copies des mails sortis de votre boîte de réception, votre
+          historique et les analyses de l'IA
+        </span>
+        . Au-delà, ils sont effacés pour de bon, et une action plus ancienne ne
+        peut plus être annulée. Les mails encore dans votre boîte de réception
+        ne sont jamais touchés, et vos vrais mails restent chez votre
+        fournisseur.
+      </p>
+      <div
+        role="radiogroup"
+        aria-label="Durée de conservation"
+        className="flex flex-wrap gap-2"
+      >
+        {RETENTION_CHOICES.map((c) => (
+          <button
+            key={c.days}
+            type="button"
+            role="radio"
+            aria-checked={current === c.days}
+            disabled={saving}
+            onClick={() => persist(c.days)}
+            className={current === c.days ? "btn-primary btn-sm" : "btn-secondary btn-sm"}
+          >
+            {c.label}
+          </button>
+        ))}
+      </div>
+      {saving && (
+        <p className="mt-3 flex items-center gap-2 text-xs text-muted">
+          <Spinner size={14} className="text-brand-500" /> Enregistrement...
+        </p>
+      )}
     </div>
   );
 }
@@ -1191,6 +1274,7 @@ function Settings() {
                 gmailCard={gmailCard}
               />
             )}
+            <RetentionSettings settings={settings} onSaved={applySaved} />
           </>
         )
       )}

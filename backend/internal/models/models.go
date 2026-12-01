@@ -51,6 +51,10 @@ type UserSettings struct {
 	AutoSyncEnabled bool `json:"autoSyncEnabled"`
 	DigestEnabled   bool `json:"digestEnabled"`
 	DigestHourUTC   int  `json:"digestHourUTC"`
+	// RetentionDays is how long the copies of mails out of the inbox, the
+	// history and the AI's analyses are kept: 0 (always, the default), 30, 90
+	// or 365 (internal/retention).
+	RetentionDays int `json:"retentionDays"`
 }
 
 // SettingsUpdate is the request body for PUT /api/account/settings. Every field
@@ -63,6 +67,7 @@ type SettingsUpdate struct {
 	AutoSyncEnabled *bool `json:"autoSyncEnabled"`
 	DigestEnabled   *bool `json:"digestEnabled"`
 	DigestHourUTC   *int  `json:"digestHourUTC"`
+	RetentionDays   *int  `json:"retentionDays"`
 }
 
 type Email struct {

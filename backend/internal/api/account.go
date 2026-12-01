@@ -10,6 +10,7 @@ import (
 	"github.com/nohe-sohbi/mailsorter/backend/internal/digest"
 	"github.com/nohe-sohbi/mailsorter/backend/internal/models"
 	"github.com/nohe-sohbi/mailsorter/backend/internal/provider"
+	"github.com/nohe-sohbi/mailsorter/backend/internal/retention"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
@@ -126,6 +127,7 @@ func (h *Handler) userSettings(ctx context.Context, userEmail string) models.Use
 		AutoSyncEnabled bool `bson:"autoSyncEnabled"`
 		DigestEnabled   bool `bson:"digestEnabled"`
 		DigestHourUTC   *int `bson:"digestHourUTC"`
+		RetentionDays   int  `bson:"retentionDays"`
 	}
 	if err := h.db.Users().FindOne(ctx, bson.M{"email": userEmail}).Decode(&doc); err != nil {
 		return models.UserSettings{DigestHourUTC: defaultDigestHour()}
@@ -136,6 +138,7 @@ func (h *Handler) userSettings(ctx context.Context, userEmail string) models.Use
 		AutoSyncEnabled: doc.AutoSyncEnabled,
 		DigestEnabled:   doc.DigestEnabled,
 		DigestHourUTC:   hour,
+		RetentionDays:   doc.RetentionDays,
 	}
 }
 
@@ -168,6 +171,13 @@ func (h *Handler) UpdateSettings(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &in) {
 		return
 	}
+	// Refused before anything is written: a duration nobody can pick on the
+	// screen is a client error, and silently keeping another value would
+	// erase on a schedule the person never chose.
+	if in.RetentionDays != nil && !retention.Valid(*in.RetentionDays) {
+		writeError(w, http.StatusBadRequest, "Durée de conservation invalide : 30 jours, 90 jours, 1 an ou toujours.")
+		return
+	}
 
 	set := bson.M{"updatedAt": time.Now()}
 	if in.AutoApplyRules != nil {
@@ -186,6 +196,9 @@ func (h *Handler) UpdateSettings(w http.ResponseWriter, r *http.Request) {
 			hour = defaultDigestHour()
 		}
 		set["digestHourUTC"] = hour
+	}
+	if in.RetentionDays != nil {
+		set["retentionDays"] = *in.RetentionDays
 	}
 
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)

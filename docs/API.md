@@ -2083,9 +2083,17 @@ the hour the user picked, `0` meaning midnight, or the server default
   "autoApplyRules": false,
   "autoSyncEnabled": false,
   "digestEnabled": true,
-  "digestHourUTC": 7
+  "digestHourUTC": 7,
+  "retentionDays": 0
 }
 ```
+
+`retentionDays` is how long the copies of mails out of the inbox, the action
+history and the AI's analyses and proposals are kept: `0` (always, the default),
+`30`, `90` or `365`. An hourly sweep erases what is older for each account that
+chose a duration (`api/retention.go`). A copy still in the inbox is never
+erased: over IMAP one in the `INBOX` folder, over the Gmail API one carrying
+the `INBOX` label that a sync refreshed since the cutoff.
 
 ### Update Settings
 
@@ -2093,7 +2101,9 @@ the hour the user picked, `0` meaning midnight, or the server default
 
 Persists the settings. **Partial merge:** every field is optional and only the
 fields present in the body are updated, so one screen can toggle its setting
-without clobbering the others. `digestHourUTC` takes `0` to `23`, `0` being
+without clobbering the others. `retentionDays` takes `0`, `30`, `90` or `365`;
+any other value answers `400` "Durée de conservation invalide : 30 jours, 90
+jours, 1 an ou toujours." and nothing is saved. `digestHourUTC` takes `0` to `23`, `0` being
 midnight; a value outside that range stores the server default
 (`DIGEST_HOUR_UTC`). When `digestEnabled` is true, a background scheduler emails
 the 7-day recap once a day at `digestHourUTC` (UTC), from the user's own
