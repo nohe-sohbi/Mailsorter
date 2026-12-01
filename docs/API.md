@@ -734,9 +734,11 @@ to display.
 
 `remoteImagesAllowed` is true only when the caller chose "Toujours pour cet
 expéditeur" for the bare address of `from` (`PUT /api/senders/images`). Otherwise
-the reader hides the mail's remote pictures (`http`, `https` or protocol-relative
-`src`, `background` attributes, `url()` in styles), which would tell the sender
-the mail was opened, until "Afficher les images" for that opening. A datastore
+the reader hides everything in the mail that would fetch from the network, which
+would tell the sender the mail was opened, until "Afficher les images" for that
+opening: any `src`, `poster`, `background` or `data` attribute that does not
+resolve to `cid:` or `data:`, and any inline style holding `url(`,
+`image-set(`, `@import` or a CSS escape. A datastore
 error reads as false: a wrong no costs one click, a wrong yes a read receipt.
 
 `body` and `bodyHtml` are both returned when the sender provided both: the reader
@@ -2216,7 +2218,7 @@ that does not.
 Every dataset is a key, an empty list when the user has none: `rules`,
 `protectedSenders`, `snoozes`, `suggestions`, `senderPreferences`,
 `smartLabels`, `unsubscribes`, `unsubscribeMails`, `usage`, `actionLog`, `analysisJobs`,
-`savedSearches`, `mailAccounts`, `aiSettings`, `waitlist`, `labels`, `emails`.
+`savedSearches`, `mailAccounts`, `aiSettings`, `waitlist`, `remoteImageSenders`, `labels`, `emails`.
 
 ### Delete account (RGPD / right to erasure)
 
@@ -2955,7 +2957,9 @@ section for its shape).
 "Toujours pour cet expéditeur" in the reader, and its undo. The choice is stored
 per account under the sender's bare address (lower case, display name dropped,
 so `Boutique <News@Boutique.fr>` and `news@boutique.fr` are one sender, while
-`offres@boutique.fr` is another), in `sender_preferences.showRemoteImages`.
+`offres@boutique.fr` is another), in `remote_image_senders`, one row per
+account and address (a row means "always"). Never in `sender_preferences`, which
+the Expediteurs screen reads as a triage preference.
 
 **Request body:**
 
