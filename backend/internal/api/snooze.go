@@ -851,6 +851,21 @@ func (h *Handler) startSnoozeLoop() {
 	}()
 }
 
+// snoozeSweepBatch is how many due reports one read takes.
+const snoozeSweepBatch = 200
+
+// snoozeSweepTimeout bounds one pass of the sweep, every account included.
+// A variable for the wiring tests, which make a pass run out of time.
+var snoozeSweepTimeout = 2 * time.Minute
+
+// dueSweep is one pass of the report sweep.
+type dueSweep struct {
+	now      time.Time
+	silent   []string             // the accounts set aside in this pass
+	answered []string             // the accounts whose mailbox answered
+	seen     []primitive.ObjectID // the rows tried in this pass
+}
+
 // wakeDueSnoozes brings back every snooze whose wake time has passed. It is
 // best-effort and resilient: a per-message failure is logged and skipped so
 // one bad message never stalls the rest. The due reports are worked through
@@ -869,24 +884,16 @@ func (h *Handler) startSnoozeLoop() {
 //     rows left uncounted, and the sweep reads again without it, as long as
 //     one was set aside and time is left, so the others still wake in the
 //     same pass;
-//   - the accounts set aside at a pass go last at the next one, after
-//     everyone else, and are still tried there: each silent mailbox may take
-//     its whole bound (snoozeAccountBound), and a few of them first would use
-//     up the pass every minute.
+//   - the accounts set aside go last at the next passes, after everyone
+//     else, and are still tried there: each silent mailbox may take its whole
+//     bound (snoozeAccountBound), and a few of them first would use up the
+//     pass every minute. An account leaves that list once its mailbox
+//     answers; one a pass ran out of time before trying again stays on it,
+//     or a provider down for all its customers would use up every other pass.
 // Nothing is stored: a mailbox that answers again is woken at the next pass.
 
-// snoozeSweepBatch is how many due reports one read takes.
-const snoozeSweepBatch = 200
-
-// dueSweep is one pass of the report sweep.
-type dueSweep struct {
-	now    time.Time
-	silent []string             // the accounts set aside in this pass
-	seen   []primitive.ObjectID // the rows tried in this pass
-}
-
 func (h *Handler) wakeDueSnoozes() {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), snoozeSweepTimeout)
 	defer cancel()
 
 	pass := &dueSweep{now: time.Now()}
@@ -894,7 +901,28 @@ func (h *Handler) wakeDueSnoozes() {
 	if h.wakeDue(ctx, pass, nil, last) && len(last) > 0 {
 		h.wakeDue(ctx, pass, last, nil)
 	}
-	h.rememberSilent(pass.silent)
+	h.rememberSilent(stillSilent(last, pass))
+}
+
+// stillSilent is the accounts to put last at the next pass: those set aside
+// in this one, and those of the last that this one did not hear answer,
+// tried or not.
+func stillSilent(last []string, pass *dueSweep) []string {
+	drop := map[string]bool{}
+	for _, a := range pass.answered {
+		drop[a] = true
+	}
+	out := append([]string(nil), pass.silent...)
+	for _, a := range pass.silent {
+		drop[a] = true
+	}
+	for _, a := range last {
+		if !drop[a] {
+			out = append(out, a)
+			drop[a] = true
+		}
+	}
+	return out
 }
 
 // wakeDue wakes the due reports, oldest first, of the accounts in only (all
@@ -959,7 +987,9 @@ func (h *Handler) wakeDue(ctx context.Context, pass *dueSweep, only, skip []stri
 			for _, i := range group {
 				batch = append(batch, due[i])
 			}
-			if !h.wakeAccount(ctx, batch) {
+			if h.wakeAccount(ctx, batch) {
+				pass.answered = append(pass.answered, batch[0].UserID)
+			} else {
 				pass.silent = append(pass.silent, batch[0].UserID)
 				setAside = true
 			}
