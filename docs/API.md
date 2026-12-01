@@ -172,7 +172,9 @@ either. An account that signs in with Google or with its mailbox gets no link.
 The mail goes through the instance's SMTP server (`SMTP_*`), From `SMTP_FROM`,
 and carries `<APP_BASE_URL>/reinitialiser?jeton=<token>`. The token is random;
 only its SHA-256 is stored, in `password_resets`. It works once and for 30
-minutes; asking again kills the previous one.
+minutes; asking again spends the previous one. An address gets at most 3 links
+an hour, and at most 4 leave at a time; past either, the answer is the same and
+nothing is sent.
 
 **Error Responses:**
 

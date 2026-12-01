@@ -32,7 +32,8 @@ import (
 // The link carries a random token. Only its SHA-256 is stored, in
 // password_resets, so a copy of the database opens nothing; it works once
 // (usedAt is set atomically before the password changes) and for 30 minutes
-// (expiresAt, also a TTL index that clears the collection on its own).
+// (expiresAt, also a TTL index that clears the collection on its own), and
+// asking again spends the previous one.
 // Changing the password revokes every session issued before, through the
 // same revocation as a sign-out.
 
@@ -55,6 +56,20 @@ func (h *Handler) EnableResetMail(c *ResetMailConfig) {
 // resetLinkTTL is how long a link stays valid: long enough to switch to the
 // mailbox and back, short enough that a link found later in an old mail is dead.
 const resetLinkTTL = 30 * time.Minute
+
+// The sending server is the operator's, and the request is anonymous: without a
+// cap, anyone could register any address and make the instance mail it a
+// thousand times an hour, burning the operator's quota and sender reputation
+// until the feature stopped working for everyone. So an address gets at most
+// resetMailsPerHour links an hour (counted on the stored rows, so a restart
+// does not reset it), and at most resetSendsAtOnce links leave at a time.
+// Past either, the request is answered as usual and nothing is sent.
+const (
+	resetMailsPerHour = 3
+	resetSendsAtOnce  = 4
+)
+
+var resetSendSlots = make(chan struct{}, resetSendsAtOnce)
 
 const (
 	resetUnavailableMessage = "La réinitialisation du mot de passe n'est pas disponible sur cette instance."
@@ -88,7 +103,15 @@ func (h *Handler) ForgotPassword(w http.ResponseWriter, r *http.Request) {
 	// After the answer, on its own clock: an address with an account would
 	// otherwise answer slower than one without, by the length of a lookup and
 	// of an SMTP conversation.
-	go h.sendResetLink(email)
+	select {
+	case resetSendSlots <- struct{}{}:
+		go func() {
+			defer func() { <-resetSendSlots }()
+			h.sendResetLink(email)
+		}()
+	default:
+		log.Printf("password reset: %d links already leaving, this request sends nothing", resetSendsAtOnce)
+	}
 
 	writeJSON(w, http.StatusAccepted, map[string]string{"status": "sent"})
 }
@@ -116,27 +139,42 @@ func (h *Handler) sendResetLink(email string) {
 		return
 	}
 
-	raw := make([]byte, 32)
-	if _, err := rand.Read(raw); err != nil {
+	now := time.Now()
+	recent, err := h.db.PasswordResets().CountDocuments(ctx,
+		bson.M{"userId": email, "createdAt": bson.M{"$gte": now.Add(-time.Hour)}})
+	if err != nil {
+		log.Printf("password reset: counting recent links failed: %v", err)
+		return
+	}
+	if recent >= resetMailsPerHour {
+		log.Printf("password reset: %d links in the last hour for one address, this request sends nothing", recent)
+		return
+	}
+
+	token, err := randomToken(32)
+	if err != nil {
 		log.Printf("password reset: drawing a token failed: %v", err)
 		return
 	}
-	token := base64.RawURLEncoding.EncodeToString(raw)
-	now := time.Now()
-
-	// One live link per account: asking again kills the previous one.
-	if _, err := h.db.PasswordResets().DeleteMany(ctx, bson.M{"userId": email, "usedAt": bson.M{"$exists": false}}); err != nil {
-		log.Printf("password reset: clearing earlier links failed: %v", err)
-		return
-	}
-	if _, err := h.db.PasswordResets().InsertOne(ctx, models.PasswordReset{
+	res, err := h.db.PasswordResets().InsertOne(ctx, models.PasswordReset{
 		UserID:    email,
 		TokenHash: resetTokenHash(token),
 		ExpiresAt: now.Add(resetLinkTTL),
 		CreatedAt: now,
-	}); err != nil {
+	})
+	if err != nil {
 		log.Printf("password reset: storing the link failed: %v", err)
 		return
+	}
+	// One live link per account: every other unspent one is spent now. Done
+	// after the insert, so two requests racing can at worst spend each
+	// other's link (the person asks again), never leave two alive. The rows
+	// stay, spent, so the hourly count above still sees them.
+	if _, err := h.db.PasswordResets().UpdateMany(ctx,
+		bson.M{"userId": email, "usedAt": bson.M{"$exists": false}, "_id": bson.M{"$ne": res.InsertedID}},
+		bson.M{"$set": bson.M{"usedAt": now}},
+	); err != nil {
+		log.Printf("password reset: spending earlier links failed: %v", err)
 	}
 
 	link := strings.TrimRight(h.billing.AppBaseURL, "/") + "/reinitialiser?jeton=" + url.QueryEscape(token)
@@ -151,7 +189,7 @@ func (h *Handler) sendResetLink(email string) {
 			link + "\r\n\r\n" +
 			"Si vous n'avez rien demandé, ignorez ce mail : votre mot de passe ne change pas.\r\n",
 		Date: now,
-		ID:   mailer.MessageID(token[:16], from),
+		ID:   mailer.MessageID(messageIDPart(), from),
 	})
 	creds := smtpsend.Credentials{
 		Endpoint: h.resetMail.Endpoint,
@@ -236,6 +274,25 @@ func (h *Handler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 	h.revokeSessions(ctx, link.UserID)
 
 	writeJSON(w, http.StatusOK, map[string]string{"status": "reset"})
+}
+
+// randomToken draws n random bytes, URL-safe.
+func randomToken(n int) (string, error) {
+	raw := make([]byte, n)
+	if _, err := rand.Read(raw); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(raw), nil
+}
+
+// messageIDPart is the unique half of the mail's Message-ID, drawn apart from
+// the token: every relay logs that header, and it must carry none of it.
+func messageIDPart() string {
+	part, err := randomToken(12)
+	if err != nil {
+		return strings.ReplaceAll(time.Now().UTC().Format("20060102150405.000000000"), ".", "")
+	}
+	return part
 }
 
 // resetTokenHash is what is stored for a token: a copy of the database must

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { authService, apiError } from "../services/api";
 import { useInstance } from "../contexts/InstanceContext";
@@ -12,7 +12,15 @@ import { Logo } from "../ui/icons";
 // so the page says "if an account exists" and nothing more.
 export default function ResetPassword() {
   const [params] = useSearchParams();
-  const token = params.get("jeton") || "";
+  // Read once, then taken out of the address bar: the token opens the account
+  // for 30 minutes, and an address lingers in the history, in a screenshot,
+  // in whatever records the pages a browser visits.
+  const [token] = useState(() => params.get("jeton") || "");
+  useEffect(() => {
+    if (token && window.location.search) {
+      window.history.replaceState(window.history.state, "", window.location.pathname);
+    }
+  }, [token]);
   const { passwordReset, loading } = useInstance();
 
   return (

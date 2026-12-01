@@ -161,3 +161,56 @@ func TestLoadUITheme(t *testing.T) {
 		})
 	}
 }
+
+// A sending server half configured would offer a link that never leaves, so
+// boot refuses it; left empty, the feature is simply off.
+func TestValidateTheResetMailServer(t *testing.T) {
+	base := func() *Config {
+		return &Config{EncryptionKey: strings.Repeat("k", minEncryptionKeyLen), Edition: provider.EditionSelfHosted, UITheme: UIThemeHotel}
+	}
+	cases := []struct {
+		name    string
+		host    string
+		from    string
+		tls     string
+		wantErr bool
+	}{
+		{"off", "", "", "", false},
+		{"complete", "smtp.example.com", "noreply@example.com", "", false},
+		{"implicit", "smtp.example.com", "noreply@example.com", "implicit", false},
+		{"starttls", "smtp.example.com", "noreply@example.com", "starttls", false},
+		{"no sender", "smtp.example.com", "", "", true},
+		{"unknown tls", "smtp.example.com", "noreply@example.com", "none", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := base()
+			c.SMTPHost, c.SMTPFrom, c.SMTPTLS = tc.host, tc.from, tc.tls
+			if err := c.Validate(); (err != nil) != tc.wantErr {
+				t.Errorf("Validate() with SMTP_HOST=%q SMTP_FROM=%q SMTP_TLS=%q = %v, want error %v", tc.host, tc.from, tc.tls, err, tc.wantErr)
+			}
+		})
+	}
+}
+
+// The reset mail never goes in cleartext: implicit TLS on 465 or when asked,
+// STARTTLS otherwise.
+func TestSMTPEndpointPicksTLS(t *testing.T) {
+	cases := []struct {
+		port int
+		tls  string
+		want provider.TLSMode
+	}{
+		{465, "", provider.TLSImplicit},
+		{587, "", provider.TLSSTARTTLS},
+		{25, "", provider.TLSSTARTTLS},
+		{2525, "implicit", provider.TLSImplicit},
+		{465, "starttls", provider.TLSSTARTTLS},
+	}
+	for _, tc := range cases {
+		c := &Config{SMTPHost: "smtp.example.com", SMTPPort: tc.port, SMTPTLS: tc.tls}
+		if got := c.SMTPEndpoint().TLS; got != tc.want {
+			t.Errorf("SMTPEndpoint() with port %d, SMTP_TLS=%q: TLS = %q, want %q", tc.port, tc.tls, got, tc.want)
+		}
+	}
+}

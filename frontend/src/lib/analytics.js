@@ -25,6 +25,10 @@ export function initAnalytics() {
   // Restricts collection to the production host, so `npm start` and any preview
   // build stay out of the stats without needing a separate site.
   script.dataset.domains = DOMAINS;
+  // Pageviews are recorded without their query string. The forgotten-password
+  // link carries its one-time token as ?jeton=, and a page that records the
+  // full address would hand a live token to the analytics server.
+  script.dataset.excludeSearch = "true";
   // Auto-track hooks the History API, so react-router navigations are counted
   // on their own. Never add a manual pageview call: it would double-count.
   document.head.appendChild(script);
