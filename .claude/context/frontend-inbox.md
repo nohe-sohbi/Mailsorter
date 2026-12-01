@@ -22,6 +22,7 @@ priority: medium
 related: [auth-session-security, ai-triage, gmail-sync, billing-quota]
 last-verified: 2026-08-09
 ---
+
 # Frontend and the Inbox cockpit
 
 Create React App SPA, 4614 lines of JS and CSS across 23 source files, no state
@@ -32,43 +33,43 @@ read all of it.
 
 ## Overview
 
-| Aspect | Reality |
-|---|---|
-| Framework | React 18.2 function components, hooks only, no class component in the tree |
-| Router | `react-router-dom` 6.21, `BrowserRouter`, 12 `<Route>` elements, no lazy loading |
-| Shared state | Exactly one context, `EmailContext`, consumed by exactly one page |
-| HTTP | One axios instance in `services/api.js`, 45 methods across 12 service objects |
-| Styling | Tailwind 3.4 only, 9 component classes in `index.css`, zero CSS modules |
-| Icons | 27 hand written SVG exports in `ui/icons.js`, no icon package |
-| Tests | Zero. No `*.test.js`, no `*.spec.js`, no `__tests__` anywhere |
-| Build | `react-scripts` 5.0.1, served by nginx alpine, `/api` reverse proxied |
+| Aspect       | Reality                                                                          |
+| ------------ | -------------------------------------------------------------------------------- |
+| Framework    | React 18.2 function components, hooks only, no class component in the tree       |
+| Router       | `react-router-dom` 6.21, `BrowserRouter`, 12 `<Route>` elements, no lazy loading |
+| Shared state | Exactly one context, `EmailContext`, consumed by exactly one page                |
+| HTTP         | One axios instance in `services/api.js`, 45 methods across 12 service objects    |
+| Styling      | Tailwind 3.4 only, 9 component classes in `index.css`, zero CSS modules          |
+| Icons        | 27 hand written SVG exports in `ui/icons.js`, no icon package                    |
+| Tests        | Zero. No `*.test.js`, no `*.spec.js`, no `__tests__` anywhere                    |
+| Build        | `react-scripts` 5.0.1, served by nginx alpine, `/api` reverse proxied            |
 
 Source file sizes, largest first, so you know what is worth opening:
 
-| File | Lines |
-|---|---|
-| `pages/Inbox.js` | 1068 |
-| `pages/Rules.js` | 506 |
-| `pages/Pricing.js` | 380 |
-| `pages/Settings.js` | 312 |
-| `pages/Account.js` | 272 |
-| `pages/Login.js` | 264 |
-| `components/EmailReader.js` | 189 |
-| `contexts/EmailContext.js` | 185 |
-| `pages/History.js` | 178 |
-| `ui/icons.js` | 177 |
-| `components/Header.js` | 171 |
-| `services/api.js` | 151 |
-| `pages/Setup.js` | 145 |
-| `pages/Snoozed.js` | 123 |
-| `App.js` | 113 |
-| `ui/Toast.js` | 86 |
-| `index.css` | 81 |
-| `ui/streak.js` | 61 |
-| `lib/analytics.js` | 39 |
-| `ui/Spinner.js` | 23 |
-| `index.js` | 15 |
-| `ui/cn.js` | 4 |
+| File                        | Lines |
+| --------------------------- | ----- |
+| `pages/Inbox.js`            | 1068  |
+| `pages/Rules.js`            | 506   |
+| `pages/Pricing.js`          | 380   |
+| `pages/Settings.js`         | 312   |
+| `pages/Account.js`          | 272   |
+| `pages/Login.js`            | 264   |
+| `components/EmailReader.js` | 189   |
+| `contexts/EmailContext.js`  | 185   |
+| `pages/History.js`          | 178   |
+| `ui/icons.js`               | 177   |
+| `components/Header.js`      | 171   |
+| `services/api.js`           | 151   |
+| `pages/Setup.js`            | 145   |
+| `pages/Snoozed.js`          | 123   |
+| `App.js`                    | 113   |
+| `ui/Toast.js`               | 86    |
+| `index.css`                 | 81    |
+| `ui/streak.js`              | 61    |
+| `lib/analytics.js`          | 39    |
+| `ui/Spinner.js`             | 23    |
+| `index.js`                  | 15    |
+| `ui/cn.js`                  | 4     |
 
 ## Boot sequence
 
@@ -80,12 +81,12 @@ matters for anything that fires a request on mount.
 
 `App mount -> configService.getStatus() -> isConfigured true|false -> render Router`
 
-| `isConfigured` | What renders | Source |
-|---|---|---|
-| `null` (in flight) | `BootScreen` with `Logo` and a spinner | `App.js:47-59` |
-| `false` plus an error | `BootScreen` with a retry button | `App.js:61-78` |
-| `false`, no error | Router, but every guarded route redirects to `/setup` | `App.js:93-99` |
-| `true` | Router, all routes reachable | `App.js:80-110` |
+| `isConfigured`        | What renders                                          | Source          |
+| --------------------- | ----------------------------------------------------- | --------------- |
+| `null` (in flight)    | `BootScreen` with `Logo` and a spinner                | `App.js:47-59`  |
+| `false` plus an error | `BootScreen` with a retry button                      | `App.js:61-78`  |
+| `false`, no error     | Router, but every guarded route redirects to `/setup` | `App.js:93-99`  |
+| `true`                | Router, all routes reachable                          | `App.js:80-110` |
 
 Provider nesting, outermost first: `Router` > `ToastProvider` > `EmailProvider` >
 `div.min-h-screen` > `Header` + `Routes`. A toast can therefore be raised from
@@ -101,20 +102,20 @@ not a degraded page.
 Declared in `App.js:86-105`. All page imports are static, so the whole app ships
 in one bundle.
 
-| Path | Page component | Gated on `isConfigured` | Header visible |
-|---|---|---|---|
-| `/` | `pages/Login.js` | yes, redirects to `/setup` | no |
-| `/inbox` | `pages/Inbox.js` | yes | yes |
-| `/rules` | `pages/Rules.js` | yes | yes |
-| `/snoozed` | `pages/Snoozed.js` | yes | yes |
-| `/history` | `pages/History.js` | yes | yes |
-| `/settings` | `pages/Settings.js` | yes | yes |
-| `/account` | `pages/Account.js` | yes | yes |
-| `/setup` | `pages/Setup.js` | inverted: redirects to `/` when configured | no |
-| `/pricing` | `pages/Pricing.js` | no, always reachable | yes |
-| `/auth/callback` | `pages/AuthCallback.js` | no, always reachable | no |
-| `/emails` | none, `<Navigate to="/inbox" replace />` | no | n/a |
-| `/triage` | none, `<Navigate to="/inbox" replace />` | no | n/a |
+| Path             | Page component                           | Gated on `isConfigured`                    | Header visible |
+| ---------------- | ---------------------------------------- | ------------------------------------------ | -------------- |
+| `/`              | `pages/Login.js`                         | yes, redirects to `/setup`                 | no             |
+| `/inbox`         | `pages/Inbox.js`                         | yes                                        | yes            |
+| `/rules`         | `pages/Rules.js`                         | yes                                        | yes            |
+| `/snoozed`       | `pages/Snoozed.js`                       | yes                                        | yes            |
+| `/history`       | `pages/History.js`                       | yes                                        | yes            |
+| `/settings`      | `pages/Settings.js`                      | yes                                        | yes            |
+| `/account`       | `pages/Account.js`                       | yes                                        | yes            |
+| `/setup`         | `pages/Setup.js`                         | inverted: redirects to `/` when configured | no             |
+| `/pricing`       | `pages/Pricing.js`                       | no, always reachable                       | yes            |
+| `/auth/callback` | `pages/AuthCallback.js`                  | no, always reachable                       | no             |
+| `/emails`        | none, `<Navigate to="/inbox" replace />` | no                                         | n/a            |
+| `/triage`        | none, `<Navigate to="/inbox" replace />` | no                                         | n/a            |
 
 `Setup` receives one prop, `onComplete={() => setIsConfigured(true)}`
 (`App.js:90`). No other route takes a prop.
@@ -140,17 +141,17 @@ or the profile is unreachable on a phone.
 `contexts/EmailContext.js`. `CACHE_DURATION = 5 * 60 * 1000` governs three
 independent freshness checks.
 
-| Key | Type | Set by | Notes |
-|---|---|---|---|
-| `emails` | array | `fetchData`, `loadMoreEmails` | appended on load more |
-| `senders` | array | `fetchData` | Inbox copies it into local state, see below |
-| `subscriptions` | array | `fetchData`, `markUnsubscribed` | |
-| `suggestions` | array | `fetchData`, `removeSuggestion`, `removeSuggestions` | optimistic removal |
-| `stats` | object or null | `fetchData` | own 5 min timestamp, `lastStatsRef` |
-| `pagination` | `{ nextPageToken, resultSizeEstimate }` | `fetchData`, `loadMoreEmails` | |
-| `loading` | bool | `fetchData` | |
-| `loadingMore` | bool | `loadMoreEmails` | |
-| `error` | string | `fetchData` | exported, never consumed, see pitfalls |
+| Key             | Type                                    | Set by                                               | Notes                                       |
+| --------------- | --------------------------------------- | ---------------------------------------------------- | ------------------------------------------- |
+| `emails`        | array                                   | `fetchData`, `loadMoreEmails`                        | appended on load more                       |
+| `senders`       | array                                   | `fetchData`                                          | Inbox copies it into local state, see below |
+| `subscriptions` | array                                   | `fetchData`, `markUnsubscribed`                      |                                             |
+| `suggestions`   | array                                   | `fetchData`, `removeSuggestion`, `removeSuggestions` | optimistic removal                          |
+| `stats`         | object or null                          | `fetchData`                                          | own 5 min timestamp, `lastStatsRef`         |
+| `pagination`    | `{ nextPageToken, resultSizeEstimate }` | `fetchData`, `loadMoreEmails`                        |                                             |
+| `loading`       | bool                                    | `fetchData`                                          |                                             |
+| `loadingMore`   | bool                                    | `loadMoreEmails`                                     |                                             |
+| `error`         | string                                  | `fetchData`                                          | exported, never consumed, see pitfalls      |
 
 Functions on the value object: `fetchData`, `loadMoreEmails`, `removeSuggestion`,
 `removeSuggestions`, `markUnsubscribed`, `setError`, `isCacheValid`.
@@ -180,30 +181,30 @@ Three `useRef` timestamps deliberately avoid re-renders (`EmailContext.js:19-22`
 16 `useState` and 3 `useRef`, all declared in `Inbox.js:84-103`. None of it is
 shared, and none of it survives a route change.
 
-| Local state | Purpose |
-|---|---|
-| `view` | which of the three tabs is showing: `'emails'`, `'senders'`, `'subs'` |
-| `selectedEmails` | array of checked `messageId` values |
-| `selectedEmail` | the email open in the side reader, or null |
-| `syncing` | sync button spinner |
-| `analyzing` | analyze button spinner, both sync and async paths |
-| `applyingAll` | apply all button spinner |
-| `searchQuery` | the Gmail query box |
-| `localSenders` | a mirror of `senders`, so sender rows can update without a refetch |
-| `analyzingSender` | which sender email is mid analysis |
-| `highConfOnly` | suggestion filter, threshold `confidence >= 0.8` |
-| `unsubscribing` | which row key is mid unsubscribe |
-| `focusedIndex` | keyboard cursor into `emails`, `-1` when unset |
-| `showShortcuts` | shortcuts modal |
-| `gamify` | streak state read from localStorage through `getStreakState` |
-| `job` | async analysis job progress, or null |
-| `showWelcome` | first run onboarding modal |
+| Local state       | Purpose                                                               |
+| ----------------- | --------------------------------------------------------------------- |
+| `view`            | which of the three tabs is showing: `'emails'`, `'senders'`, `'subs'` |
+| `selectedEmails`  | array of checked `messageId` values                                   |
+| `selectedEmail`   | the email open in the side reader, or null                            |
+| `syncing`         | sync button spinner                                                   |
+| `analyzing`       | analyze button spinner, both sync and async paths                     |
+| `applyingAll`     | apply all button spinner                                              |
+| `searchQuery`     | the Gmail query box                                                   |
+| `localSenders`    | a mirror of `senders`, so sender rows can update without a refetch    |
+| `analyzingSender` | which sender email is mid analysis                                    |
+| `highConfOnly`    | suggestion filter, threshold `confidence >= 0.8`                      |
+| `unsubscribing`   | which row key is mid unsubscribe                                      |
+| `focusedIndex`    | keyboard cursor into `emails`, `-1` when unset                        |
+| `showShortcuts`   | shortcuts modal                                                       |
+| `gamify`          | streak state read from localStorage through `getStreakState`          |
+| `job`             | async analysis job progress, or null                                  |
+| `showWelcome`     | first run onboarding modal                                            |
 
-| Local ref | Purpose |
-|---|---|
-| `searchRef` | focused by the `/` shortcut |
-| `rowRefs` | per row DOM nodes for `scrollIntoView`, reset to `[]` during render at `Inbox.js:523` |
-| `pollRef` | the pending `setTimeout` of the job poller, cleared on unmount at `Inbox.js:124` |
+| Local ref   | Purpose                                                                               |
+| ----------- | ------------------------------------------------------------------------------------- |
+| `searchRef` | focused by the `/` shortcut                                                           |
+| `rowRefs`   | per row DOM nodes for `scrollIntoView`, reset to `[]` during render at `Inbox.js:523` |
+| `pollRef`   | the pending `setTimeout` of the job poller, cleared on unmount at `Inbox.js:124`      |
 
 The `localSenders` mirror is the one non obvious piece: `useEffect(() =>
 setLocalSenders(senders), [senders])` at `Inbox.js:117` seeds it from context,
@@ -219,18 +220,18 @@ axios.
 ### The client
 
 ```js
-const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:8080';
+const API_URL = process.env.REACT_APP_API_URL || "http://localhost:8080";
 const apiClient = axios.create({
   baseURL: API_URL,
-  headers: { 'Content-Type': 'application/json' },
+  headers: { "Content-Type": "application/json" },
 });
 ```
 
 Two interceptors, `api.js:15-36`:
 
-| Interceptor | Behaviour |
-|---|---|
-| request | reads `localStorage.accessToken`, sets `Authorization: Bearer <token>` when present. No header at all when absent |
+| Interceptor          | Behaviour                                                                                                                                   |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| request              | reads `localStorage.accessToken`, sets `Authorization: Bearer <token>` when present. No header at all when absent                           |
 | response, error path | on HTTP 401 removes `accessToken` and `userEmail`, then `window.location.assign('/')` unless already on `/`. The rejection still propagates |
 
 The comment above the request interceptor states the reason plainly: the server
@@ -243,20 +244,20 @@ milliseconds later by the reload.
 
 ### Service objects
 
-| Object | Methods | Endpoints |
-|---|---|---|
-| `authService` | 2 | `GET /api/auth/url`, `GET /api/auth/callback?code&state` |
-| `emailService` | 5 | `GET /api/emails`, `POST /api/emails/sync`, `POST /api/emails/action`, `GET /api/stats`, `POST /api/emails/snooze` |
-| `snoozeService` | 2 | `GET /api/snoozes?status`, `POST /api/snoozes/{id}/wake` |
-| `protectService` | 3 | `GET/POST /api/protected`, `DELETE /api/protected/{id}` |
-| `aiService` | 9 | `/api/ai/analyze`, `analyze-async`, `jobs/{id}`, `analyze-sender`, `apply`, `apply-batch`, `apply-bulk`, `suggestions`, `suggestions/{id}/reject` |
-| `senderService` | 3 | `GET /api/senders`, `PUT /api/senders/{id}/preferences`, `POST /api/senders/rule` |
-| `accountService` | 9 | `/api/account/profile`, `/api/usage`, `/api/stats/activity`, `GET/PUT /api/account/settings`, `/api/activity/log`, `/api/activity/undo`, `/api/account/export`, `DELETE /api/account` |
-| `subscriptionService` | 2 | `GET /api/subscriptions`, `POST /api/unsubscribe` |
-| `billingService` | 2 | `POST /api/billing/checkout`, `POST /api/billing/portal` |
-| `ruleService` | 6 | `GET/POST /api/rules`, `PUT/DELETE /api/rules/{id}`, `POST /api/rules/apply`, `POST /api/rules/preview` |
-| `configService` | 1 | `GET /api/config/status` |
-| `waitlistService` | 1 | `POST /api/waitlist` |
+| Object                | Methods | Endpoints                                                                                                                                                                             |
+| --------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `authService`         | 2       | `GET /api/auth/url`, `GET /api/auth/callback?code&state`                                                                                                                              |
+| `emailService`        | 5       | `GET /api/emails`, `POST /api/emails/sync`, `POST /api/emails/action`, `GET /api/stats`, `POST /api/emails/snooze`                                                                    |
+| `snoozeService`       | 2       | `GET /api/snoozes?status`, `POST /api/snoozes/{id}/wake`                                                                                                                              |
+| `protectService`      | 3       | `GET/POST /api/protected`, `DELETE /api/protected/{id}`                                                                                                                               |
+| `aiService`           | 9       | `/api/ai/analyze`, `analyze-async`, `jobs/{id}`, `analyze-sender`, `apply`, `apply-batch`, `apply-bulk`, `suggestions`, `suggestions/{id}/reject`                                     |
+| `senderService`       | 3       | `GET /api/senders`, `PUT /api/senders/{id}/preferences`, `POST /api/senders/rule`                                                                                                     |
+| `accountService`      | 9       | `/api/account/profile`, `/api/usage`, `/api/stats/activity`, `GET/PUT /api/account/settings`, `/api/activity/log`, `/api/activity/undo`, `/api/account/export`, `DELETE /api/account` |
+| `subscriptionService` | 2       | `GET /api/subscriptions`, `POST /api/unsubscribe`                                                                                                                                     |
+| `billingService`      | 2       | `POST /api/billing/checkout`, `POST /api/billing/portal`                                                                                                                              |
+| `ruleService`         | 6       | `GET/POST /api/rules`, `PUT/DELETE /api/rules/{id}`, `POST /api/rules/apply`, `POST /api/rules/preview`                                                                               |
+| `configService`       | 1       | `GET /api/config/status`                                                                                                                                                              |
+| `waitlistService`     | 1       | `POST /api/waitlist`                                                                                                                                                                  |
 
 Inbox imports five of them (`Inbox.js:4`): `aiService`, `senderService`,
 `emailService`, `subscriptionService`, `protectService`.
@@ -272,23 +273,43 @@ Line ranges verified against the 1068 line file. Open the block, not the file.
 
 ### Module scope, before the component
 
-| Lines | Block | What is there |
-|---|---|---|
-| 1-14 | Imports | context, 5 services, toast, analytics, streak, `EmailReader`, `Spinner`, `cn`, 14 icons |
-| 16-24 | `ACTIONS` | the action design tokens plus `actionMeta(a)` and `isReversible(a)` |
-| 26-37 | `SHORTCUTS` | the 10 row keyboard help table, French labels |
-| 39-47 | `AVATAR_GRADIENTS` and `gradientFor` | 5 literal classes, hashed by seed |
-| 49-67 | `ConfidenceRing` | the only sub component, an SVG donut, radius 13 |
-| 69-74 | `STAT_CARDS` | the 4 stat tiles, keyed on `stats` fields |
+| Lines | Block                                | What is there                                                                           |
+| ----- | ------------------------------------ | --------------------------------------------------------------------------------------- |
+| 1-14  | Imports                              | context, 5 services, toast, analytics, streak, `EmailReader`, `Spinner`, `cn`, 14 icons |
+| 16-24 | `ACTIONS`                            | the action design tokens plus `actionMeta(a)` and `isReversible(a)`                     |
+| 26-37 | `SHORTCUTS`                          | the 10 row keyboard help table, French labels                                           |
+| 39-47 | `AVATAR_GRADIENTS` and `gradientFor` | 5 literal classes, hashed by seed                                                       |
+| 49-67 | `ConfidenceRing`                     | the only sub component, an SVG donut, radius 13                                         |
+| 69-74 | `STAT_CARDS`                         | the 4 stat tiles, keyed on `stats` fields                                               |
 
 `ACTIONS` is the canonical example of the static class rule:
 
 ```js
 const ACTIONS = {
-  archive: { label: 'Archiver', Icon: Archive, badge: 'bg-sky-50 text-sky-600', ring: '#0ea5e9' },
-  delete:  { label: 'Supprimer', Icon: Trash, badge: 'bg-rose-50 text-rose-600', ring: '#f43f5e' },
-  label:   { label: 'Libellé', Icon: Tag, badge: 'bg-amber-50 text-amber-700', ring: '#d97706' },
-  keep:    { label: 'Garder', Icon: Pin, badge: 'bg-emerald-50 text-emerald-600', ring: '#10b981' },
+  archive: {
+    label: "Archiver",
+    Icon: Archive,
+    badge: "bg-sky-50 text-sky-600",
+    ring: "#0ea5e9",
+  },
+  delete: {
+    label: "Supprimer",
+    Icon: Trash,
+    badge: "bg-rose-50 text-rose-600",
+    ring: "#f43f5e",
+  },
+  label: {
+    label: "Libellé",
+    Icon: Tag,
+    badge: "bg-amber-50 text-amber-700",
+    ring: "#d97706",
+  },
+  keep: {
+    label: "Garder",
+    Icon: Pin,
+    badge: "bg-emerald-50 text-emerald-600",
+    ring: "#10b981",
+  },
 };
 ```
 
@@ -297,39 +318,39 @@ hex, because it is passed to an SVG `stroke` attribute, not to a class.
 
 ### Hooks and handlers
 
-| Lines | Block | Notes |
-|---|---|---|
-| 76-106 | Setup | context destructure, 16 `useState`, 3 `useRef`, `ASYNC_THRESHOLD = 10` |
-| 108-134 | Mount effects | auth guard plus `fetchData()`, `localSenders` mirror, `scrollIntoView` on focus, poll cleanup, first run flag, `dismissWelcome` |
-| 136-156 | Derived and formatters | `visibleSuggestions` memo, `bumpGamify`, `formatNumber`, `formatDate` (fr-FR) |
-| 158-169 | `undoToast` | the shared undo affordance, maps `archive` to `unarchive` and anything else to `untrash` |
-| 171-206 | Basic handlers | `handleSync`, `handleSearch`, `handleSelectEmail`, `handleSelectAll`, `handleAnalyze` |
-| 208-277 | Analysis engine | `announceResult`, `runSyncAnalyze`, `runAsyncAnalyze`, `handleQuotaError`, `pollJob` |
-| 279-327 | Suggestions | `handleApplySuggestion`, `handleRejectSuggestion`, `handleApplyAll`, `handleRejectAll` |
-| 329-359 | Direct actions | `directAction`, `handleReaderAction`, `handleSnooze` |
-| 361-373 | `handleProtect` | adds the sender to the VIP list, toast links to `/settings` |
-| 375-405 | `handleUnsubscribe` | three outcomes: `done`, `url` (new tab), `mailto` (location change) |
-| 407-468 | Sender handlers | `handleAnalyzeSender`, `handleToggleAutoApply`, `handleApplyBulk`, `handleCreateSenderRule` |
-| 470-518 | Keyboard shortcuts | one `window` keydown listener, deps `[emails, focusedIndex, view, visibleSuggestions]` |
-| 520-523 | Pre render derived | `allSelected`, `progressPct`, `goalHit`, and the `rowRefs.current = []` reset |
+| Lines   | Block                  | Notes                                                                                                                           |
+| ------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| 76-106  | Setup                  | context destructure, 16 `useState`, 3 `useRef`, `ASYNC_THRESHOLD = 10`                                                          |
+| 108-134 | Mount effects          | auth guard plus `fetchData()`, `localSenders` mirror, `scrollIntoView` on focus, poll cleanup, first run flag, `dismissWelcome` |
+| 136-156 | Derived and formatters | `visibleSuggestions` memo, `bumpGamify`, `formatNumber`, `formatDate` (fr-FR)                                                   |
+| 158-169 | `undoToast`            | the shared undo affordance, maps `archive` to `unarchive` and anything else to `untrash`                                        |
+| 171-206 | Basic handlers         | `handleSync`, `handleSearch`, `handleSelectEmail`, `handleSelectAll`, `handleAnalyze`                                           |
+| 208-277 | Analysis engine        | `announceResult`, `runSyncAnalyze`, `runAsyncAnalyze`, `handleQuotaError`, `pollJob`                                            |
+| 279-327 | Suggestions            | `handleApplySuggestion`, `handleRejectSuggestion`, `handleApplyAll`, `handleRejectAll`                                          |
+| 329-359 | Direct actions         | `directAction`, `handleReaderAction`, `handleSnooze`                                                                            |
+| 361-373 | `handleProtect`        | adds the sender to the VIP list, toast links to `/settings`                                                                     |
+| 375-405 | `handleUnsubscribe`    | three outcomes: `done`, `url` (new tab), `mailto` (location change)                                                             |
+| 407-468 | Sender handlers        | `handleAnalyzeSender`, `handleToggleAutoApply`, `handleApplyBulk`, `handleCreateSenderRule`                                     |
+| 470-518 | Keyboard shortcuts     | one `window` keydown listener, deps `[emails, focusedIndex, view, visibleSuggestions]`                                          |
+| 520-523 | Pre render derived     | `allSelected`, `progressPct`, `goalHit`, and the `rowRefs.current = []` reset                                                   |
 
 ### JSX, in render order
 
-| Lines | Block | Notes |
-|---|---|---|
-| 525-557 | Hero command bar | title, subtitle from `stats.inboxCount`, search form, shortcuts button, sync button |
-| 559-588 | Streak card | flame badge, daily goal bar, driven entirely by `ui/streak.js` |
-| 590-607 | Stats grid | renders only when `stats` is truthy, 2 columns mobile, 4 desktop |
-| 609-648 | View toggle and analyze | the three tabs, select all, the primary "Trier ma boîte" button |
-| 650-677 | Async job progress | shown only while `job` is set, progress bar from `processed / total` |
-| 679-737 | Suggestions panel | header with count, high confidence filter, reject all, apply all, then one row per suggestion |
-| 739-740 | Main grid | switches to two columns when a reader is open: `lg:grid-cols-[1fr_minmax(360px,440px)]` |
-| 741-836 | Emails view | count bar, 8 row skeleton, empty state, the row list, load more button |
-| 837-899 | Senders view | empty state, then one card per sender with preference chips and bulk buttons |
-| 900-974 | Subscriptions view | empty state, amber summary banner, then one card per subscription |
-| 976-989 | Reader panel | `EmailReader` with 7 props, sticky, `h-[calc(100vh-7rem)]` |
-| 992-1033 | Onboarding modal | 3 step first run explainer, `z-[95]` |
-| 1035-1063 | Shortcuts modal | renders `SHORTCUTS`, `z-[90]`, click outside to close |
+| Lines     | Block                   | Notes                                                                                         |
+| --------- | ----------------------- | --------------------------------------------------------------------------------------------- |
+| 525-557   | Hero command bar        | title, subtitle from `stats.inboxCount`, search form, shortcuts button, sync button           |
+| 559-588   | Streak card             | flame badge, daily goal bar, driven entirely by `ui/streak.js`                                |
+| 590-607   | Stats grid              | renders only when `stats` is truthy, 2 columns mobile, 4 desktop                              |
+| 609-648   | View toggle and analyze | the three tabs, select all, the primary "Trier ma boîte" button                               |
+| 650-677   | Async job progress      | shown only while `job` is set, progress bar from `processed / total`                          |
+| 679-737   | Suggestions panel       | header with count, high confidence filter, reject all, apply all, then one row per suggestion |
+| 739-740   | Main grid               | switches to two columns when a reader is open: `lg:grid-cols-[1fr_minmax(360px,440px)]`       |
+| 741-836   | Emails view             | count bar, 8 row skeleton, empty state, the row list, load more button                        |
+| 837-899   | Senders view            | empty state, then one card per sender with preference chips and bulk buttons                  |
+| 900-974   | Subscriptions view      | empty state, amber summary banner, then one card per subscription                             |
+| 976-989   | Reader panel            | `EmailReader` with 7 props, sticky, `h-[calc(100vh-7rem)]`                                    |
+| 992-1033  | Onboarding modal        | 3 step first run explainer, `z-[95]`                                                          |
+| 1035-1063 | Shortcuts modal         | renders `SHORTCUTS`, `z-[90]`, click outside to close                                         |
 
 ### The analysis flow
 
@@ -359,19 +380,19 @@ Registered on `window`, `Inbox.js:471-518`. Guarded: the handler returns early i
 the active element is an `INPUT`, a `TEXTAREA` or `isContentEditable`, or if any of
 `metaKey`, `ctrlKey`, `altKey` is held.
 
-| Key | Action | Scope |
-|---|---|---|
-| `Escape` | close reader and shortcuts modal | always, checked before the typing guard |
-| `?` | toggle the shortcuts modal | any view |
-| `/` | focus the search input, prevents default | any view |
-| `r` | `handleSync()` | any view |
-| `a` | `handleApplyAll()`, only if `visibleSuggestions.length` | any view |
-| `j` | move focus down | emails view only |
-| `k` | move focus up | emails view only |
-| `Enter` | open the focused email in the reader | emails view only |
-| `x` | toggle selection of the focused email | emails view only |
-| `e` | `directAction(cur, 'archive')` | emails view only |
-| `#` or `Delete` | `directAction(cur, 'delete')` | emails view only |
+| Key             | Action                                                  | Scope                                   |
+| --------------- | ------------------------------------------------------- | --------------------------------------- |
+| `Escape`        | close reader and shortcuts modal                        | always, checked before the typing guard |
+| `?`             | toggle the shortcuts modal                              | any view                                |
+| `/`             | focus the search input, prevents default                | any view                                |
+| `r`             | `handleSync()`                                          | any view                                |
+| `a`             | `handleApplyAll()`, only if `visibleSuggestions.length` | any view                                |
+| `j`             | move focus down                                         | emails view only                        |
+| `k`             | move focus up                                           | emails view only                        |
+| `Enter`         | open the focused email in the reader                    | emails view only                        |
+| `x`             | toggle selection of the focused email                   | emails view only                        |
+| `e`             | `directAction(cur, 'archive')`                          | emails view only                        |
+| `#` or `Delete` | `directAction(cur, 'delete')`                           | emails view only                        |
 
 Everything from `j` onward is behind `if (view !== 'emails' || emails.length === 0)
 return;` at line 486. `Escape` is handled before the typing guard, so it works from
@@ -387,14 +408,14 @@ from the handler, so adding a key means editing two places.
 `frontend/tailwind.config.js`. Content globs: `./src/**/*.{js,jsx,ts,tsx}` and
 `./public/index.html`. No plugins.
 
-| Token group | Values |
-|---|---|
-| `brand` | 11 steps, 50 to 950, `600: '#2563eb'` is the primary. One accent only, the config comment says so |
-| `ink` | 11 steps, cool slate neutrals, 50 to 950 |
-| `fontFamily.sans` | `"Hanken Grotesk"` then system fallbacks |
-| `fontFamily.display` | `"General Sans"` then Hanken Grotesk then system |
-| `boxShadow` | `soft`, `card`, `lift`. Three steps, no colored glow |
-| `animation` | `fade-in`, `fade-up`, `slide-in-right`, `scale-in`, `shimmer` |
+| Token group          | Values                                                                                            |
+| -------------------- | ------------------------------------------------------------------------------------------------- |
+| `brand`              | 11 steps, 50 to 950, `600: '#2563eb'` is the primary. One accent only, the config comment says so |
+| `ink`                | 11 steps, cool slate neutrals, 50 to 950                                                          |
+| `fontFamily.sans`    | `"Hanken Grotesk"` then system fallbacks                                                          |
+| `fontFamily.display` | `"General Sans"` then Hanken Grotesk then system                                                  |
+| `boxShadow`          | `soft`, `card`, `lift`. Three steps, no colored glow                                              |
+| `animation`          | `fade-in`, `fade-up`, `slide-in-right`, `scale-in`, `shimmer`                                     |
 
 Both fonts load from third party CDNs in `public/index.html:17-24`: Google Fonts
 for Hanken Grotesk, `api.fontshare.com` for General Sans. There is no self hosted
@@ -405,17 +426,17 @@ copy, so an offline or CDN blocked client silently falls back to `system-ui`.
 `frontend/src/index.css:44-81`. Nine classes, with current usage counts across
 `frontend/src`:
 
-| Class | Uses | Definition summary |
-|---|---|---|
-| `.btn` | base | inline flex, `gap-2`, `rounded-xl`, `px-4 py-2.5`, focus ring, disabled at 50 percent opacity |
-| `.btn-primary` | 20 | `.btn` plus `bg-brand-600 text-white shadow-soft`. The comment states the rule: one primary action per screen, no gradient, no glow |
-| `.btn-secondary` | 18 | `.btn` plus white background, `border-ink-200` |
-| `.btn-ghost` | 21 | `.btn` plus transparent, `hover:bg-ink-100` |
-| `.btn-danger` | 1 | `.btn` plus `bg-rose-50 text-rose-600` |
-| `.card` | 45 | `rounded-2xl border border-ink-200/80 bg-white shadow-soft` |
-| `.input` | 22 | full width, `rounded-xl`, `focus:ring-4 focus:ring-brand-500/10` |
-| `.chip` | 27 | `rounded-full px-2.5 py-1 text-xs font-semibold`, carries no color of its own |
-| `.skeleton` | 3 | gradient plus `animate-shimmer` |
+| Class            | Uses | Definition summary                                                                                                                  |
+| ---------------- | ---- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `.btn`           | base | inline flex, `gap-2`, `rounded-xl`, `px-4 py-2.5`, focus ring, disabled at 50 percent opacity                                       |
+| `.btn-primary`   | 20   | `.btn` plus `bg-brand-600 text-white shadow-soft`. The comment states the rule: one primary action per screen, no gradient, no glow |
+| `.btn-secondary` | 18   | `.btn` plus white background, `border-ink-200`                                                                                      |
+| `.btn-ghost`     | 21   | `.btn` plus transparent, `hover:bg-ink-100`                                                                                         |
+| `.btn-danger`    | 1    | `.btn` plus `bg-rose-50 text-rose-600`                                                                                              |
+| `.card`          | 45   | `rounded-2xl border border-ink-200/80 bg-white shadow-soft`                                                                         |
+| `.input`         | 22   | full width, `rounded-xl`, `focus:ring-4 focus:ring-brand-500/10`                                                                    |
+| `.chip`          | 27   | `rounded-full px-2.5 py-1 text-xs font-semibold`, carries no color of its own                                                       |
+| `.skeleton`      | 3    | gradient plus `animate-shimmer`                                                                                                     |
 
 `.chip` deliberately ships without a color: every call site pairs it with an
 explicit pair, for example `chip bg-emerald-100 text-emerald-700`. That is why the
@@ -469,12 +490,12 @@ utilities are not deduplicated. Order matters, last wins per CSS rules.
 `ui/Toast.js` exposes `ToastProvider` and `useToast()`, used by 8 pages. Four
 methods on the returned object:
 
-| Method | Variant | Default duration | Visual |
-|---|---|---|---|
-| `toast.success(m, o)` | success | 3500 ms | `Check` icon, `bg-emerald-500` |
-| `toast.error(m, o)` | error | 3500 ms | `Alert` icon, `bg-rose-500` |
-| `toast.info(m, o)` | info | 3500 ms | `Sparkles` icon, `bg-brand-500` |
-| `toast.action(m, label, onClick, o)` | info by default | 5500 ms | adds a bold text button, dismisses on click |
+| Method                               | Variant         | Default duration | Visual                                      |
+| ------------------------------------ | --------------- | ---------------- | ------------------------------------------- |
+| `toast.success(m, o)`                | success         | 3500 ms          | `Check` icon, `bg-emerald-500`              |
+| `toast.error(m, o)`                  | error           | 3500 ms          | `Alert` icon, `bg-rose-500`                 |
+| `toast.info(m, o)`                   | info            | 3500 ms          | `Sparkles` icon, `bg-brand-500`             |
+| `toast.action(m, label, onClick, o)` | info by default | 5500 ms          | adds a bold text button, dismisses on click |
 
 `VARIANTS` (lines 7-11) has three entries. `action` is not a variant, it is an
 option, and the spread order `{ variant: 'info', duration: 5500, ...o, action }`
@@ -513,11 +534,11 @@ and og:description.
 script once, from `index.js` only. `track(event, props)` is a no op without a
 website id.
 
-| Constant | Source | Default |
-|---|---|---|
-| `WEBSITE_ID` | `REACT_APP_UMAMI_WEBSITE_ID` | none, and no id means no tracking |
-| `SRC` | `REACT_APP_UMAMI_SRC` | `https://analytics.sohbi.dev/script.js` |
-| `DOMAINS` | `REACT_APP_UMAMI_DOMAINS` | `mailsorter.sohbi.dev` |
+| Constant     | Source                       | Default                                 |
+| ------------ | ---------------------------- | --------------------------------------- |
+| `WEBSITE_ID` | `REACT_APP_UMAMI_WEBSITE_ID` | none, and no id means no tracking       |
+| `SRC`        | `REACT_APP_UMAMI_SRC`        | `https://analytics.sohbi.dev/script.js` |
+| `DOMAINS`    | `REACT_APP_UMAMI_DOMAINS`    | `mailsorter.sohbi.dev`                  |
 
 `script.dataset.domains` restricts collection to the production host, which keeps
 `npm start` out of the stats. Auto track hooks the History API, so router
@@ -527,22 +548,22 @@ because an ad blocker can drop the script while `WEBSITE_ID` is set.
 
 Every event currently emitted, with its properties:
 
-| Event | Properties | Emitted from |
-|---|---|---|
-| `login_start` | none | `Login.js:79` |
-| `login_done` | none | `Login.js:66`, `AuthCallback.js:35` |
-| `inbox_sync` | none | `Inbox.js:176` |
-| `ai_analyze` | `mode` (`sync` or `async`), `count` | `Inbox.js:200` |
-| `suggestion_applied` | `action` | `Inbox.js:285` |
-| `apply_all` | `applied` | `Inbox.js:310` |
-| `snooze` | `preset` | `Inbox.js:352` |
-| `unsubscribe` | `mode` (`oneclick`, `url`, `mailto`) | `Inbox.js:383,386,390` |
-| `bulk_by_sender` | `action`, `applied` | `Inbox.js:445` |
-| `rule_created` | `source` (`sender` or `editor`) | `Inbox.js:459`, `Rules.js:304` |
-| `rules_applied` | `applied`, `scanned` | `Rules.js:339` |
-| `upgrade_start` | none | `Pricing.js:125` |
-| `waitlist_join` | `loggedIn` | `Pricing.js:161` |
-| `data_export` | none | `Account.js:51` |
+| Event                | Properties                           | Emitted from                        |
+| -------------------- | ------------------------------------ | ----------------------------------- |
+| `login_start`        | none                                 | `Login.js:79`                       |
+| `login_done`         | none                                 | `Login.js:66`, `AuthCallback.js:35` |
+| `inbox_sync`         | none                                 | `Inbox.js:176`                      |
+| `ai_analyze`         | `mode` (`sync` or `async`), `count`  | `Inbox.js:200`                      |
+| `suggestion_applied` | `action`                             | `Inbox.js:285`                      |
+| `apply_all`          | `applied`                            | `Inbox.js:310`                      |
+| `snooze`             | `preset`                             | `Inbox.js:352`                      |
+| `unsubscribe`        | `mode` (`oneclick`, `url`, `mailto`) | `Inbox.js:383,386,390`              |
+| `bulk_by_sender`     | `action`, `applied`                  | `Inbox.js:445`                      |
+| `rule_created`       | `source` (`sender` or `editor`)      | `Inbox.js:459`, `Rules.js:304`      |
+| `rules_applied`      | `applied`, `scanned`                 | `Rules.js:339`                      |
+| `upgrade_start`      | none                                 | `Pricing.js:125`                    |
+| `waitlist_join`      | `loggedIn`                           | `Pricing.js:161`                    |
+| `data_export`        | none                                 | `Account.js:51`                     |
 
 Every property above is a count or an enum label. No email address, no sender, no
 subject. Preserve that.
@@ -551,12 +572,12 @@ subject. Preserve that.
 
 Four keys, and that is the entire client side persistence layer.
 
-| Key | Written by | Read by | Cleared by |
-|---|---|---|---|
-| `accessToken` | `Login.js:65`, `AuthCallback.js:34` | `api.js:16` request interceptor | `api.js:28` on 401, `Header.js:19` logout, `Account.js:65` |
-| `userEmail` | `Login.js:64`, `AuthCallback.js:33` | `Header.js:9`, `Inbox.js:109`, `Account.js`, `Login.js:49`, `Pricing.js` | same three places as above |
-| `mailsorter_gamify` | `ui/streak.js` | `ui/streak.js` | never |
-| `mailsorter_onboarded` | `Inbox.js:132` | `Inbox.js:128` | never |
+| Key                    | Written by                          | Read by                                                                  | Cleared by                                                 |
+| ---------------------- | ----------------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------- |
+| `accessToken`          | `Login.js:65`, `AuthCallback.js:34` | `api.js:16` request interceptor                                          | `api.js:28` on 401, `Header.js:19` logout, `Account.js:65` |
+| `userEmail`            | `Login.js:64`, `AuthCallback.js:33` | `Header.js:9`, `Inbox.js:109`, `Account.js`, `Login.js:49`, `Pricing.js` | same three places as above                                 |
+| `mailsorter_gamify`    | `ui/streak.js`                      | `ui/streak.js`                                                           | never                                                      |
+| `mailsorter_onboarded` | `Inbox.js:132`                      | `Inbox.js:128`                                                           | never                                                      |
 
 `userEmail` is a UI convenience only; the server never trusts it. Inbox uses it as
 a cheap auth guard on mount (`Inbox.js:108-115`), redirecting to `/` when it is
@@ -571,12 +592,12 @@ next user on the same browser inherits the streak and skips onboarding.
 
 `frontend/package.json`, unmodified CRA:
 
-| Script | Command |
-|---|---|
+| Script  | Command                                    |
+| ------- | ------------------------------------------ |
 | `start` | `react-scripts start`, dev server on :3000 |
-| `build` | `react-scripts build` |
-| `test` | `react-scripts test`, has nothing to run |
-| `eject` | `react-scripts eject` |
+| `build` | `react-scripts build`                      |
+| `test`  | `react-scripts test`, has nothing to run   |
+| `eject` | `react-scripts eject`                      |
 
 Production build is run as `CI=false npm run build`, because CI treats warnings as
 errors otherwise. There is no `proxy` field in `package.json`, which is why the dev
@@ -586,18 +607,18 @@ Runtime dependencies, all five of them: `axios`, `dompurify`, `react`, `react-do
 `react-router-dom`. Dev: `autoprefixer`, `postcss`, `react-scripts`, `tailwindcss`.
 No test library is installed, not even the CRA default `@testing-library/*`.
 
-### The REACT_APP_ build time trap
+### The REACT*APP* build time trap
 
 `REACT_APP_*` values are inlined into the static bundle by webpack at build time.
 Changing one on a running container does nothing. This already caused a production
 incident, PR #15.
 
-| Var | Read at | Declared as a Docker ARG | Compose default |
-|---|---|---|---|
-| `REACT_APP_API_URL` | `api.js:3` | yes, `Dockerfile:20-21`, default `/` | `${REACT_APP_API_URL:-/}` |
-| `REACT_APP_UMAMI_WEBSITE_ID` | `analytics.js:8` | yes, `Dockerfile:25-26`, default empty | `${REACT_APP_UMAMI_WEBSITE_ID:-}` |
-| `REACT_APP_UMAMI_SRC` | `analytics.js:9` | **no** | not passed |
-| `REACT_APP_UMAMI_DOMAINS` | `analytics.js:10` | **no** | not passed |
+| Var                          | Read at           | Declared as a Docker ARG               | Compose default                   |
+| ---------------------------- | ----------------- | -------------------------------------- | --------------------------------- |
+| `REACT_APP_API_URL`          | `api.js:3`        | yes, `Dockerfile:20-21`, default `/`   | `${REACT_APP_API_URL:-/}`         |
+| `REACT_APP_UMAMI_WEBSITE_ID` | `analytics.js:8`  | yes, `Dockerfile:25-26`, default empty | `${REACT_APP_UMAMI_WEBSITE_ID:-}` |
+| `REACT_APP_UMAMI_SRC`        | `analytics.js:9`  | **no**                                 | not passed                        |
+| `REACT_APP_UMAMI_DOMAINS`    | `analytics.js:10` | **no**                                 | not passed                        |
 
 The last two are readable by the code but are not plumbed through the Dockerfile or
 `docker-compose.yml`, so in any container build they always take their hardcoded
@@ -611,12 +632,12 @@ URL into a static build and sidesteps CORS entirely in production.
 
 `frontend/nginx.conf`, 38 lines, four blocks.
 
-| Block | Directive | Why |
-|---|---|---|
-| `location /static/` | `try_files $uri =404` plus `Cache-Control: public, max-age=31536000, immutable` | filenames are content hashed, so they can be cached forever. The `=404` is deliberate: a missing bundle must fail as a missing bundle rather than arrive as HTML with a 200 |
-| `location /` | `try_files $uri $uri/ /index.html` | the SPA fallback |
-| `location = /index.html` | `Cache-Control: no-cache` | index.html is the only unhashed file and it points at the current bundle. Without this, browsers apply their freshness heuristic and can serve a deployment old app for hours. This is what commit `8e35c41` fixed |
-| `location /api` | `proxy_pass http://backend:8080` plus upgrade headers | same origin API, no CORS in production |
+| Block                    | Directive                                                                       | Why                                                                                                                                                                                                                |
+| ------------------------ | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `location /static/`      | `try_files $uri =404` plus `Cache-Control: public, max-age=31536000, immutable` | filenames are content hashed, so they can be cached forever. The `=404` is deliberate: a missing bundle must fail as a missing bundle rather than arrive as HTML with a 200                                        |
+| `location /`             | `try_files $uri $uri/ /index.html`                                              | the SPA fallback                                                                                                                                                                                                   |
+| `location = /index.html` | `Cache-Control: no-cache`                                                       | index.html is the only unhashed file and it points at the current bundle. Without this, browsers apply their freshness heuristic and can serve a deployment old app for hours. This is what commit `8e35c41` fixed |
+| `location /api`          | `proxy_pass http://backend:8080` plus upgrade headers                           | same origin API, no CORS in production                                                                                                                                                                             |
 
 Dockerfile is a two stage build: `node:18-alpine` builds, `nginx:alpine` serves
 `/app/build` at `/usr/share/nginx/html` and copies `nginx.conf` to
@@ -676,17 +697,17 @@ Verified counts over `frontend/src` today: 0 em dashes, 0 en dashes, 0 curly dou
 quotes, 0 non breaking spaces, but 32 curly apostrophes and 17 ellipsis characters
 remain in French UI copy.
 
-| File | Curly apostrophes | Ellipsis characters |
-|---|---|---|
-| `pages/Rules.js` | 13 | 3 |
-| `pages/Login.js` | 8 | 1 |
-| `pages/Pricing.js` | 5 | 3 |
-| `pages/Inbox.js` | 3 | 5 |
-| `pages/Setup.js` | 3 | 1 |
-| `App.js` | 0 | 1 |
-| `pages/Account.js` | 0 | 1 |
-| `pages/AuthCallback.js` | 0 | 1 |
-| `components/EmailReader.js` | 0 | 1 |
+| File                        | Curly apostrophes | Ellipsis characters |
+| --------------------------- | ----------------- | ------------------- |
+| `pages/Rules.js`            | 13                | 3                   |
+| `pages/Login.js`            | 8                 | 1                   |
+| `pages/Pricing.js`          | 5                 | 3                   |
+| `pages/Inbox.js`            | 3                 | 5                   |
+| `pages/Setup.js`            | 3                 | 1                   |
+| `App.js`                    | 0                 | 1                   |
+| `pages/Account.js`          | 0                 | 1                   |
+| `pages/AuthCallback.js`     | 0                 | 1                   |
+| `components/EmailReader.js` | 0                 | 1                   |
 
 Do not introduce new ones. Do not mass rewrite the existing ones as a side effect
 of an unrelated change either: that is a separate, reviewable commit.
@@ -726,43 +747,43 @@ about behaviour.
 
 Manual recipe for the Inbox specifically, in the order that catches the most:
 
-| Step | What to check |
-|---|---|
-| Load `/inbox` cold, no localStorage | redirect to `/` fires before any request |
-| Load `/inbox` logged in, first time | the onboarding modal appears once, then never again |
-| Sync button | spinner runs, list refreshes, success toast |
-| Select 5 emails, analyze | sync path, no job card, suggestions panel appears |
-| Select 15 emails, analyze | async path, job card with a moving progress bar |
-| Apply one suggestion, archive action | row disappears optimistically, undo toast offered, undo restores it |
-| `j`, `k`, `Enter`, `Escape` | focus ring moves, reader opens, reader closes |
-| `/` then type | search input focuses, and `j`/`k` no longer move the cursor |
-| Switch to Expéditeurs, toggle auto-pilote | chip flips, no full refetch |
-| Switch to Abonnements, unsubscribe | one of the three outcomes, and the row marks itself |
-| Resize below `sm` | header collapses to the burger, drawer opens, `/account` reachable |
+| Step                                      | What to check                                                       |
+| ----------------------------------------- | ------------------------------------------------------------------- |
+| Load `/inbox` cold, no localStorage       | redirect to `/` fires before any request                            |
+| Load `/inbox` logged in, first time       | the onboarding modal appears once, then never again                 |
+| Sync button                               | spinner runs, list refreshes, success toast                         |
+| Select 5 emails, analyze                  | sync path, no job card, suggestions panel appears                   |
+| Select 15 emails, analyze                 | async path, job card with a moving progress bar                     |
+| Apply one suggestion, archive action      | row disappears optimistically, undo toast offered, undo restores it |
+| `j`, `k`, `Enter`, `Escape`               | focus ring moves, reader opens, reader closes                       |
+| `/` then type                             | search input focuses, and `j`/`k` no longer move the cursor         |
+| Switch to Expéditeurs, toggle auto-pilote | chip flips, no full refetch                                         |
+| Switch to Abonnements, unsubscribe        | one of the three outcomes, and the row marks itself                 |
+| Resize below `sm`                         | header collapses to the burger, drawer opens, `/account` reachable  |
 
 ## Key Files
 
-| File | Description |
-|---|---|
-| `frontend/src/pages/Inbox.js` | The triage cockpit, 1068 lines, see the block map |
-| `frontend/src/contexts/EmailContext.js` | The only shared store, 5 min cache and sync throttle |
-| `frontend/src/services/api.js` | The only axios instance, 12 service objects, 45 methods |
-| `frontend/src/App.js` | Route table and the config gate |
-| `frontend/src/index.js` | Mount point, calls `initAnalytics()` before React |
-| `frontend/src/components/EmailReader.js` | Side reader, snooze presets, the only sanitized HTML render |
-| `frontend/src/components/Header.js` | Nav, identity chip, mobile drawer, self hiding |
-| `frontend/src/ui/icons.js` | 27 hand written SVG icons |
-| `frontend/src/ui/Toast.js` | `ToastProvider` and `useToast`, 4 methods |
-| `frontend/src/ui/streak.js` | localStorage gamification, `DAILY_GOAL = 20` |
-| `frontend/src/ui/Spinner.js` | The single spinner |
-| `frontend/src/ui/cn.js` | 4 line class joiner |
-| `frontend/src/lib/analytics.js` | Umami injection and `track()` |
-| `frontend/src/index.css` | `@layer base` and the 9 `@layer components` classes |
-| `frontend/tailwind.config.js` | brand and ink palettes, shadows, 5 animations |
-| `frontend/public/index.html` | `lang="fr"`, meta tags, both font CDN links |
-| `frontend/nginx.conf` | SPA fallback, immutable static, no-cache index.html, `/api` proxy |
-| `frontend/Dockerfile` | Two stage build, the two `REACT_APP_*` build args |
-| `frontend/package.json` | 5 runtime deps, 4 dev deps, CRA scripts |
+| File                                     | Description                                                       |
+| ---------------------------------------- | ----------------------------------------------------------------- |
+| `frontend/src/pages/Inbox.js`            | The triage cockpit, 1068 lines, see the block map                 |
+| `frontend/src/contexts/EmailContext.js`  | The only shared store, 5 min cache and sync throttle              |
+| `frontend/src/services/api.js`           | The only axios instance, 12 service objects, 45 methods           |
+| `frontend/src/App.js`                    | Route table and the config gate                                   |
+| `frontend/src/index.js`                  | Mount point, calls `initAnalytics()` before React                 |
+| `frontend/src/components/EmailReader.js` | Side reader, snooze presets, the only sanitized HTML render       |
+| `frontend/src/components/Header.js`      | Nav, identity chip, mobile drawer, self hiding                    |
+| `frontend/src/ui/icons.js`               | 27 hand written SVG icons                                         |
+| `frontend/src/ui/Toast.js`               | `ToastProvider` and `useToast`, 4 methods                         |
+| `frontend/src/ui/streak.js`              | localStorage gamification, `DAILY_GOAL = 20`                      |
+| `frontend/src/ui/Spinner.js`             | The single spinner                                                |
+| `frontend/src/ui/cn.js`                  | 4 line class joiner                                               |
+| `frontend/src/lib/analytics.js`          | Umami injection and `track()`                                     |
+| `frontend/src/index.css`                 | `@layer base` and the 9 `@layer components` classes               |
+| `frontend/tailwind.config.js`            | brand and ink palettes, shadows, 5 animations                     |
+| `frontend/public/index.html`             | `lang="fr"`, meta tags, both font CDN links                       |
+| `frontend/nginx.conf`                    | SPA fallback, immutable static, no-cache index.html, `/api` proxy |
+| `frontend/Dockerfile`                    | Two stage build, the two `REACT_APP_*` build args                 |
+| `frontend/package.json`                  | 5 runtime deps, 4 dev deps, CRA scripts                           |
 
 ## References
 

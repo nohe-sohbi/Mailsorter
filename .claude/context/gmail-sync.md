@@ -17,6 +17,7 @@ priority: high
 related: [auth-session-security, data-model, background-workers, rules-engine]
 last-verified: 2026-09-13
 ---
+
 # Gmail Sync
 
 `internal/gmail` is the only package that speaks to the Gmail v1 API. It exposes a
@@ -27,30 +28,30 @@ every ledger entry: the `gmail` package never touches Mongo.
 
 ## Overview
 
-| Aspect | Reality |
-|---|---|
-| Client library | `google.golang.org/api/gmail/v1` (pinned 0.154.0), `golang.org/x/oauth2` 0.15.0 |
-| Auth model | One instance-wide OAuth Web-application client, per-user refresh tokens stored on the `users` document |
-| API endpoints actually used | 8, listed below. No History API, no watch/push, no threads, no drafts, no attachments |
-| Resilience | Every Gmail call goes through `withRetry` / `retryErr` (`retry.go`) |
-| Sync model | Full poll of `in:inbox` on demand, upserted into Mongo. No incremental `historyId` cursor exists |
-| Payload size | `MessageFields` picks the per-message format: `FieldsFull` only where `Email.Body` is read (sync, rules), `FieldsMetadata` for the inbox listing, which names its headers in `metadataHeaders` |
-| State of truth | Gmail is authoritative for labels; Mongo holds the last synced projection plus the derived unsubscribe fields |
+| Aspect                      | Reality                                                                                                                                                                                        |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Client library              | `google.golang.org/api/gmail/v1` (pinned 0.154.0), `golang.org/x/oauth2` 0.15.0                                                                                                                |
+| Auth model                  | One instance-wide OAuth Web-application client, per-user refresh tokens stored on the `users` document                                                                                         |
+| API endpoints actually used | 8, listed below. No History API, no watch/push, no threads, no drafts, no attachments                                                                                                          |
+| Resilience                  | Every Gmail call goes through `withRetry` / `retryErr` (`retry.go`)                                                                                                                            |
+| Sync model                  | Full poll of `in:inbox` on demand, upserted into Mongo. No incremental `historyId` cursor exists                                                                                               |
+| Payload size                | `MessageFields` picks the per-message format: `FieldsFull` only where `Email.Body` is read (sync, rules), `FieldsMetadata` for the inbox listing, which names its headers in `metadataHeaders` |
+| State of truth              | Gmail is authoritative for labels; Mongo holds the last synced projection plus the derived unsubscribe fields                                                                                  |
 
 ### Every Gmail endpoint this app calls
 
 Grep-verified: these are the only `Users.*` calls in the repository.
 
-| Endpoint | Wrapper | Used by |
-|---|---|---|
-| `users.messages.list` | `ListMessagesWithPagination` | `GetEmails`, `syncInbox`, rules preview/apply |
-| `users.messages.get` | `fetchMessages` (8 at a time, order preserved), plus `GetMessage` | list hydration, `Unsubscribe`, `Snooze` |
-| `users.messages.modify` | `ModifyMessage` | every mutation (archive, trash, read, star, label, snooze, undo) |
-| `users.messages.send` | `SendMessage` | daily digest only (`digest_scheduler.go`) |
-| `users.labels.list` | `ListLabels` | `GetLabels`, `CreateLabel` dedupe, `GetMailboxStats` |
-| `users.labels.create` | `CreateLabel` | `ensureLabel` (smart labels, rule labels, snooze label) |
-| `users.labels.get` | inline in `GetMailboxStats` | per-label counters |
-| `users.getProfile` | `GetUserProfile`, inline in `GetMailboxStats` | OAuth callback identity, mailbox totals |
+| Endpoint                | Wrapper                                                           | Used by                                                          |
+| ----------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `users.messages.list`   | `ListMessagesWithPagination`                                      | `GetEmails`, `syncInbox`, rules preview/apply                    |
+| `users.messages.get`    | `fetchMessages` (8 at a time, order preserved), plus `GetMessage` | list hydration, `Unsubscribe`, `Snooze`                          |
+| `users.messages.modify` | `ModifyMessage`                                                   | every mutation (archive, trash, read, star, label, snooze, undo) |
+| `users.messages.send`   | `SendMessage`                                                     | daily digest only (`digest_scheduler.go`)                        |
+| `users.labels.list`     | `ListLabels`                                                      | `GetLabels`, `CreateLabel` dedupe, `GetMailboxStats`             |
+| `users.labels.create`   | `CreateLabel`                                                     | `ensureLabel` (smart labels, rule labels, snooze label)          |
+| `users.labels.get`      | inline in `GetMailboxStats`                                       | per-label counters                                               |
+| `users.getProfile`      | `GetUserProfile`, inline in `GetMailboxStats`                     | OAuth callback identity, mailbox totals                          |
 
 ## OAuth Scopes
 
@@ -58,12 +59,12 @@ Requested in exactly two places, `NewService` and `UpdateConfig` in `gmail.go`, 
 an identical list. Both must be edited together or a hot config reload silently
 changes the consent request.
 
-| Constant | URL | What it unlocks here |
-|---|---|---|
+| Constant                   | URL                                              | What it unlocks here                                                       |
+| -------------------------- | ------------------------------------------------ | -------------------------------------------------------------------------- |
 | `gmail.GmailReadonlyScope` | `https://www.googleapis.com/auth/gmail.readonly` | `messages.list`, `messages.get`, `labels.list`, `labels.get`, `getProfile` |
-| `gmail.GmailModifyScope` | `https://www.googleapis.com/auth/gmail.modify` | `messages.modify`: archive, trash, read/unread, star, label add/remove |
-| `gmail.GmailLabelsScope` | `https://www.googleapis.com/auth/gmail.labels` | `labels.create` for smart labels, rule labels and `Mailsorter/Reporté` |
-| `gmail.GmailSendScope` | `https://www.googleapis.com/auth/gmail.send` | `messages.send` for the daily digest, sent from the user's own account |
+| `gmail.GmailModifyScope`   | `https://www.googleapis.com/auth/gmail.modify`   | `messages.modify`: archive, trash, read/unread, star, label add/remove     |
+| `gmail.GmailLabelsScope`   | `https://www.googleapis.com/auth/gmail.labels`   | `labels.create` for smart labels, rule labels and `Mailsorter/Reporté`     |
+| `gmail.GmailSendScope`     | `https://www.googleapis.com/auth/gmail.send`     | `messages.send` for the daily digest, sent from the user's own account     |
 
 There is no `gmail.compose`, no `gmail.settings.*`, no `https://mail.google.com/`
 full scope. The auth URL is built with `oauth2.AccessTypeOffline` only: no
@@ -95,36 +96,36 @@ obtains a client must route its error through `writeAuthError`, never `http.Erro
 `syncInbox` (`handlers.go:354`) is shared by the manual `POST /api/emails/sync`
 handler and by the background auto-sync sweeper, so both behave identically.
 
-| Step | What happens | Source |
-|---|---|---|
-| 1 | Resolve an authenticated client (refresh + persist if needed) | `gmailClientFor` |
-| 2 | `ListMessages(client, "in:inbox", 100)`: one `messages.list`, then one `messages.get` per id | `gmail.go:113` |
-| 3 | If `autoApplyRulesEnabled`, load the user's enabled rules and their protected-sender list | `handlers.go:369` |
-| 4 | Per message: `ParseEmailHeaders`, `GetEmailBody`, `ParseUnsubscribe` | `handlers.go:377` |
-| 5 | Build `models.Email`, upsert on `{messageId, userId}`, count `synced` on a nil error | `handlers.go:399` |
-| 6 | Rule autopilot: `rules.FirstMatch` then `applyRuleToMessage` (protect-guarded), `logAction(..., SourceRule)` per applied action | `handlers.go:406` |
-| 7 | `$inc appliedCount` per rule name on `sorting_rules`, best-effort | `handlers.go:421` |
-| 8 | Return `(synced, len(messages), rulesApplied)` | `handlers.go:428` |
+| Step | What happens                                                                                                                    | Source            |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| 1    | Resolve an authenticated client (refresh + persist if needed)                                                                   | `gmailClientFor`  |
+| 2    | `ListMessages(client, "in:inbox", 100)`: one `messages.list`, then one `messages.get` per id                                    | `gmail.go:113`    |
+| 3    | If `autoApplyRulesEnabled`, load the user's enabled rules and their protected-sender list                                       | `handlers.go:369` |
+| 4    | Per message: `ParseEmailHeaders`, `GetEmailBody`, `ParseUnsubscribe`                                                            | `handlers.go:377` |
+| 5    | Build `models.Email`, upsert on `{messageId, userId}`, count `synced` on a nil error                                            | `handlers.go:399` |
+| 6    | Rule autopilot: `rules.FirstMatch` then `applyRuleToMessage` (protect-guarded), `logAction(..., SourceRule)` per applied action | `handlers.go:406` |
+| 7    | `$inc appliedCount` per rule name on `sorting_rules`, best-effort                                                               | `handlers.go:421` |
+| 8    | Return `(synced, len(messages), rulesApplied)`                                                                                  | `handlers.go:428` |
 
 Callers and their budgets:
 
-| Caller | Query | Cap | Context timeout |
-|---|---|---|---|
-| `POST /api/emails/sync` | `in:inbox` | 100 | 30s |
-| Auto-sync sweeper | `in:inbox` | 100 | 5 min for the whole batch of users |
-| `GET /api/emails` | `?q=` or `in:inbox` | 50 default, 500 hard cap | 10s |
-| `ApplyRules` | `in:inbox` | 200 | 90s |
-| `PreviewRules` (dry run) | `in:inbox` | 200 | 60s |
-| `GET /api/stats` | n/a (labels walk) | n/a | 15s |
+| Caller                   | Query               | Cap                      | Context timeout                    |
+| ------------------------ | ------------------- | ------------------------ | ---------------------------------- |
+| `POST /api/emails/sync`  | `in:inbox`          | 100                      | 30s                                |
+| Auto-sync sweeper        | `in:inbox`          | 100                      | 5 min for the whole batch of users |
+| `GET /api/emails`        | `?q=` or `in:inbox` | 50 default, 500 hard cap | 10s                                |
+| `ApplyRules`             | `in:inbox`          | 200                      | 90s                                |
+| `PreviewRules` (dry run) | `in:inbox`          | 200                      | 60s                                |
+| `GET /api/stats`         | n/a (labels walk)   | n/a                      | 15s                                |
 
 ### Read path: two shapes, one parser
 
-| | `GET /api/emails` | `syncInbox` |
-|---|---|---|
-| Persists to Mongo | no | yes, upsert |
-| Sets `Body` | **no**, the field is left empty | yes, via `GetEmailBody` |
-| Pagination | yes, `pageToken` in, `nextPageToken` + `resultSizeEstimate` out | no, first page only |
-| Applies rules | no | yes when autopilot is on |
+|                   | `GET /api/emails`                                               | `syncInbox`              |
+| ----------------- | --------------------------------------------------------------- | ------------------------ |
+| Persists to Mongo | no                                                              | yes, upsert              |
+| Sets `Body`       | **no**, the field is left empty                                 | yes, via `GetEmailBody`  |
+| Pagination        | yes, `pageToken` in, `nextPageToken` + `resultSizeEstimate` out | no, first page only      |
+| Applies rules     | no                                                              | yes when autopilot is on |
 
 Consequence: AI analysis reads `models.Email` back out of Mongo
 (`analysis.go:47`), so an email that was only ever fetched through `GET /api/emails`
@@ -134,12 +135,12 @@ has no body for the model to reason about. Sync is the write path, always.
 
 `ParseEmailHeaders(message) (from, subject string, to []string, date time.Time)`.
 
-| Header | Destination | Behavior |
-|---|---|---|
-| `From` | `from` | exact-case match, last occurrence wins |
-| `Subject` | `subject` | exact-case match, last occurrence wins |
-| `To` | `to` | appended, one slice entry per `To` header (a single header with several addresses stays one string) |
-| `Date` | `date` | parsed by `parseDateHeader`, see below |
+| Header    | Destination | Behavior                                                                                            |
+| --------- | ----------- | --------------------------------------------------------------------------------------------------- |
+| `From`    | `from`      | exact-case match, last occurrence wins                                                              |
+| `Subject` | `subject`   | exact-case match, last occurrence wins                                                              |
+| `To`      | `to`        | appended, one slice entry per `To` header (a single header with several addresses stays one string) |
+| `Date`    | `date`      | parsed by `parseDateHeader`, see below                                                              |
 
 Anything else is ignored: no `Cc`, no `Reply-To`, no `Message-ID`. Note the
 asymmetry with `ParseUnsubscribe`, which lowercases header names before matching
@@ -185,9 +186,9 @@ plaintext, so an undecoded body would only match by accident.
 `ParseUnsubscribe(message) (httpURL, mailto string, oneClick bool)` reads two
 headers, matched case-insensitively:
 
-| Header | RFC | Use |
-|---|---|---|
-| `List-Unsubscribe` | 2369 | comma-separated `<uri>` list, split by `splitAngleList` |
+| Header                  | RFC  | Use                                                                                                    |
+| ----------------------- | ---- | ------------------------------------------------------------------------------------------------------ |
+| `List-Unsubscribe`      | 2369 | comma-separated `<uri>` list, split by `splitAngleList`                                                |
 | `List-Unsubscribe-Post` | 8058 | `oneClick` is true only if it contains `one-click` (case-insensitive) **and** an http(s) URL was found |
 
 First `https://` or `http://` token wins for `httpURL`, first `mailto:` token wins
@@ -238,31 +239,31 @@ addLabels, removeLabels)`. There is no call to `messages.trash` or
 
 ### Direct actions, `POST /api/emails/action`
 
-| `action` | Add | Remove | Ledger entry |
-|---|---|---|---|
-| `archive` | | `INBOX` | `archive` / `SourceDirect` |
-| `delete`, `trash` | `TRASH` | | `delete` / `SourceDirect` |
-| `unarchive` | `INBOX` | | none (reversal) |
-| `untrash` | `INBOX` | `TRASH` | none (reversal) |
-| `read` | | `UNREAD` | `read` / `SourceDirect` |
-| `unread` | `UNREAD` | | none (reversal) |
-| anything else | | | 400 Unsupported action |
+| `action`          | Add      | Remove   | Ledger entry               |
+| ----------------- | -------- | -------- | -------------------------- |
+| `archive`         |          | `INBOX`  | `archive` / `SourceDirect` |
+| `delete`, `trash` | `TRASH`  |          | `delete` / `SourceDirect`  |
+| `unarchive`       | `INBOX`  |          | none (reversal)            |
+| `untrash`         | `INBOX`  | `TRASH`  | none (reversal)            |
+| `read`            |          | `UNREAD` | `read` / `SourceDirect`    |
+| `unread`          | `UNREAD` |          | none (reversal)            |
+| anything else     |          |          | 400 Unsupported action     |
 
 ### The other mutation paths
 
-| Path | Add / Remove | Source constant | File |
-|---|---|---|---|
-| Rule action `archive` | remove `INBOX` | `SourceRule` | `rules.go:441` |
-| Rule action `trash` | add `TRASH` | `SourceRule` | `rules.go:443` |
-| Rule action `mark_read` | remove `UNREAD` | `SourceRule` | `rules.go:445` |
-| Rule action `star` | add `STARRED` | `SourceRule` | `rules.go:447` |
-| Rule action `label` | add resolved label id | `SourceRule` | `rules.go:449` |
-| AI suggestion apply / apply-batch / apply-bulk | archive, trash or label | `SourceAI`, `SourceBulk` | `ai_handlers.go` |
-| Sender auto-pilot | archive, trash or label | `SourceAIAuto` | `ai_handlers.go:67` |
-| Snooze | add `Mailsorter/Reporté` label (`snoozeLabelName`), remove `INBOX` | `SourceSnooze` | `snooze.go:91` |
-| Snooze wake | add `INBOX` + `UNREAD`, remove snooze label | `SourceSnooze` | `snooze.go:205` |
-| Unsubscribe sweep | remove `INBOX` | `SourceUnsubscribe` | `unsubscribe.go:131` |
-| Undo | add `INBOX`, or `INBOX` + remove `TRASH`, or add `UNREAD` | `SourceUndo` | `history.go:153` |
+| Path                                           | Add / Remove                                                       | Source constant          | File                 |
+| ---------------------------------------------- | ------------------------------------------------------------------ | ------------------------ | -------------------- |
+| Rule action `archive`                          | remove `INBOX`                                                     | `SourceRule`             | `rules.go:441`       |
+| Rule action `trash`                            | add `TRASH`                                                        | `SourceRule`             | `rules.go:443`       |
+| Rule action `mark_read`                        | remove `UNREAD`                                                    | `SourceRule`             | `rules.go:445`       |
+| Rule action `star`                             | add `STARRED`                                                      | `SourceRule`             | `rules.go:447`       |
+| Rule action `label`                            | add resolved label id                                              | `SourceRule`             | `rules.go:449`       |
+| AI suggestion apply / apply-batch / apply-bulk | archive, trash or label                                            | `SourceAI`, `SourceBulk` | `ai_handlers.go`     |
+| Sender auto-pilot                              | archive, trash or label                                            | `SourceAIAuto`           | `ai_handlers.go:67`  |
+| Snooze                                         | add `Mailsorter/Reporté` label (`snoozeLabelName`), remove `INBOX` | `SourceSnooze`           | `snooze.go:91`       |
+| Snooze wake                                    | add `INBOX` + `UNREAD`, remove snooze label                        | `SourceSnooze`           | `snooze.go:205`      |
+| Unsubscribe sweep                              | remove `INBOX`                                                     | `SourceUnsubscribe`      | `unsubscribe.go:131` |
+| Undo                                           | add `INBOX`, or `INBOX` + remove `TRASH`, or add `UNREAD`          | `SourceUndo`             | `history.go:153`     |
 
 ## Labels
 
@@ -319,15 +320,15 @@ sleep:      time.Sleep  injectable, tests pass a no-op
 
 ### Classification, `shouldRetry(err)`
 
-| Error | Retryable | Retry-After honored |
-|---|---|---|
-| `nil` | no | |
-| `googleapi.Error` 429 | yes | yes |
-| `googleapi.Error` >= 500 | yes | yes |
-| `googleapi.Error` 400, 401, 403, 404 (any other 4xx) | no | |
-| wrapped `googleapi.Error` (`fmt.Errorf("%w")`) | unwrapped via `errors.As`, then as above | |
-| transport error (timeout, reset, DNS) | yes | |
-| `context.Canceled`, `context.DeadlineExceeded` | no | |
+| Error                                                | Retryable                                | Retry-After honored |
+| ---------------------------------------------------- | ---------------------------------------- | ------------------- |
+| `nil`                                                | no                                       |                     |
+| `googleapi.Error` 429                                | yes                                      | yes                 |
+| `googleapi.Error` >= 500                             | yes                                      | yes                 |
+| `googleapi.Error` 400, 401, 403, 404 (any other 4xx) | no                                       |                     |
+| wrapped `googleapi.Error` (`fmt.Errorf("%w")`)       | unwrapped via `errors.As`, then as above |                     |
+| transport error (timeout, reset, DNS)                | yes                                      |                     |
+| `context.Canceled`, `context.DeadlineExceeded`       | no                                       |                     |
 
 `parseRetryAfterHeader` reads only the delta-seconds form. A non-numeric value (an
 HTTP-date) or a non-positive one yields 0.
@@ -357,15 +358,15 @@ update := bson.M{"$set": email}   // the whole models.Email struct
 opts := options.Update().SetUpsert(true)
 ```
 
-| Field | Written by | Note |
-|---|---|---|
-| `messageId`, `userId`, `threadId` | sync | the composite identity |
-| `from`, `to`, `subject`, `body`, `snippet` | parsers | `body` only on the sync path |
-| `labelIds` | `msg.LabelIds` | raw Gmail label ids, system and user mixed |
-| `receivedDate` | `parseDateHeader` | |
-| `isRead` | `!contains(msg.LabelIds, "UNREAD")` | derived, not a Gmail field |
-| `unsubUrl`, `unsubMailto`, `unsubOneClick` | `ParseUnsubscribe` | `omitempty` |
-| `createdAt` | `time.Now()` | inside `$set`, so it is rewritten on every sync |
+| Field                                      | Written by                          | Note                                            |
+| ------------------------------------------ | ----------------------------------- | ----------------------------------------------- |
+| `messageId`, `userId`, `threadId`          | sync                                | the composite identity                          |
+| `from`, `to`, `subject`, `body`, `snippet` | parsers                             | `body` only on the sync path                    |
+| `labelIds`                                 | `msg.LabelIds`                      | raw Gmail label ids, system and user mixed      |
+| `receivedDate`                             | `parseDateHeader`                   |                                                 |
+| `isRead`                                   | `!contains(msg.LabelIds, "UNREAD")` | derived, not a Gmail field                      |
+| `unsubUrl`, `unsubMailto`, `unsubOneClick` | `ParseUnsubscribe`                  | `omitempty`                                     |
+| `createdAt`                                | `time.Now()`                        | inside `$set`, so it is rewritten on every sync |
 
 Indexes (`database.go:122`): `{userId, messageId}` and `{userId, from}`, both
 non-unique.
@@ -391,14 +392,14 @@ The numbers below are call counts read from the code. Google's per-method quota
 unit costs and the daily ceiling are not asserted here: check Google's Gmail API
 usage-limits page before doing arithmetic on them.
 
-| Operation | Gmail API calls |
-|---|---|
-| One `syncInbox` | 1 `messages.list` + up to 100 `messages.get` |
-| One `GET /api/emails` page | 1 `messages.list` + up to `maxResults` (default 50, cap 500) `messages.get` |
-| Rules preview or apply | 1 `messages.list` + up to 200 `messages.get`, plus 1 `messages.modify` per applied action |
-| `GET /api/stats` | 1 `getProfile` + 1 `labels.list` + 1 `labels.get` per label |
-| `ensureLabel` cache miss | 1 `labels.list` + 1 `labels.create` |
-| Auto-sync, per opted-in user per 30 min | one `syncInbox` |
+| Operation                               | Gmail API calls                                                                           |
+| --------------------------------------- | ----------------------------------------------------------------------------------------- |
+| One `syncInbox`                         | 1 `messages.list` + up to 100 `messages.get`                                              |
+| One `GET /api/emails` page              | 1 `messages.list` + up to `maxResults` (default 50, cap 500) `messages.get`               |
+| Rules preview or apply                  | 1 `messages.list` + up to 200 `messages.get`, plus 1 `messages.modify` per applied action |
+| `GET /api/stats`                        | 1 `getProfile` + 1 `labels.list` + 1 `labels.get` per label                               |
+| `ensureLabel` cache miss                | 1 `labels.list` + 1 `labels.create`                                                       |
+| Auto-sync, per opted-in user per 30 min | one `syncInbox`                                                                           |
 
 The listing pattern is N+1 by construction: `ListMessagesWithPagination` fetches
 each id individually because `messages.list` returns ids only. There is no
@@ -414,12 +415,12 @@ pure and runs on the already-fetched `models.Email`).
 `internal/gmail` has no network test and no mock server: the four test files cover
 the pure parsers and the retry math. Standard library only.
 
-| File | Covers |
-|---|---|
-| `body_test.go` | padded base64url top-level body, unpadded base64url in a child part, empty payload |
-| `headers_test.go` | the four accepted `Date` shapes, `InternalDate` fallback on an unparseable header, `ParseEmailHeaders` using that fallback |
-| `retry_test.go` | `shouldRetry` over 13 cases (429, 429+Retry-After, 500, 503, 400, 401, 403, 404, wrapped 429, transport error, both context errors, nil), backoff bounds and the maxDelay clamp, success after transients, giving up after `maxRetries`, no retry on a permanent 403 |
-| `unsubscribe_test.go` | `splitAngleList`, one-click detection, mailto-only, no headers, nil message |
+| File                  | Covers                                                                                                                                                                                                                                                               |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `body_test.go`        | padded base64url top-level body, unpadded base64url in a child part, empty payload                                                                                                                                                                                   |
+| `headers_test.go`     | the four accepted `Date` shapes, `InternalDate` fallback on an unparseable header, `ParseEmailHeaders` using that fallback                                                                                                                                           |
+| `retry_test.go`       | `shouldRetry` over 13 cases (429, 429+Retry-After, 500, 503, 400, 401, 403, 404, wrapped 429, transport error, both context errors, nil), backoff bounds and the maxDelay clamp, success after transients, giving up after `maxRetries`, no retry on a permanent 403 |
+| `unsubscribe_test.go` | `splitAngleList`, one-click detection, mailto-only, no headers, nil message                                                                                                                                                                                          |
 
 The API-side handlers are exercised by `routes_integration_test.go`, which mounts
 the real router with `gmail.NewService("", "", "")` (unconfigured) and Mongo pointed
@@ -475,28 +476,29 @@ this repo by design (CLAUDE.md, Go tests).
 
 ## Key Files
 
-| File | Description |
-|---|---|
-| `backend/internal/gmail/gmail.go` | Service, OAuth config, all API wrappers, the three parsers |
-| `backend/internal/gmail/retry.go` | Retry config, classifier, backoff, `withRetry` / `retryErr` |
-| `backend/internal/gmail/body_test.go` | MIME body decode cases |
-| `backend/internal/gmail/headers_test.go` | Date layout and InternalDate fallback cases |
-| `backend/internal/gmail/retry_test.go` | Classifier and backoff cases |
-| `backend/internal/gmail/unsubscribe_test.go` | RFC 2369 / 8058 parsing cases |
-| `backend/internal/api/handlers.go` | `gmailClientFor`, `GetEmails`, `SyncEmails`, `syncInbox`, `EmailAction`, `GetLabels`, `GetMailboxStats`, OAuth callback |
-| `backend/internal/api/unsubscribe.go` | Unsubscribe action, `archiveBySender`, subscriptions aggregation |
-| `backend/internal/api/auto_sync.go` | Background sweeper, the 5 min / 30 min cadence |
-| `backend/internal/api/ai_handlers.go` | `getUserToken`, `ensureLabel`, AI apply paths |
-| `backend/internal/api/rules.go` | `applyRuleToMessage`, `applyOneAction`, the label cache |
-| `backend/internal/api/snooze.go` | Snooze label move and restore |
-| `backend/internal/api/history.go` | Undo, the reverse mutations |
-| `backend/internal/api/respond.go` | `errReauthRequired`, `writeAuthError` |
-| `backend/internal/models/models.go` | `User`, `Email`, `Label`, `SmartLabel`, `Unsubscribe`, `Subscription`, request bodies |
-| `backend/cmd/server/main.go` | Credential load order: env first, legacy `gmail_config` document as fallback |
+| File                                         | Description                                                                                                             |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `backend/internal/gmail/gmail.go`            | Service, OAuth config, all API wrappers, the three parsers                                                              |
+| `backend/internal/gmail/retry.go`            | Retry config, classifier, backoff, `withRetry` / `retryErr`                                                             |
+| `backend/internal/gmail/body_test.go`        | MIME body decode cases                                                                                                  |
+| `backend/internal/gmail/headers_test.go`     | Date layout and InternalDate fallback cases                                                                             |
+| `backend/internal/gmail/retry_test.go`       | Classifier and backoff cases                                                                                            |
+| `backend/internal/gmail/unsubscribe_test.go` | RFC 2369 / 8058 parsing cases                                                                                           |
+| `backend/internal/api/handlers.go`           | `gmailClientFor`, `GetEmails`, `SyncEmails`, `syncInbox`, `EmailAction`, `GetLabels`, `GetMailboxStats`, OAuth callback |
+| `backend/internal/api/unsubscribe.go`        | Unsubscribe action, `archiveBySender`, subscriptions aggregation                                                        |
+| `backend/internal/api/auto_sync.go`          | Background sweeper, the 5 min / 30 min cadence                                                                          |
+| `backend/internal/api/ai_handlers.go`        | `getUserToken`, `ensureLabel`, AI apply paths                                                                           |
+| `backend/internal/api/rules.go`              | `applyRuleToMessage`, `applyOneAction`, the label cache                                                                 |
+| `backend/internal/api/snooze.go`             | Snooze label move and restore                                                                                           |
+| `backend/internal/api/history.go`            | Undo, the reverse mutations                                                                                             |
+| `backend/internal/api/respond.go`            | `errReauthRequired`, `writeAuthError`                                                                                   |
+| `backend/internal/models/models.go`          | `User`, `Email`, `Label`, `SmartLabel`, `Unsubscribe`, `Subscription`, request bodies                                   |
+| `backend/cmd/server/main.go`                 | Credential load order: env first, legacy `gmail_config` document as fallback                                            |
 
 ## References
 
 ### Source Files
+
 - `backend/internal/gmail/gmail.go` - every Gmail v1 call and the pure parsers
 - `backend/internal/gmail/retry.go` - the resilience policy shared by all of them
 - `backend/internal/api/handlers.go` - the sync flow and the direct action surface
@@ -506,6 +508,7 @@ this repo by design (CLAUDE.md, Go tests).
 - `docs/API.md` - request and response payloads for every route named here
 
 ### Related Context Docs
+
 - [auth-session-security.md](auth-session-security.md) - OAuth state, session tokens, the `X-User-Email` contract
 - [data-model.md](data-model.md) - the `emails`, `users`, `smart_labels` and `unsubscribes` documents
 - [background-workers.md](background-workers.md) - the four goroutine loops, auto-sync among them

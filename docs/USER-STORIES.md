@@ -28,43 +28,43 @@ sur place.
 
 ### Comprendre le produit (landing `/`)
 
-| # | En tant que visiteur, je veux | Ou |
-|---|---|---|
-| US-01 | comprendre en une phrase ce que fait le produit | hero, "Votre boite mail, triee pendant que vous dormez" |
-| US-02 | savoir sur quoi repose la promesse | puce "Propulse par l'IA Mistral" |
-| US-03 | voir les fonctionnalites principales | section `FEATURES`, 5 cartes |
-| US-04 | comprendre le parcours en trois etapes | section `STEPS` |
-| US-05 | voir a quoi ressemble l'interface | maquette "Suggestions IA" du hero |
+| #     | En tant que visiteur, je veux                                 | Ou                                                                  |
+| ----- | ------------------------------------------------------------- | ------------------------------------------------------------------- |
+| US-01 | comprendre en une phrase ce que fait le produit               | hero, "Votre boite mail, triee pendant que vous dormez"             |
+| US-02 | savoir sur quoi repose la promesse                            | puce "Propulse par l'IA Mistral"                                    |
+| US-03 | voir les fonctionnalites principales                          | section `FEATURES`, 5 cartes                                        |
+| US-04 | comprendre le parcours en trois etapes                        | section `STEPS`                                                     |
+| US-05 | voir a quoi ressemble l'interface                             | maquette "Suggestions IA" du hero                                   |
 | US-06 | etre rassure sur la securite avant de donner acces a ma boite | puce "OAuth Google securise", "0 mot de passe stocke", pied de page |
 
 ### Entrer dans le produit
 
-| # | En tant que visiteur, je veux | Ou |
-|---|---|---|
-| US-07 | me connecter avec Google depuis le hero | `handleLogin` |
-| US-08 | me connecter avec Google depuis le CTA de fin de page | meme handler |
-| US-09 | voir une erreur lisible si la connexion ne demarre pas | etat `error` de `Login` |
-| US-10 | etre envoye directement dans la boite si je suis deja connecte | `useEffect` de `Login` |
-| US-11 | voir que la connexion se finalise, sans ecran fige | `AuthCallback`, spinner |
-| US-12 | comprendre un refus Google et revenir a l'accueil | `AuthCallback`, branche `error` |
+| #     | En tant que visiteur, je veux                                  | Ou                              |
+| ----- | -------------------------------------------------------------- | ------------------------------- |
+| US-07 | me connecter avec Google depuis le hero                        | `handleLogin`                   |
+| US-08 | me connecter avec Google depuis le CTA de fin de page          | meme handler                    |
+| US-09 | voir une erreur lisible si la connexion ne demarre pas         | etat `error` de `Login`         |
+| US-10 | etre envoye directement dans la boite si je suis deja connecte | `useEffect` de `Login`          |
+| US-11 | voir que la connexion se finalise, sans ecran fige             | `AuthCallback`, spinner         |
+| US-12 | comprendre un refus Google et revenir a l'accueil              | `AuthCallback`, branche `error` |
 
 ### Tarifs (`/pricing`)
 
-| # | En tant que visiteur, je veux | Ou |
-|---|---|---|
-| US-13 | aller voir les tarifs depuis la landing | bouton "Tarifs" de la nav |
-| US-14 | comparer Free et Pro sur le prix et le contenu | `PLANS` |
-| US-15 | savoir qu'il n'y a pas de carte bancaire pour demarrer | sous-titre |
-| US-16 | commencer gratuitement depuis la page de tarifs | boutons "Commencer gratuitement" vers `/` |
-| US-17 | laisser mon adresse pour la liste d'attente Pro, sans compte | formulaire `handleWaitlist` |
-| US-18 | savoir que je suis deja inscrit sur la liste | `WAITLIST_KEY` en `localStorage` |
+| #     | En tant que visiteur, je veux                                | Ou                                        |
+| ----- | ------------------------------------------------------------ | ----------------------------------------- |
+| US-13 | aller voir les tarifs depuis la landing                      | bouton "Tarifs" de la nav                 |
+| US-14 | comparer Free et Pro sur le prix et le contenu               | `PLANS`                                   |
+| US-15 | savoir qu'il n'y a pas de carte bancaire pour demarrer       | sous-titre                                |
+| US-16 | commencer gratuitement depuis la page de tarifs              | boutons "Commencer gratuitement" vers `/` |
+| US-17 | laisser mon adresse pour la liste d'attente Pro, sans compte | formulaire `handleWaitlist`               |
+| US-18 | savoir que je suis deja inscrit sur la liste                 | `WAITLIST_KEY` en `localStorage`          |
 
 ### Etats de service
 
-| # | En tant que visiteur, je veux | Ou |
-|---|---|---|
+| #     | En tant que visiteur, je veux                                                           | Ou                         |
+| ----- | --------------------------------------------------------------------------------------- | -------------------------- |
 | US-19 | savoir que l'app demarre, ou que le moteur ne repond pas, avec un bouton pour reessayer | `BootScreen` dans `App.js` |
-| US-20 | atterrir sur une 404 explicite plutot qu'une page blanche | `NotFound` |
+| US-20 | atterrir sur une 404 explicite plutot qu'une page blanche                               | `NotFound`                 |
 
 Hors tableau, `/setup` : un briefing de configuration destine a l'exploitant. Il
 etait la destination automatique de toute route publique sur une instance non

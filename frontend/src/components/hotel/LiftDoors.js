@@ -1,9 +1,18 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 
 // Screens the lift serves. The landing, the legal pages and the OAuth return
 // are not floors: arriving there is not a ride.
-const FLOORS = ['/inbox', '/rules', '/snoozed', '/history', '/pricing', '/settings', '/account', '/connect'];
+const FLOORS = [
+  "/inbox",
+  "/rules",
+  "/snoozed",
+  "/history",
+  "/pricing",
+  "/settings",
+  "/account",
+  "/connect",
+];
 
 // How long the doors stay drawn: the opening animation (hotel-app.css,
 // .hd-doors) plus a margin, after which they are taken out of the DOM.
@@ -19,7 +28,8 @@ export default function LiftDoors() {
 
   useEffect(() => {
     if (previous.current === pathname) return undefined;
-    const moved = FLOORS.includes(previous.current) && FLOORS.includes(pathname);
+    const moved =
+      FLOORS.includes(previous.current) && FLOORS.includes(pathname);
     previous.current = pathname;
     if (!moved) {
       setRide(0);

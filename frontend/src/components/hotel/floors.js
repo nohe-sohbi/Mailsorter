@@ -6,18 +6,25 @@
 // bills nobody. Floors are numbered after the filter, so the panel never
 // skips a number.
 const FLOORS = [
-  { to: '/inbox', label: 'Boîte' },
-  { to: '/rules', label: 'Règles' },
-  { to: '/snoozed', label: 'Plus tard' },
-  { to: '/history', label: 'Historique' },
-  { to: '/pricing', label: 'Tarifs', billingOnly: true },
-  { to: '/settings', label: 'Réglages' },
+  { to: "/inbox", label: "Boîte" },
+  { to: "/rules", label: "Règles" },
+  { to: "/snoozed", label: "Plus tard" },
+  { to: "/history", label: "Historique" },
+  { to: "/pricing", label: "Tarifs", billingOnly: true },
+  { to: "/settings", label: "Réglages" },
 ];
 
 export function floorsFor(selfHosted) {
-  return FLOORS.filter((f) => !f.billingOnly || !selfHosted).map((f, i) => ({ ...f, n: i + 1 }));
+  return FLOORS.filter((f) => !f.billingOnly || !selfHosted).map((f, i) => ({
+    ...f,
+    n: i + 1,
+  }));
 }
 
 export function floorOf(pathname, selfHosted) {
-  return floorsFor(selfHosted).find((f) => pathname === f.to || pathname.startsWith(`${f.to}/`)) || null;
+  return (
+    floorsFor(selfHosted).find(
+      (f) => pathname === f.to || pathname.startsWith(`${f.to}/`),
+    ) || null
+  );
 }

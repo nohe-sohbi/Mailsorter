@@ -1,6 +1,6 @@
-import { useNavigate } from 'react-router-dom';
-import { useToast } from './Toast';
-import { apiError, reconnectAction } from '../services/api';
+import { useNavigate } from "react-router-dom";
+import { useToast } from "./Toast";
+import { apiError, reconnectAction } from "../services/api";
 
 // What a screen says when an action on the mailbox fails: the server's own
 // sentence, written once for each case server-side (a password the provider
@@ -16,7 +16,9 @@ export function useMailboxErrorToast() {
     const message = apiError(err, fallback);
     const reconnect = reconnectAction(err);
     if (reconnect) {
-      toast.action(message, reconnect.label, () => navigate(reconnect.to), { variant: 'error' });
+      toast.action(message, reconnect.label, () => navigate(reconnect.to), {
+        variant: "error",
+      });
       return;
     }
     toast.error(message);

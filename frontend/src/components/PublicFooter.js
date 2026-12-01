@@ -1,8 +1,8 @@
-import React from 'react';
-import { Link } from 'react-router-dom';
-import { Shield, Code, Mail } from '../ui/icons';
-import { useInstance } from '../contexts/InstanceContext';
-import { AI_READS } from './landing/features';
+import React from "react";
+import { Link } from "react-router-dom";
+import { Shield, Code, Mail } from "../ui/icons";
+import { useInstance } from "../contexts/InstanceContext";
+import { AI_READS } from "./landing/features";
 
 // The footer of every page a logged-out visitor can reach.
 //
@@ -19,13 +19,15 @@ import { AI_READS } from './landing/features';
 // instance installed at home is run by whoever installed it: the author knows
 // nothing of its accounts and can answer no request about them, so the link is
 // not offered there.
-export const CONTACT_EMAIL = 'nohe@sohbi.dev';
-export const SOURCE_URL = 'https://github.com/nohe-sohbi/Mailsorter';
+export const CONTACT_EMAIL = "nohe@sohbi.dev";
+export const SOURCE_URL = "https://github.com/nohe-sohbi/Mailsorter";
 
-function PublicFooter({ className = '' }) {
+function PublicFooter({ className = "" }) {
   const { selfHosted } = useInstance();
   return (
-    <footer className={`mt-16 border-t border-hairline pt-8 text-sm text-muted ${className}`}>
+    <footer
+      className={`mt-16 border-t border-hairline pt-8 text-sm text-muted ${className}`}
+    >
       <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <span className="block font-semibold text-ink-700">Mailsorter</span>
@@ -34,11 +36,20 @@ function PublicFooter({ className = '' }) {
           </span>
         </div>
 
-        <nav aria-label="Liens de bas de page" className="flex flex-wrap gap-x-6 gap-y-2">
-          <Link to="/confidentialite" className="transition-colors hover:text-ink-900">
+        <nav
+          aria-label="Liens de bas de page"
+          className="flex flex-wrap gap-x-6 gap-y-2"
+        >
+          <Link
+            to="/confidentialite"
+            className="transition-colors hover:text-ink-900"
+          >
             Confidentialité
           </Link>
-          <Link to="/conditions" className="transition-colors hover:text-ink-900">
+          <Link
+            to="/conditions"
+            className="transition-colors hover:text-ink-900"
+          >
             Conditions d'utilisation
           </Link>
           {!selfHosted && (
@@ -60,7 +71,9 @@ function PublicFooter({ className = '' }) {
         </nav>
       </div>
 
-      <p className="mt-6 text-xs">&copy; {new Date().getFullYear()} Mailsorter</p>
+      <p className="mt-6 text-xs">
+        &copy; {new Date().getFullYear()} Mailsorter
+      </p>
     </footer>
   );
 }

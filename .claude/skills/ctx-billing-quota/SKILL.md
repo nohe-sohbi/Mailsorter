@@ -22,6 +22,7 @@ metadata:
 Stripe checkout, portal and webhook, the free/pro plan split, the monthly AI usage counter that gates analysis, account profile and settings, the RGPD export and erasure, and the Pro waitlist. Use when working on: stripe, billing, checkout, webhook, subscription, plan, pro, free, quota, usage, monetisation, rgpd, gdpr, export, account deletion, waitlist.
 
 **Key files:**
+
 - `backend/internal/billing/stripe.go`
 - `backend/internal/api/billing.go`
 - `backend/internal/api/account.go`

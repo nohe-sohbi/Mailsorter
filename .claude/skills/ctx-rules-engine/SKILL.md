@@ -20,6 +20,7 @@ metadata:
 Deterministic AI-free triage: sorting rules (conditions, operators, multi-action, priority, temporal), the protected-senders VIP veto on destructive actions, snooze scheduling and wake sweep, and the periodic-work schedule helper. Use when working on: sorting rules, rule engine, deterministic triage, condition operators, rule priority, dry run preview, protected senders, vip guardrail, snooze, wake time, snooze preset, autopilot, olderthan, newerthan, multi-action rule.
 
 **Key files:**
+
 - `backend/internal/rules/rules.go`
 - `backend/internal/protect/protect.go`
 - `backend/internal/snooze/snooze.go`

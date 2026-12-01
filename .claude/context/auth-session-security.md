@@ -1,7 +1,24 @@
 ---
 subsystem: auth-session-security
 description: Google OAuth login, stateless HMAC session tokens and OAuth state, the X-User-Email strip-and-reinject middleware, and what AES-256-GCM actually protects at rest.
-keywords: [auth, oauth, session token, hmac, bearer token, x-user-email, middleware, encryption key, aes-gcm, csrf state, login, refresh token, rate limiter, publicprefixes, accesstoken]
+keywords:
+  [
+    auth,
+    oauth,
+    session token,
+    hmac,
+    bearer token,
+    x-user-email,
+    middleware,
+    encryption key,
+    aes-gcm,
+    csrf state,
+    login,
+    refresh token,
+    rate limiter,
+    publicprefixes,
+    accesstoken,
+  ]
 files:
   - backend/internal/auth/auth.go
   - backend/internal/auth/auth_test.go
@@ -23,6 +40,7 @@ priority: high
 related: [gmail-sync, data-model, frontend-inbox]
 last-verified: 2026-09-13
 ---
+
 # Auth, Session and Secrets
 
 Mailsorter has no session store, no account entity and no JWT library. Identity is a
@@ -33,13 +51,13 @@ token never leaves the server, and no longer sits in the clear once it gets ther
 
 ## Overview
 
-| Concern | Mechanism | Where |
-|---|---|---|
-| Who is calling | HMAC-signed session token, verified per request | `internal/auth/auth.go`, `internal/api/middleware.go` |
-| Login CSRF | HMAC-signed, expiring OAuth `state`, no server storage | `auth.IssueState` / `auth.VerifyState` |
-| Identity plumbing | `X-User-Email` deleted from the inbound request, then re-set by the middleware | `middleware.go:61`, `middleware.go:86` |
-| Secrets at rest | AES-256-GCM, key = `sha256(ENCRYPTION_KEY)` | `internal/crypto/crypto.go` |
-| Boot safety | `config.Validate()` refuses two known placeholder keys and anything under 32 chars | `internal/config/config.go:73` |
+| Concern           | Mechanism                                                                          | Where                                                 |
+| ----------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| Who is calling    | HMAC-signed session token, verified per request                                    | `internal/auth/auth.go`, `internal/api/middleware.go` |
+| Login CSRF        | HMAC-signed, expiring OAuth `state`, no server storage                             | `auth.IssueState` / `auth.VerifyState`                |
+| Identity plumbing | `X-User-Email` deleted from the inbound request, then re-set by the middleware     | `middleware.go:61`, `middleware.go:86`                |
+| Secrets at rest   | AES-256-GCM, key = `sha256(ENCRYPTION_KEY)`                                        | `internal/crypto/crypto.go`                           |
+| Boot safety       | `config.Validate()` refuses two known placeholder keys and anything under 32 chars | `internal/config/config.go:73`                        |
 
 Three independent keys are derived from the same `ENCRYPTION_KEY` string
 (`cmd/server/main.go:54` and `:120`):
@@ -55,24 +73,24 @@ and vice versa (`auth.go:43-57`, asserted by `TestStateAndSessionUseDistinctKeys
 
 ## Key Files
 
-| File | Responsibility |
-|---|---|
-| `backend/internal/auth/auth.go` | The whole credential primitive: `Manager`, `IssueSession`, `VerifySession`, `IssueState`, `VerifyState`, `sign`, `verify`. Pure, no I/O, 157 lines |
-| `backend/internal/auth/auth_test.go` | 8 tests: round trip, tampered payload, wrong secret, expiry, malformed input, key separation |
-| `backend/internal/crypto/crypto.go` | `Encryptor` with `Encrypt` / `Decrypt`, AES-256-GCM, nonce prefixed to the ciphertext, base64 std encoding |
-| `backend/internal/crypto/crypto_test.go` | 4 tests: round trip, non-determinism (fresh nonce), wrong key, garbage input |
-| `backend/internal/config/config.go` | `Load()` reads the env, `Validate()` gates boot on `ENCRYPTION_KEY` only |
-| `backend/internal/config/config_test.go` | Table test of every rejected and accepted key shape, plus `getEnvList` parsing |
-| `backend/internal/api/middleware.go` | `publicPrefixes`, `isPublicPath`, `authMiddleware`, `bearerToken`, `clientKey`, the token-bucket rate limiter |
-| `backend/internal/api/middleware_test.go` | Public-vs-protected path table, bearer parsing, rate limiter, and the spoofed-header case |
-| `backend/internal/api/handlers.go` | `GetAuthURL` (`:145`), `HandleAuthCallback` (`:155`), and the `Handler` struct that holds `encryptor` and `auth` |
-| `backend/internal/api/respond.go` | `errReauthRequired` and `writeAuthError`: the 401 / 404 / 500 mapping for a dead Gmail grant |
-| `backend/internal/api/routes.go` | Middleware order and the CORS allow-list |
-| `backend/internal/api/routes_integration_test.go` | `TestProtectedRouteRejectsMissingSession`, `TestGmailCredentialsHaveNoHTTPSurface`, waitlist reachability |
-| `backend/cmd/server/main.go` | Wires `Validate` -> `NewEncryptor` -> Gmail credentials -> `auth.NewManager` |
-| `frontend/src/services/api.js` | Axios request interceptor attaching the Bearer token, response interceptor clearing it on 401 |
-| `frontend/src/pages/Login.js` | Starts the flow (`getAuthUrl` then `window.location.href`), and also handles a callback landing on `/` |
-| `frontend/src/pages/AuthCallback.js` | Reads `code` and `state` from the URL, exchanges them, writes `localStorage` |
+| File                                              | Responsibility                                                                                                                                     |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `backend/internal/auth/auth.go`                   | The whole credential primitive: `Manager`, `IssueSession`, `VerifySession`, `IssueState`, `VerifyState`, `sign`, `verify`. Pure, no I/O, 157 lines |
+| `backend/internal/auth/auth_test.go`              | 8 tests: round trip, tampered payload, wrong secret, expiry, malformed input, key separation                                                       |
+| `backend/internal/crypto/crypto.go`               | `Encryptor` with `Encrypt` / `Decrypt`, AES-256-GCM, nonce prefixed to the ciphertext, base64 std encoding                                         |
+| `backend/internal/crypto/crypto_test.go`          | 4 tests: round trip, non-determinism (fresh nonce), wrong key, garbage input                                                                       |
+| `backend/internal/config/config.go`               | `Load()` reads the env, `Validate()` gates boot on `ENCRYPTION_KEY` only                                                                           |
+| `backend/internal/config/config_test.go`          | Table test of every rejected and accepted key shape, plus `getEnvList` parsing                                                                     |
+| `backend/internal/api/middleware.go`              | `publicPrefixes`, `isPublicPath`, `authMiddleware`, `bearerToken`, `clientKey`, the token-bucket rate limiter                                      |
+| `backend/internal/api/middleware_test.go`         | Public-vs-protected path table, bearer parsing, rate limiter, and the spoofed-header case                                                          |
+| `backend/internal/api/handlers.go`                | `GetAuthURL` (`:145`), `HandleAuthCallback` (`:155`), and the `Handler` struct that holds `encryptor` and `auth`                                   |
+| `backend/internal/api/respond.go`                 | `errReauthRequired` and `writeAuthError`: the 401 / 404 / 500 mapping for a dead Gmail grant                                                       |
+| `backend/internal/api/routes.go`                  | Middleware order and the CORS allow-list                                                                                                           |
+| `backend/internal/api/routes_integration_test.go` | `TestProtectedRouteRejectsMissingSession`, `TestGmailCredentialsHaveNoHTTPSurface`, waitlist reachability                                          |
+| `backend/cmd/server/main.go`                      | Wires `Validate` -> `NewEncryptor` -> Gmail credentials -> `auth.NewManager`                                                                       |
+| `frontend/src/services/api.js`                    | Axios request interceptor attaching the Bearer token, response interceptor clearing it on 401                                                      |
+| `frontend/src/pages/Login.js`                     | Starts the flow (`getAuthUrl` then `window.location.href`), and also handles a callback landing on `/`                                             |
+| `frontend/src/pages/AuthCallback.js`              | Reads `code` and `state` from the URL, exchanges them, writes `localStorage`                                                                       |
 
 ## Token Formats
 
@@ -83,10 +101,10 @@ the **already base64url-encoded** payload, not the raw bytes.
 token = base64url_raw(payload) "." base64url_raw(HMAC_SHA256(key, base64url_raw(payload)))
 ```
 
-| Credential | Payload | TTL constant | Value |
-|---|---|---|---|
-| Session token | `email + "|" + unixExpiry` | `auth.DefaultSessionTTL` | 30 * 24h (30 days) |
-| OAuth state | `hex(16 random bytes) + "|" + unixExpiry` | `auth.DefaultStateTTL` | 10 minutes |
+| Credential    | Payload                   | TTL constant    | Value                    |
+| ------------- | ------------------------- | --------------- | ------------------------ | ------------------- |
+| Session token | `email + "                | " + unixExpiry` | `auth.DefaultSessionTTL` | 30 \* 24h (30 days) |
+| OAuth state   | `hex(16 random bytes) + " | " + unixExpiry` | `auth.DefaultStateTTL`   | 10 minutes          |
 
 Verification details that matter:
 
@@ -151,11 +169,11 @@ axios interceptor sets Authorization: Bearer <localStorage.accessToken>
 
 Outcome matrix (`middleware.go:63-87`, proven by `TestAuthMiddlewareIdentifiesOnPublicRoutesWithoutRequiringIt`):
 
-| Route | No token | Valid token | Bad or expired token |
-|---|---|---|---|
-| Public | pass, anonymous | pass, `X-User-Email` set | pass, anonymous |
-| Protected | 401 `Authentication required` | pass, `X-User-Email` set | 401 `Invalid or expired session` |
-| Any | a client-supplied `X-User-Email` is dropped in all cases | | |
+| Route     | No token                                                 | Valid token              | Bad or expired token             |
+| --------- | -------------------------------------------------------- | ------------------------ | -------------------------------- |
+| Public    | pass, anonymous                                          | pass, `X-User-Email` set | pass, anonymous                  |
+| Protected | 401 `Authentication required`                            | pass, `X-User-Email` set | 401 `Invalid or expired session` |
+| Any       | a client-supplied `X-User-Email` is dropped in all cases |                          |                                  |
 
 Public prefixes (`middleware.go:29-36`): `/health`, `/metrics`, `/api/auth/`,
 `/api/config/status`, `/api/waitlist`, `/api/billing/webhook`. Matching is exact-or-prefix
@@ -191,13 +209,13 @@ why every handler that touches Gmail must use `writeAuthError` and not `http.Err
 result, so the stored value is `nonce || ciphertext || tag`. `Decrypt` splits the nonce
 back off and rejects anything shorter with `ciphertext too short`.
 
-| Value | Storage | Encrypted? | Evidence |
-|---|---|---|---|
-| Legacy Gmail client secret | `gmail_config.clientSecretEncrypted` | Yes, AES-256-GCM | `models.go:105`, decrypted at `cmd/server/main.go:79` |
-| Live Gmail client secret | `GMAIL_CLIENT_SECRET` env var | No, it is an env var | `config.go:55`, `main.go:62-67` |
-| Per-user Gmail access token | `users.accessToken` | Yes, AES-256-GCM | sealed by `sealToken` (`api/tokens.go`), written at `handlers.go` |
-| Per-user Gmail refresh token | `users.refreshToken` | Yes, AES-256-GCM | same path; opened only by `openToken` |
-| Session token | not stored server-side at all | n/a, stateless | `auth.go` has no store |
+| Value                        | Storage                              | Encrypted?           | Evidence                                                          |
+| ---------------------------- | ------------------------------------ | -------------------- | ----------------------------------------------------------------- |
+| Legacy Gmail client secret   | `gmail_config.clientSecretEncrypted` | Yes, AES-256-GCM     | `models.go:105`, decrypted at `cmd/server/main.go:79`             |
+| Live Gmail client secret     | `GMAIL_CLIENT_SECRET` env var        | No, it is an env var | `config.go:55`, `main.go:62-67`                                   |
+| Per-user Gmail access token  | `users.accessToken`                  | Yes, AES-256-GCM     | sealed by `sealToken` (`api/tokens.go`), written at `handlers.go` |
+| Per-user Gmail refresh token | `users.refreshToken`                 | Yes, AES-256-GCM     | same path; opened only by `openToken`                             |
+| Session token                | not stored server-side at all        | n/a, stateless       | `auth.go` has no store                                            |
 
 `backend/internal/api/tokens.go` is the only place that seals or opens a Google token,
 and every read goes through `userTokens` -> `openToken`. A stored value carries the
@@ -213,13 +231,13 @@ from any JSON response even if a handler marshals a whole `User`.
 
 ## Configuration
 
-| Var | Default (`config.go`) | Validated at boot | Notes |
-|---|---|---|---|
-| `ENCRYPTION_KEY` | `default-dev-key-change-in-production` | Yes, hard fail | Rejected values: the compose default above and `change-this-to-a-secure-random-string-32chars`; also rejected if empty or under 32 chars (`minEncryptionKeyLen`) |
-| `GMAIL_CLIENT_ID` | `""` | No | Empty means the boot falls through to the legacy `gmail_config` document |
-| `GMAIL_CLIENT_SECRET` | `""` | No | Same |
-| `GMAIL_REDIRECT_URL` | `http://localhost:3000/auth/callback` | No | Must match an authorized redirect URI in the Google Cloud project exactly |
-| `ALLOWED_ORIGINS` | `http://localhost:3000`, `http://localhost`, `https://mailsorter.sohbi.dev` | No | Comma separated, whitespace trimmed, empties dropped |
+| Var                   | Default (`config.go`)                                                       | Validated at boot | Notes                                                                                                                                                            |
+| --------------------- | --------------------------------------------------------------------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ENCRYPTION_KEY`      | `default-dev-key-change-in-production`                                      | Yes, hard fail    | Rejected values: the compose default above and `change-this-to-a-secure-random-string-32chars`; also rejected if empty or under 32 chars (`minEncryptionKeyLen`) |
+| `GMAIL_CLIENT_ID`     | `""`                                                                        | No                | Empty means the boot falls through to the legacy `gmail_config` document                                                                                         |
+| `GMAIL_CLIENT_SECRET` | `""`                                                                        | No                | Same                                                                                                                                                             |
+| `GMAIL_REDIRECT_URL`  | `http://localhost:3000/auth/callback`                                       | No                | Must match an authorized redirect URI in the Google Cloud project exactly                                                                                        |
+| `ALLOWED_ORIGINS`     | `http://localhost:3000`, `http://localhost`, `https://mailsorter.sohbi.dev` | No                | Comma separated, whitespace trimmed, empties dropped                                                                                                             |
 
 `docker-compose.yml:30` interpolates `${ENCRYPTION_KEY:-default-dev-key-change-in-production}`,
 which is one of the rejected placeholders. Running compose without a real `.env` therefore
@@ -319,13 +337,13 @@ Break one of these and the whole model is gone.
 Existing coverage, standard library only, no mocks. Do not run the suite while other
 agents are working; the commands are here for reference.
 
-| Package | File | Covers |
-|---|---|---|
-| `auth` | `auth_test.go` | Session round trip, tampered payload, wrong secret, expiry (`sessionTTL = -time.Minute`), malformed inputs `"" "nodot" "." "abc." ".abc"`, state round trip, state expiry, session-vs-state key separation |
-| `crypto` | `crypto_test.go` | Round trip, non-determinism, wrong key, invalid base64 and too-short ciphertext |
-| `config` | `config_test.go` | The 6-case key table (empty, both placeholders, too short, exactly 32, strong), `getEnvList` default and parsing |
-| `api` | `middleware_test.go` | Public and protected path tables, bearer parsing including the bare-token and case-insensitive forms, burst then block, per-client bucket isolation, the 4-case auth matrix |
-| `api` | `routes_integration_test.go` | Real router over `httptest`: 401 on a protected route with no token, 404 on both verbs of `/api/config/gmail`, waitlist reachable without a session |
+| Package  | File                         | Covers                                                                                                                                                                                                     |
+| -------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auth`   | `auth_test.go`               | Session round trip, tampered payload, wrong secret, expiry (`sessionTTL = -time.Minute`), malformed inputs `"" "nodot" "." "abc." ".abc"`, state round trip, state expiry, session-vs-state key separation |
+| `crypto` | `crypto_test.go`             | Round trip, non-determinism, wrong key, invalid base64 and too-short ciphertext                                                                                                                            |
+| `config` | `config_test.go`             | The 6-case key table (empty, both placeholders, too short, exactly 32, strong), `getEnvList` default and parsing                                                                                           |
+| `api`    | `middleware_test.go`         | Public and protected path tables, bearer parsing including the bare-token and case-insensitive forms, burst then block, per-client bucket isolation, the 4-case auth matrix                                |
+| `api`    | `routes_integration_test.go` | Real router over `httptest`: 401 on a protected route with no token, 404 on both verbs of `/api/config/gmail`, waitlist reachable without a session                                                        |
 
 Manual checks that the unit tests cannot cover:
 

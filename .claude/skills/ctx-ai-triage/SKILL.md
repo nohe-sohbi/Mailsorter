@@ -20,6 +20,7 @@ metadata:
 Mistral-backed email triage: synchronous and async analysis, the job queue, the shared analysis cache, the suggestion lifecycle, sender auto-pilot, smart labels and the monthly quota that bounds the billed API. Use when working on: mistral, ai triage, analyze emails, ai suggestion, analysis cache, analysis job, sender preference, auto-pilot, smart labels, quota, apply batch, apply bulk, analyze-async, cache key, ai quota.
 
 **Key files:**
+
 - `backend/internal/ai/mistral.go`
 - `backend/internal/ai/mistral_test.go`
 - `backend/internal/api/analysis.go`

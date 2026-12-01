@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { prefersReducedMotion } from './scroll';
+import { useEffect, useState } from "react";
+import { prefersReducedMotion } from "./scroll";
 
 export const UNREAD_START = 4212;
 
@@ -11,7 +11,10 @@ export function useUnreadCounter(start = UNREAD_START) {
 
   useEffect(() => {
     if (prefersReducedMotion()) return undefined;
-    const timer = setInterval(() => setN((v) => Math.max(0, v - 1 - Math.floor(Math.random() * 3))), 3200);
+    const timer = setInterval(
+      () => setN((v) => Math.max(0, v - 1 - Math.floor(Math.random() * 3))),
+      3200,
+    );
     return () => clearInterval(timer);
   }, []);
 
@@ -20,5 +23,5 @@ export function useUnreadCounter(start = UNREAD_START) {
 
 // "4 212", with a no-break space so the figure never wraps in two.
 export function formatCount(v) {
-  return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00A0');
+  return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00A0");
 }
