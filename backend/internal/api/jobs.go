@@ -11,20 +11,120 @@ import (
 	"github.com/nohe-sohbi/mailsorter/backend/internal/models"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
+	"go.mongodb.org/mongo-driver/mongo"
+	"go.mongodb.org/mongo-driver/mongo/options"
+)
+
+// The queue of analyses is the datastore, not the channel. A job is written
+// "queued" in analysis_jobs and waits there until a worker claims it
+// ("running"); h.jobQueue only hands the workers ids to try, and loses
+// nothing that matters when it is full or when the process stops. That is
+// what lets an analysis survive a restart (every deploy is one): before, the
+// channel held the only trace of a waiting job, so a restart left it
+// "queued" for ever, and one running at that moment "running" for ever, both
+// polled by the inbox as an analysis that never ends. And a full channel no
+// longer runs the job on a goroutine of its own, outside the workers: it
+// waits its turn, so the AI provider never sees more than the workers.
+
+// Job statuses, as GET /api/ai/jobs/{id} returns them.
+const (
+	jobQueued  = "queued"
+	jobRunning = "running"
+	jobDone    = "done"
+	jobError   = "error"
 )
 
 // analysisJobCap bounds how many emails a single async job will process.
 const analysisJobCap = 500
 
+// analysisJobTimeout bounds one job, its analysis and its writes included.
+const analysisJobTimeout = 10 * time.Minute
+
+// jobPickupInterval is how often the workers are handed the jobs still
+// waiting in the datastore: those the channel had no room for. A worker
+// done with its job also looks, so a backlog does not wait for the tick.
+const jobPickupInterval = time.Minute
+
+// analysisRestartedMessage is the error of a job a restart stopped midway.
+// Not run again on its own: part of it may already be applied, and the
+// person decides whether to ask again.
+const analysisRestartedMessage = "Analyse interrompue par un redémarrage du serveur. Relancez-la."
+
 func (h *Handler) startAnalysisWorkers(n int) {
 	for i := 0; i < n; i++ {
 		go h.analysisWorker()
 	}
+	go func() {
+		ticker := time.NewTicker(jobPickupInterval)
+		defer ticker.Stop()
+		for range ticker.C {
+			h.queueWaitingAnalyses()
+		}
+	}()
 }
 
 func (h *Handler) analysisWorker() {
 	for jobID := range h.jobQueue {
 		h.processAnalysisJob(jobID)
+		if len(h.jobQueue) == 0 {
+			h.queueWaitingAnalyses()
+		}
+	}
+}
+
+// recoverAnalysisJobs is what a boot does with the jobs the previous process
+// left behind, before any worker starts: a job it was running is over, said
+// as interrupted; a job still waiting is handed to the workers. A datastore
+// that does not answer is logged: the waiting jobs are picked up at the
+// next tick.
+func (h *Handler) recoverAnalysisJobs() {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	res, err := h.db.AnalysisJobs().UpdateMany(ctx,
+		bson.M{"status": jobRunning},
+		bson.M{"$set": bson.M{"status": jobError, "error": analysisRestartedMessage, "updatedAt": time.Now()}})
+	switch {
+	case err != nil:
+		log.Printf("analysis jobs: marking the ones the restart interrupted failed: %v", err)
+	case res.ModifiedCount > 0:
+		log.Printf("analysis jobs: %d interrupted by the restart", res.ModifiedCount)
+	}
+	h.queueWaitingAnalyses()
+}
+
+// queueWaitingAnalyses hands the workers the jobs still waiting in the
+// datastore, oldest first, as many as the channel has room for, without
+// blocking. An id already in the channel may be handed twice: the claim in
+// processAnalysisJob runs it once.
+func (h *Handler) queueWaitingAnalyses() {
+	room := cap(h.jobQueue) - len(h.jobQueue)
+	if room <= 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	cursor, err := h.db.AnalysisJobs().Find(ctx, bson.M{"status": jobQueued},
+		options.Find().
+			SetSort(bson.D{{Key: "createdAt", Value: 1}}).
+			SetLimit(int64(room)).
+			SetProjection(bson.M{"_id": 1}))
+	if err != nil {
+		log.Printf("analysis jobs: reading the waiting ones failed: %v", err)
+		return
+	}
+	var waiting []struct {
+		ID primitive.ObjectID `bson:"_id"`
+	}
+	if err := cursor.All(ctx, &waiting); err != nil {
+		log.Printf("analysis jobs: reading the waiting ones failed: %v", err)
+		return
+	}
+	for _, j := range waiting {
+		select {
+		case h.jobQueue <- j.ID.Hex():
+		default:
+			return
+		}
 	}
 }
 
@@ -34,15 +134,23 @@ func (h *Handler) processAnalysisJob(jobID string) {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), analysisJobTimeout)
 	defer cancel()
 
+	// Claimed, not just read: only a waiting job is run, and only once, by
+	// whichever worker gets it first.
 	var job models.AnalysisJob
-	if err := h.db.AnalysisJobs().FindOne(ctx, bson.M{"_id": objectID}).Decode(&job); err != nil {
+	err = h.db.AnalysisJobs().FindOneAndUpdate(ctx,
+		bson.M{"_id": objectID, "status": jobQueued},
+		bson.M{"$set": bson.M{"status": jobRunning, "updatedAt": time.Now()}},
+		options.FindOneAndUpdate().SetReturnDocument(options.After)).Decode(&job)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return // run by another worker, or not waiting any more
+	}
+	if err != nil {
+		log.Printf("analysis job %s: claiming it failed: %v", jobID, err)
 		return
 	}
-
-	h.updateJob(ctx, objectID, bson.M{"status": "running", "updatedAt": time.Now()})
 	if job.Mailbox != "" {
 		// Run on the mailbox the ids were chosen on, or not at all
 		// (errMailboxChanged, see generation.go).
@@ -75,7 +183,7 @@ func (h *Handler) processAnalysisJob(jobID string) {
 		// something about it (the protected senders could not be read, the
 		// mailbox changed), the
 		// generic sentence otherwise. The cause is in the log.
-		final["status"] = "error"
+		final["status"] = jobError
 		final["error"] = analysisInterruptedMessage
 		switch {
 		case errors.Is(runErr, errProtectedUnreadable):
@@ -85,25 +193,23 @@ func (h *Handler) processAnalysisJob(jobID string) {
 		}
 		log.Printf("analysis job %s failed: %v", jobID, runErr)
 	} else {
-		final["status"] = "done"
+		final["status"] = jobDone
 	}
-	h.updateJob(ctx, objectID, final)
+	// On a context of its own: a job that used up its time still says how it
+	// ended, rather than reading "running" for ever.
+	endCtx, endCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer endCancel()
+	h.updateJob(endCtx, objectID, final)
 }
-
-// recoverAnalysisJobs is what a boot does with the analyses the previous
-// process left behind. Scaffold: not written yet.
-func (h *Handler) recoverAnalysisJobs() {}
-
-// queueWaitingAnalyses hands the workers the analyses still waiting in the
-// datastore. Scaffold: not written yet.
-func (h *Handler) queueWaitingAnalyses() {}
 
 // analysisInterruptedMessage is the error of a job that stopped for a reason
 // the person cannot act on.
 const analysisInterruptedMessage = "Analyse interrompue. Réessayez."
 
 func (h *Handler) updateJob(ctx context.Context, id primitive.ObjectID, set bson.M) {
-	h.db.AnalysisJobs().UpdateOne(ctx, bson.M{"_id": id}, bson.M{"$set": set})
+	if _, err := h.db.AnalysisJobs().UpdateOne(ctx, bson.M{"_id": id}, bson.M{"$set": set}); err != nil {
+		log.Printf("analysis job %s: saving its progress failed: %v", id.Hex(), err)
+	}
 }
 
 // EnqueueAnalyze creates an async analysis job and returns its id immediately,
@@ -157,7 +263,7 @@ func (h *Handler) EnqueueAnalyze(w http.ResponseWriter, r *http.Request) {
 	}
 	job := models.AnalysisJob{
 		UserID:    userEmail,
-		Status:    "queued",
+		Status:    jobQueued,
 		Total:     len(req.EmailIDs),
 		EmailIDs:  req.EmailIDs,
 		Mailbox:   stamp,
@@ -174,11 +280,11 @@ func (h *Handler) EnqueueAnalyze(w http.ResponseWriter, r *http.Request) {
 	select {
 	case h.jobQueue <- jobID:
 	default:
-		// Queue saturated: run it on its own goroutine so it still completes.
-		go h.processAnalysisJob(jobID)
+		// The channel is full: the job waits in the datastore, and a worker
+		// that runs dry, or the next pickup, hands it on (queueWaitingAnalyses).
 	}
 
-	writeJSON(w, http.StatusAccepted, map[string]string{"jobId": jobID, "status": "queued"})
+	writeJSON(w, http.StatusAccepted, map[string]string{"jobId": jobID, "status": jobQueued})
 }
 
 // GetJob returns the live status of an analysis job (polled by the client).

@@ -2406,7 +2406,9 @@ only model calls count toward the quota.
 
 Enqueue the same analysis as a background job, preferred for large batches,
 run by a pool of 3 workers. The id list is cut to its first 500 without an
-error.
+error. The job waits in the datastore (`queued`) until a worker takes it, so
+it survives a restart, and a burst of analyses waits its turn rather than
+running outside the pool.
 
 **Request body:** `{ "emailIds": ["18c...", "18d..."] }`
 
@@ -2442,8 +2444,9 @@ Poll an analysis job.
 `status` is one of `queued`, `running`, `done`, `error` (with an `error` field,
 a French sentence for the screen: "Vos expéditeurs protégés n'ont pas pu être
 lus : rien n'a été rangé, réessayez dans un instant." when the protected list
-could not be read, "Analyse interrompue. Réessayez." otherwise; the cause is
-in the server's log).
+could not be read, "Analyse interrompue par un redémarrage du serveur.
+Relancez-la." for a job the server was running when it restarted, "Analyse
+interrompue. Réessayez." otherwise; the cause is in the server's log).
 
 ### Learn a sender
 
