@@ -857,42 +857,92 @@ func (h *Handler) startSnoozeLoop() {
 // account by account (snooze.ByAccount), each account through one session:
 // one Gmail client, or one IMAP connection for all its due mails rather than
 // one per mail.
+//
+// One mailbox that does not answer must not hold back anyone else's reports.
+// The sweep used to read 200 due rows, unsorted, and give up on an account it
+// could not reach without touching its rows: 200 of them filled every sweep,
+// and nobody else's mail ever came back. Now the rows are read oldest first;
+// an account whose mailbox does not answer (anything but refused credentials)
+// is set aside for the rest of this pass, its rows untouched and uncounted (it
+// is tried again at the next pass, a minute later); and the sweep reads again
+// without it, so the others still wake in the same pass.
+const (
+	snoozeSweepBatch = 200
+	snoozeSweepReads = 5
+)
+
 func (h *Handler) wakeDueSnoozes() {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 
-	cursor, err := h.db.Snoozes().Find(ctx,
-		bson.M{"status": snooze.StatusScheduled, "wakeAt": bson.M{"$lte": time.Now()}},
-		options.Find().SetLimit(200))
-	if err != nil {
-		return
-	}
-	defer cursor.Close(ctx)
-
-	var due []models.Snooze
-	if err := cursor.All(ctx, &due); err != nil {
-		return
-	}
-
-	accounts := make([]string, len(due))
-	for i, s := range due {
-		accounts[i] = s.UserID
-	}
-	for _, group := range snooze.ByAccount(accounts) {
-		if ctx.Err() != nil {
-			// Out of time: the rest waits for the next pass, untouched.
+	now := time.Now()
+	var silent []string
+	var seen []primitive.ObjectID
+	for read := 0; read < snoozeSweepReads; read++ {
+		filter := bson.M{
+			"status": snooze.StatusScheduled,
+			"wakeAt": bson.M{"$lte": now},
+		}
+		if len(silent) > 0 {
+			filter["userId"] = bson.M{"$nin": silent}
+		}
+		if len(seen) > 0 {
+			// A row already tried in this pass is not tried twice: a wake that
+			// failed counts once per pass, not once per read.
+			filter["_id"] = bson.M{"$nin": seen}
+		}
+		cursor, err := h.db.Snoozes().Find(ctx, filter,
+			options.Find().SetSort(bson.D{{Key: "wakeAt", Value: 1}}).SetLimit(snoozeSweepBatch))
+		if err != nil {
+			log.Printf("snooze: reading the due reports failed: %v", err)
 			return
 		}
-		batch := make([]models.Snooze, 0, len(group))
-		for _, i := range group {
-			batch = append(batch, due[i])
+		var due []models.Snooze
+		if err := cursor.All(ctx, &due); err != nil {
+			log.Printf("snooze: reading the due reports failed: %v", err)
+			return
 		}
-		h.wakeAccount(ctx, batch)
+		if len(due) == 0 {
+			return
+		}
+		for _, s := range due {
+			if oid, err := primitive.ObjectIDFromHex(s.ID); err == nil {
+				seen = append(seen, oid)
+			}
+		}
+
+		accounts := make([]string, len(due))
+		for i, s := range due {
+			accounts[i] = s.UserID
+		}
+		setAside := false
+		for _, group := range snooze.ByAccount(accounts) {
+			if ctx.Err() != nil {
+				// Out of time: the rest waits for the next pass, untouched.
+				return
+			}
+			batch := make([]models.Snooze, 0, len(group))
+			for _, i := range group {
+				batch = append(batch, due[i])
+			}
+			if !h.wakeAccount(ctx, batch) {
+				silent = append(silent, batch[0].UserID)
+				setAside = true
+			}
+		}
+		// Read again only when an account was set aside: its rows may have
+		// filled this read, hiding the others. A full read with every mailbox
+		// answering leaves the rest, oldest first, to the next pass.
+		if !setAside {
+			return
+		}
 	}
 }
 
 // wakeAccount brings back the due reports of one account, through one session.
-func (h *Handler) wakeAccount(ctx context.Context, due []models.Snooze) {
+// It reports false when the account's mailbox could not be reached at all, for
+// a reason other than refused credentials: the caller sets the account aside.
+func (h *Handler) wakeAccount(ctx context.Context, due []models.Snooze) (reached bool) {
 	userEmail := due[0].UserID
 	// The bound starts before the session opens: an IMAP server that greets
 	// and then says nothing at LOGIN must not hold the sweep either.
@@ -914,8 +964,9 @@ func (h *Handler) wakeAccount(ctx context.Context, due []models.Snooze) {
 				h.settleWake(ctx, s, bson.M{"_id": oid, "status": snooze.StatusScheduled,
 					"wakingAt": bson.M{"$not": bson.M{"$gte": time.Now().Add(-moveInFlight)}}}, snooze.Failed)
 			}
+			return true
 		}
-		return
+		return false
 	}
 	defer session.Close()
 
@@ -933,11 +984,11 @@ func (h *Handler) wakeAccount(ctx context.Context, due []models.Snooze) {
 				// Out of time, or the connection is gone (the server
 				// dropped it): the rest waits for the next pass, untouched
 				// and uncounted.
-				return
+				return true
 			}
 			_ = h.wakeIMAP(bounded, session, s, false)
 		}
-		return
+		return true
 	}
 
 	for _, s := range due {
@@ -958,4 +1009,5 @@ func (h *Handler) wakeAccount(ctx context.Context, due []models.Snooze) {
 		}
 		h.settleWake(ctx, s, claim, snooze.Woken)
 	}
+	return true
 }
