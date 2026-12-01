@@ -122,6 +122,11 @@ type Handler struct {
 	// would silently leave stolen tokens valid for their whole lifetime.
 	revokerOnce sync.Once
 	revoker     *sessionRevoker
+
+	// The accounts whose mailbox stopped answering at the last report sweep,
+	// tried after everyone else at the next one (snooze.go).
+	snoozeSilentMu sync.Mutex
+	snoozeSilent   []string
 }
 
 // signInLimiter is the throttle on the public mailbox sign-in. See signInLimit
