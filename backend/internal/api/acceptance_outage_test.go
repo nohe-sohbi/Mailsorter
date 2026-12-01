@@ -7,33 +7,43 @@ package api
 //
 // The snooze sweep (wakeDueSnoozes, snooze.go) works through every account's
 // due reports in one pass. The sentences about one mailbox that does not
-// answer (scenarios_8_snooze_sweep_test.go) need three things the rest of the
-// harness does not have:
+// answer (scenarios_8_snooze_sweep_test.go) need what the rest of the harness
+// does not have:
 //
 //   - A provider that can be cut off and put back: providerLine, the address
 //     Mailsorter has on file for a person's provider, a relay in front of
-//     their own IMAP server (startServer). Cut off, it hangs up on every
-//     connection before a word, as a server down behind its address does:
-//     Mailsorter's connection fails before any login, so this is a mailbox
-//     out of reach, never a password refused (imap.ErrAuth), which the app
-//     rightly answers another way.
+//     their own IMAP server (startServer). It stops answering in one of the
+//     ways "ne répond plus" covers (outages): it hangs up on every connection
+//     before a word, as a server down behind its address does; or it lets a
+//     program in, LOGIN and the list of its folders, then hangs up, or says
+//     nothing more, at the first folder the program opens, as a server that
+//     breaks down once the mailbox is open. None is a password refused
+//     (imap.ErrAuth), which the app rightly answers another way. A sentence
+//     is played once per way (inEachOutage), and stays one line of the
+//     report.
 //   - Reports by the hundred, written the way snoozeIMAP writes them
 //     (reportsWaiting): reporting 250 mails one by one through the app is 250
 //     moves on a server, for a setup no sentence looks at.
 //   - Time passing (timePasses): the app reads no clock a scenario can turn,
 //     so the dates the database holds are moved instead.
+//   - Passes that do not wait half a minute on a silent mailbox
+//     (sweepGivesEachMailbox), for a sentence about what many such passes
+//     leave behind, never for a pass a sentence times.
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"fmt"
-	"io"
 	"net"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"testing"
 	"time"
 
+	"github.com/emersion/go-imap/v2/imapclient"
 	"github.com/nohe-sohbi/mailsorter/backend/internal/models"
 	"github.com/nohe-sohbi/mailsorter/backend/internal/provider"
 	"github.com/nohe-sohbi/mailsorter/backend/internal/snooze"
@@ -42,22 +52,97 @@ import (
 )
 
 // ---------------------------------------------------------------------------
-// A provider out of reach
+// A provider that stops answering
 // ---------------------------------------------------------------------------
+
+// outage is how a provider answers the connections made to it: as usual, or
+// in one of the ways it stops answering. Each way holds for every program,
+// Mailsorter and the person's own mail program alike.
+type outage int
+
+const (
+	// answering: every connection goes through to the server.
+	answering outage = iota
+	// hangsUp: every connection hung up before the server says a word, as a
+	// server down behind its address. Mailsorter cannot even log in.
+	hangsUp
+	// cutsAfterLogin: the server greets, takes LOGIN and lists its folders,
+	// all a program asks to open a mailbox, then hangs up at the first
+	// folder the program opens (SELECT, or EXAMINE: no mail is read or moved
+	// before one), that command not passed on. Mailsorter's session opens,
+	// and its first command on a mail fails.
+	cutsAfterLogin
+	// silentAfterLogin: the same opening, then at that first folder the
+	// server says nothing more, the connection left open, as a server that
+	// hangs. Mailsorter's session opens, and its first command on a mail
+	// waits for an answer that never comes.
+	silentAfterLogin
+)
+
+// outages are the ways a provider stops answering that the sentences mean by
+// "ne répond plus": out of reach, and reached but failing once the mailbox is
+// open, abruptly or in silence. What the app learns of the mailbox differs in
+// each (no session, a session whose connection drops, a session that waits),
+// and a sentence that says "ne répond plus" holds for all three.
+var outages = []outage{hangsUp, cutsAfterLogin, silentAfterLogin}
+
+// String names the way in a subtest's name, so that one way can be run alone
+// (-run '.../coupe').
+func (o outage) String() string {
+	switch o {
+	case hangsUp:
+		return "raccroche"
+	case cutsAfterLogin:
+		return "coupe après LOGIN"
+	case silentAfterLogin:
+		return "se tait après LOGIN"
+	}
+	return "répond"
+}
+
+// said is the way in a failure message, after "sa boîte ne répond plus".
+func (o outage) said() string {
+	switch o {
+	case hangsUp:
+		return "son serveur raccroche avant le moindre mot"
+	case cutsAfterLogin:
+		return "son serveur accepte la connexion, puis coupe dès qu'on ouvre un dossier"
+	case silentAfterLogin:
+		return "son serveur accepte la connexion, puis se tait dès qu'on ouvre un dossier"
+	}
+	return "son serveur répond"
+}
+
+// inEachOutage plays a sentence about a mailbox that does not answer once
+// for each way of not answering (outages), each on an app of its own, as a
+// subtest named after the way. The sentence stays one line of the report,
+// its failures gathered there, each naming its way: it is OK only when it
+// holds for every way.
+func (a *testApp) inEachOutage(play func(app *testApp, way outage)) {
+	a.t.Helper()
+	for _, way := range outages {
+		way := way
+		a.t.Run(way.String(), func(t *testing.T) {
+			app := newTestApp(t, a.res)
+			play(app, way)
+			app.checkFakeGmail()
+		})
+	}
+}
 
 // providerLine is the address a person's provider is reached at, by
 // Mailsorter and by every other mail program of theirs: a relay on 127.0.0.1
-// in front of their own IMAP server. It forwards each connection as it comes,
-// TLS included, so the certificate and the login are the server's own, until
-// it goes silent; then again once it answers again.
+// in front of their own IMAP server. It serves the server's own certificate
+// (imapServerTLS) and passes each connection on to the server over TLS, so
+// that it reads the commands it passes, until it stops answering (way).
 type providerLine struct {
 	p      *imapPerson
 	ln     net.Listener
 	server string // host:port of the person's own server, behind the line
 
-	mu     sync.Mutex
-	silent bool
-	open   map[net.Conn]struct{}
+	mu   sync.Mutex
+	way  outage
+	open map[net.Conn]struct{}
 }
 
 // imapPersonOnLine signs a person up as imapPerson does, their provider
@@ -86,7 +171,8 @@ func (a *testApp) imapPersonOnLine(email string) (*imapPerson, *providerLine) {
 }
 
 // serve takes every connection made to the line: hung up at once while the
-// line is silent, forwarded to the server otherwise.
+// provider hangs up, passed on to the server otherwise, in the way the
+// provider answers when it came.
 func (l *providerLine) serve() {
 	for {
 		c, err := l.ln.Accept()
@@ -94,25 +180,27 @@ func (l *providerLine) serve() {
 			// The line closed: the scenario is over.
 			return
 		}
-		if !l.track(c) {
+		way, ok := l.track(c)
+		if !ok {
 			_ = c.Close()
 			continue
 		}
-		go l.forward(c)
+		go l.forward(c, way)
 	}
 }
 
-// track records a connection of the line, so that going silent can cut it,
-// and says whether the line still answers. A connection the line refuses is
-// not recorded.
-func (l *providerLine) track(c net.Conn) bool {
+// track records a connection of the line, so that a change of the provider
+// can cut it, and gives the way the provider answers now, and whether it
+// takes connections at all. A connection the line hangs up on is not
+// recorded.
+func (l *providerLine) track(c net.Conn) (outage, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.silent {
-		return false
+	if l.way == hangsUp {
+		return l.way, false
 	}
 	l.open[c] = struct{}{}
-	return true
+	return l.way, true
 }
 
 // drop closes a connection of the line and forgets it.
@@ -123,60 +211,177 @@ func (l *providerLine) drop(c net.Conn) {
 	_ = c.Close()
 }
 
-// forward relays one connection to the server, both ways, until either side
-// closes it. Closing both ends the other direction too.
-func (l *providerLine) forward(c net.Conn) {
+// opensFolder says whether these bytes from a program hold the command that
+// opens a folder: SELECT, or EXAMINE, which opens it read-only.
+func opensFolder(b []byte) bool {
+	up := bytes.ToUpper(b)
+	return bytes.Contains(up, []byte(" SELECT ")) || bytes.Contains(up, []byte(" EXAMINE "))
+}
+
+// forward passes one connection on to the server, both ways, over TLS on
+// both sides, until either side closes it or the way the provider answers
+// stops it: cutsAfterLogin hangs up at the first folder the program opens,
+// silentAfterLogin passes nothing more on, either way, from there. Closing
+// both ends the other direction too.
+func (l *providerLine) forward(c net.Conn, way outage) {
 	defer l.drop(c)
-	s, err := net.DialTimeout("tcp", l.server, 5*time.Second)
+	raw, err := net.DialTimeout("tcp", l.server, 5*time.Second)
 	if err != nil {
 		return
 	}
-	if !l.track(s) {
-		_ = s.Close()
+	if _, ok := l.track(raw); !ok {
+		_ = raw.Close()
 		return
 	}
-	defer l.drop(s)
+	defer l.drop(raw)
+	program := tls.Server(c, imapServerTLS)
+	server := tls.Client(raw, &tls.Config{ServerName: "127.0.0.1", MinVersion: tls.VersionTLS12})
+
+	var mute atomic.Bool
 	done := make(chan struct{}, 2)
-	go func() { _, _ = io.Copy(s, c); done <- struct{}{} }()
-	go func() { _, _ = io.Copy(c, s); done <- struct{}{} }()
+	go func() {
+		// What the server says, to the program, until the line goes mute.
+		defer func() { done <- struct{}{} }()
+		buf := make([]byte, 4096)
+		for {
+			n, err := server.Read(buf)
+			if n > 0 && !mute.Load() {
+				if _, werr := program.Write(buf[:n]); werr != nil {
+					return
+				}
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+	go func() {
+		// What the program asks, to the server, up to the first folder it
+		// opens while the provider fails once a mailbox is open. Still read
+		// once mute, so the program's writes do not block.
+		defer func() { done <- struct{}{} }()
+		buf := make([]byte, 4096)
+		for {
+			n, err := program.Read(buf)
+			if n > 0 && !mute.Load() {
+				switch {
+				case way == cutsAfterLogin && opensFolder(buf[:n]):
+					return
+				case way == silentAfterLogin && opensFolder(buf[:n]):
+					mute.Store(true)
+				default:
+					if _, werr := server.Write(buf[:n]); werr != nil {
+						return
+					}
+				}
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
 	<-done
 }
 
-// goesSilent is the provider going down: from now on the line hangs up on
-// every connection before the server says a word, and the connections open
-// through it are cut. Then it checks that a mail program no longer gets an
-// answer there: a sentence about a mailbox that does not answer proves
-// nothing about one that does.
-func (l *providerLine) goesSilent() {
-	a := l.p.app
-	a.t.Helper()
+// becomes makes the provider answer in this way from the next connection on,
+// and cuts the connections open: those of a provider that goes down die with
+// it, and those made while it was down end when it answers again.
+func (l *providerLine) becomes(way outage) {
 	l.mu.Lock()
-	l.silent = true
+	defer l.mu.Unlock()
+	l.way = way
 	for c := range l.open {
 		_ = c.Close()
 	}
 	l.open = map[net.Conn]struct{}{}
-	l.mu.Unlock()
+}
 
-	conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp", l.ln.Addr().String(),
-		&tls.Config{ServerName: "127.0.0.1", MinVersion: tls.VersionTLS12})
-	if err == nil {
-		_ = conn.Close()
-		a.fatalf("le serveur IMAP de %s devrait ne plus répondre, un logiciel de messagerie le joint encore : le scénario ne prouve rien (à corriger dans acceptance_outage_test.go)", l.p.email)
+// stopsAnswering is the provider going down, in this way. Then it checks that
+// a mail program no longer gets an answer there, in that very way: a sentence
+// about a mailbox that does not answer proves nothing about one that does,
+// and a way of not answering proves nothing about another.
+func (l *providerLine) stopsAnswering(way outage) {
+	a := l.p.app
+	a.t.Helper()
+	l.becomes(way)
+
+	address := l.ln.Addr().String()
+	if way == hangsUp {
+		conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp", address,
+			&tls.Config{ServerName: "127.0.0.1", MinVersion: tls.VersionTLS12})
+		if err == nil {
+			_ = conn.Close()
+			a.fatalf("le serveur IMAP de %s devrait ne plus répondre (%s), un logiciel de messagerie le joint encore : le scénario ne prouve rien (à corriger dans acceptance_outage_test.go)", l.p.email, way.said())
+		}
+		return
+	}
+
+	// Let in, then failing at the first folder opened.
+	c, err := imapclient.DialTLS(address, &imapclient.Options{
+		TLSConfig: &tls.Config{ServerName: "127.0.0.1", MinVersion: tls.VersionTLS12},
+	})
+	if err != nil {
+		a.fatalf("le serveur IMAP de %s devrait accepter la connexion avant de flancher (%s), un logiciel de messagerie ne le joint pas : %v : le scénario ne prouve rien (à corriger dans acceptance_outage_test.go)", l.p.email, way.said(), err)
+	}
+	defer c.Close()
+	if err := c.Login(l.p.mailboxAddress(), l.p.appPasswordOnServer()).Wait(); err != nil {
+		a.fatalf("le serveur IMAP de %s devrait accepter le LOGIN avant de flancher (%s), il le refuse : %v : le scénario ne prouve rien (à corriger dans acceptance_outage_test.go)", l.p.email, way.said(), err)
+	}
+	if _, err := c.List("", "*", nil).Collect(); err != nil {
+		a.fatalf("le serveur IMAP de %s devrait donner la liste de ses dossiers avant de flancher (%s), il ne la donne pas : %v : le scénario ne prouve rien (à corriger dans acceptance_outage_test.go)", l.p.email, way.said(), err)
+	}
+	switch way {
+	case cutsAfterLogin:
+		// Hung up: the command fails at once.
+		answered, err := selectWithin(c, serverInbox, 5*time.Second)
+		got := ""
+		switch {
+		case !answered:
+			got = "n'a aucune réponse en 5 s"
+		case err == nil:
+			got = "ouvre le dossier"
+		}
+		if got != "" {
+			a.fatalf("le serveur IMAP de %s devrait couper la connexion à l'ouverture d'un dossier (%s), un logiciel de messagerie qui ouvre %q %s : le scénario ne prouve rien (à corriger dans acceptance_outage_test.go)", l.p.email, way.said(), serverInbox, got)
+		}
+	case silentAfterLogin:
+		// Silent: no answer at all, neither an opened folder nor a cut.
+		if answered, err := selectWithin(c, serverInbox, time.Second); answered {
+			a.fatalf("le serveur IMAP de %s devrait se taire à l'ouverture d'un dossier (%s), un logiciel de messagerie qui ouvre %q reçoit encore une réponse (erreur : %v) : le scénario ne prouve rien (à corriger dans acceptance_outage_test.go)", l.p.email, way.said(), serverInbox, err)
+		}
 	}
 }
 
-// answersAgain is the provider back: the line forwards again. Then it checks
-// that a mail program opens the mailbox again through it (otherProgram stops
-// the scenario when it does not): a sentence about a mailbox back proves
-// nothing about one still out of reach.
+// selectWithin opens a folder on c and waits for the server's answer at most
+// limit: answered is false when none came in time, err is the answer's error
+// (nil when the folder opened).
+func selectWithin(c *imapclient.Client, folder string, limit time.Duration) (answered bool, err error) {
+	done := make(chan error, 1)
+	go func() {
+		_, err := c.Select(folder, nil).Wait()
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		return true, err
+	case <-time.After(limit):
+		return false, nil
+	}
+}
+
+// answersAgain is the provider back: the line passes everything on again.
+// Then it checks that a mail program opens the mailbox again through it, its
+// inbox included (stops the scenario when it does not): a sentence about a
+// mailbox back proves nothing about one still out of reach.
 func (l *providerLine) answersAgain() {
-	l.p.app.t.Helper()
-	l.mu.Lock()
-	l.silent = false
-	l.mu.Unlock()
+	a := l.p.app
+	a.t.Helper()
+	l.becomes(answering)
 	c := l.p.otherProgram()
-	_ = c.Close()
+	defer c.Close()
+	if answered, err := selectWithin(c, serverInbox, 5*time.Second); !answered || err != nil {
+		a.fatalf("le serveur IMAP de %s devrait répondre de nouveau, un logiciel de messagerie n'y ouvre pas %q (réponse : %v, erreur : %v) : le scénario ne prouve rien (à corriger dans acceptance_outage_test.go)", l.p.email, serverInbox, answered, err)
+	}
 }
 
 // close shuts the line and every connection through it, at the end of the
@@ -359,4 +564,24 @@ func movedBack(v interface{}, d time.Duration) (interface{}, bool) {
 		return out, changed
 	}
 	return v, false
+}
+
+// ---------------------------------------------------------------------------
+// The time the sweep gives a mailbox
+// ---------------------------------------------------------------------------
+
+// sweepGivesEachMailbox sets the time the sweep gives each mailbox
+// (snoozeAccountBound, 30 s in the app) to d, until the returned function
+// puts the app's own back, or the scenario ends. Only for passes whose
+// length no sentence speaks of: a mailbox silent once open holds each pass
+// that long, and a sentence about what pass after pass of it leaves behind
+// would otherwise wait half a minute a pass. A pass a sentence times (one
+// "à l'heure", one "dès qu'elle répond de nouveau") runs with the app's own.
+func (a *testApp) sweepGivesEachMailbox(d time.Duration) (restore func()) {
+	a.t.Helper()
+	own := snoozeAccountBound
+	snoozeAccountBound = d
+	put := func() { snoozeAccountBound = own }
+	a.t.Cleanup(put)
+	return put
 }
