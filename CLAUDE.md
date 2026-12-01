@@ -177,8 +177,8 @@ Notes that will bite you:
   which downloads the newer toolchain on its own, stays green. That is how #155 broke
   the deploy with every check passing. The `docker` CI job builds both images to catch it.
 - **Frontend tests are few, and run in CI.** `npm test` (`react-scripts test`, jsdom)
-  runs the `*.test.js` files: today `src/components/emailHtml.test.js`, which proves
-  what the reader lets the browser fetch. Frontend verification is otherwise a real
+  runs the `*.test.js` files: today `src/components/emailHtml.test.js` and
+  `src/components/EmailReader.test.js`, which prove what the reader lets the browser fetch. Frontend verification is otherwise a real
   build plus browser navigation, never a unit test claim.
 - CI (`.github/workflows/ci.yml`) runs, on every push to `main` and every PR: backend
   `go mod download`, a `gofmt -l .` gate (any listed file fails the job), `go vet ./...`,
