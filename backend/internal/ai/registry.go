@@ -8,7 +8,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/nohe-sohbi/mailsorter/backend/internal/egress"
 	"github.com/nohe-sohbi/mailsorter/backend/internal/models"
@@ -32,10 +31,6 @@ type ProviderConfig struct {
 	// at save time and again at every connection. Never stored.
 	UserSupplied bool `json:"-" bson:"-"`
 }
-
-// userHTTPTimeout bounds one call to a user's own provider, as the operator's
-// clients are bounded (60 s), with the slack a self-hosted model needs.
-const userHTTPTimeout = 120 * time.Second
 
 // ErrBaseURLRequired is a user-supplied Ollama with no address. The operator's
 // Ollama defaults to localhost, which is the server itself: a user must say
@@ -235,9 +230,14 @@ func newAnalyzer(cfg ProviderConfig) (Analyzer, error) {
 	// A user's provider connects only where egress allows, judged on the
 	// address actually dialled and on every redirect: the base URL was checked
 	// above, but a name can resolve somewhere else by the time it is called.
-	var guarded *http.Client
-	if cfg.UserSupplied {
-		guarded = egress.NewClient(userHTTPTimeout, 3)
+	// guard swaps a client's transport and redirect rule for egress's, keeping
+	// the client's own timeout: a personal provider is bounded like the
+	// operator's, not longer.
+	guard := func(c *http.Client) *http.Client {
+		if !cfg.UserSupplied {
+			return c
+		}
+		return egress.NewClient(c.Timeout, 3)
 	}
 
 	switch cfg.Name {
@@ -252,9 +252,7 @@ func newAnalyzer(cfg ProviderConfig) (Analyzer, error) {
 		if cfg.BaseURL != "" {
 			c.baseURL = cfg.BaseURL
 		}
-		if guarded != nil {
-			c.httpClient = guarded
-		}
+		c.httpClient = guard(c.httpClient)
 		return c, nil
 
 	case "openai", "openai-compatible":
@@ -273,9 +271,7 @@ func newAnalyzer(cfg ProviderConfig) (Analyzer, error) {
 		if cfg.MaxRetries > 0 {
 			c.SetMaxRetries(cfg.MaxRetries)
 		}
-		if guarded != nil {
-			c.httpClient = guarded
-		}
+		c.httpClient = guard(c.httpClient)
 		return c, nil
 
 	case "anthropic":
@@ -290,9 +286,7 @@ func newAnalyzer(cfg ProviderConfig) (Analyzer, error) {
 		if cfg.MaxRetries > 0 {
 			c.SetMaxRetries(cfg.MaxRetries)
 		}
-		if guarded != nil {
-			c.httpClient = guarded
-		}
+		c.httpClient = guard(c.httpClient)
 		return c, nil
 
 	case "ollama":
@@ -305,9 +299,7 @@ func newAnalyzer(cfg ProviderConfig) (Analyzer, error) {
 			model = "qwen3.5:9b"
 		}
 		c := NewOllamaClient(model, baseURL)
-		if guarded != nil {
-			c.httpClient = guarded
-		}
+		c.httpClient = guard(c.httpClient)
 		return c, nil
 
 	default:
