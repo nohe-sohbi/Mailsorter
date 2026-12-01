@@ -147,6 +147,9 @@ func (h *Handler) SetupRoutes() http.Handler {
 	r.HandleFunc("/api/senders", h.GetSenders).Methods("GET")
 	r.HandleFunc("/api/senders/rule", h.CreateSenderRule).Methods("POST")
 	r.HandleFunc("/api/senders/{id}/preferences", h.UpdateSenderPreference).Methods("PUT")
+	// "Toujours pour cet expéditeur" in the reader: show this sender's remote
+	// images without asking. Keyed by address, not by preference id.
+	r.HandleFunc("/api/senders/images", h.SetRemoteImages).Methods("PUT")
 
 	// Smart Labels routes
 	r.HandleFunc("/api/smart-labels", h.GetSmartLabels).Methods("GET")

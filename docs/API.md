@@ -681,9 +681,17 @@ to display.
   ],
   "inlineImages": { "logo@acme.com": "0.2" },
   "labelIds": ["INBOX"],
-  "isRead": true
+  "isRead": true,
+  "remoteImagesAllowed": false
 }
 ```
+
+`remoteImagesAllowed` is true only when the caller chose "Toujours pour cet
+expéditeur" for the bare address of `from` (`PUT /api/senders/images`). Otherwise
+the reader hides the mail's remote pictures (`http`, `https` or protocol-relative
+`src`, `background` attributes, `url()` in styles), which would tell the sender
+the mail was opened, until "Afficher les images" for that opening. A datastore
+error reads as false: a wrong no costs one click, a wrong yes a read receipt.
 
 `body` and `bodyHtml` are both returned when the sender provided both: the reader
 renders the HTML, the deterministic rule engine matches on the text. Either may
@@ -2876,6 +2884,28 @@ section for its shape).
   `senderEmail` names no sender (one saved before senders were read so): "Cet
   expéditeur est illisible : aucune action ne peut viser tous ses mails.". The
   auto-pilot never acts for such a From anyway.
+
+### Always show a sender's remote images
+
+#### PUT /api/senders/images
+
+"Toujours pour cet expéditeur" in the reader, and its undo. The choice is stored
+per account under the sender's bare address (lower case, display name dropped,
+so `Boutique <News@Boutique.fr>` and `news@boutique.fr` are one sender, while
+`offres@boutique.fr` is another), in `sender_preferences.showRemoteImages`.
+
+**Request body:**
+
+```json
+{ "sender": "Boutique <news@boutique.fr>", "allowed": true }
+```
+
+**Response:** `200 OK` -> `{ "sender": "news@boutique.fr", "allowed": true }`
+
+**Error Responses:**
+
+- `400 Bad Request`: "Adresse d'expéditeur invalide." when `sender` holds no address
+- `500 Internal Server Error`: "Le choix n'a pas pu être enregistré."
 
 ---
 
