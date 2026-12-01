@@ -20,6 +20,12 @@ package api
 //
 // The first sentence and the fourth hold before any of this exists: they are
 // the guards of what the setting must never erase.
+//
+// The seventh to the tenth came from a review of the first implementation,
+// on Gmail: a mail still in the inbox whose copy the sync no longer rewrites
+// (opened in the reader, or below the hundred newest mails a sync reads), a
+// copy archived from Mailsorter that still says the inbox, and the AI's
+// proposals, erased once answered, never while they wait for an answer.
 
 import (
 	"fmt"
@@ -31,6 +37,10 @@ import (
 
 // twoYears is the "deux ans" of the first sentence, in days.
 const twoYears = 730
+
+// moreThanAHundred is the "plus de 100 mails plus récents" of the eighth
+// sentence: the fewest newer mails that make more than a hundred.
+const moreThanAHundred = 101
 
 func TestScenarios_Retention(t *testing.T) {
 	playScenarios(t, "Ce que Mailsorter garde, et combien de temps", []scenario{
@@ -194,6 +204,120 @@ func TestScenarios_Retention(t *testing.T) {
 
 				if after := app.settingsShownAs(app.token, scenarioUser); !reflect.DeepEqual(before, after) {
 					app.failf("une durée de conservation refusée ne devrait rien changer dans Réglages : avant %v, après %v", before, after)
+				}
+			},
+		},
+		{
+			phrase: "Avec une conservation de 90 jours, un mail encore dans ta boîte de réception reste après le ménage, même reçu il y a un an et ouvert dans Mailsorter.",
+			status: validated,
+			run: func(t *testing.T, app *testApp) {
+				subject := "Bail d'il y a un an"
+				id := app.receivedDaysAgo(365, incoming{From: "Agence <contact@agence.fr>", Subject: subject})
+				app.sync()
+				// Opened in the reader, which writes its own copy of the mail
+				// over the one the sync wrote.
+				app.openMail(id)
+				app.requireInInbox(id)
+				app.requireOldCopyAs(app.token, scenarioUser, id, subject, 90)
+				app.chooseRetention(90)
+
+				app.housekeepingRuns()
+
+				if _, ok := app.exportedCopyAs(app.token, scenarioUser, id); !ok {
+					app.failf("avec une conservation de 90 jours, la copie du mail %s, encore dans ta boîte de réception, reçu il y a un an et ouvert dans Mailsorter, devrait rester après le ménage, l'export de tes données ne la contient plus", app.describe(id))
+				}
+				app.expectInInbox(id)
+			},
+		},
+		{
+			phrase: "Avec une conservation de 90 jours, un mail encore dans ta boîte de réception reste après le ménage, même reçu il y a un an et suivi de plus de 100 mails plus récents.",
+			status: validated,
+			run: func(t *testing.T, app *testApp) {
+				subject := "Garantie d'il y a un an"
+				id := app.receivedDaysAgo(365, incoming{From: "Magasin <sav@magasin.fr>", Subject: subject})
+				app.sync()
+				// That sync ran when the mail arrived, a year ago.
+				app.copyLastSyncedDaysAgo(id, 365)
+				newer := make([]incoming, 0, moreThanAHundred)
+				for i := 1; i <= moreThanAHundred; i++ {
+					newer = append(newer, incoming{From: "Journal <lettre@journal.fr>", Subject: fmt.Sprintf("Lettre n°%d", i)})
+				}
+				app.receive(newer...)
+				app.sync()
+				app.requireInInbox(id)
+				app.requireOldCopyAs(app.token, scenarioUser, id, subject, 90)
+				app.chooseRetention(90)
+
+				app.housekeepingRuns()
+
+				if _, ok := app.exportedCopyAs(app.token, scenarioUser, id); !ok {
+					app.failf("avec une conservation de 90 jours, la copie du mail %s, encore dans ta boîte de réception, reçu il y a un an et suivi de %d mails plus récents, devrait rester après le ménage, l'export de tes données ne la contient plus", app.describe(id), moreThanAHundred)
+				}
+				app.expectInInbox(id)
+			},
+		},
+		{
+			phrase: "Avec une conservation de 90 jours, la copie d'un mail reçu il y a 100 jours et archivé depuis Mailsorter est effacée au ménage : l'export de tes données ne la contient plus.",
+			status: validated,
+			run: func(t *testing.T, app *testApp) {
+				subject := "Commande d'il y a 100 jours"
+				id := app.receivedDaysAgo(100, incoming{From: "Boutique <info@boutique.com>", Subject: subject})
+				app.sync()
+				app.act(id, "archive")
+				if app.gmail.inInbox(id) {
+					app.fatalf("avant le ménage, le mail %s devrait être archivé, il est encore dans ta boîte de réception : le scénario ne prouve rien", app.describe(id))
+				}
+				app.requireOldCopyAs(app.token, scenarioUser, id, subject, 90)
+				app.chooseRetention(90)
+
+				app.housekeepingRuns()
+
+				if _, ok := app.exportedCopyAs(app.token, scenarioUser, id); ok {
+					app.failf("avec une conservation de 90 jours, la copie du mail %s reçu il y a 100 jours et archivé depuis Mailsorter devrait être effacée au ménage, l'export de tes données la contient encore", app.describe(id))
+				}
+				// The copy, not the mail: in Gmail it stays where it was.
+				app.expectNotInTrash(id)
+			},
+		},
+		{
+			phrase: "Avec une conservation de 90 jours, une proposition de l'IA déjà traitée il y a 100 jours est effacée au ménage, mais une proposition encore à traiter reste, même vieille de 100 jours.",
+			status: validated,
+			run: func(t *testing.T, app *testApp) {
+				app.ai.willSay("archive", 0.95)
+				applied := app.receivedDaysAgo(100, incoming{From: "Boutique <info@boutique.com>", Subject: "Soldes d'il y a 100 jours"})
+				ignored := app.receivedDaysAgo(100, incoming{From: "Voyages <promo@voyages.fr>", Subject: "Offre d'il y a 100 jours"})
+				pending := app.receivedDaysAgo(100, incoming{From: "Journal <lettre@journal.fr>", Subject: "Lettre d'il y a 100 jours"})
+				app.sync()
+				app.analyze(applied, ignored, pending)
+				// Answered both ways the triage plan offers: "Appliquer" and
+				// "Ignorer".
+				app.applySuggestion(applied)
+				app.ignoreSuggestion(ignored)
+				answered := []struct{ id, status string }{{applied, "applied"}, {ignored, "rejected"}}
+				for _, p := range answered {
+					app.proposalDatedBack(p.id, 100)
+					app.requireOldProposal(p.id, p.status, 90)
+				}
+				app.proposalDatedBack(pending, 100)
+				app.requireOldProposal(pending, "pending", 90)
+				if !app.planShows(pending) {
+					app.fatalf("avant le ménage, le plan de l'IA devrait montrer la proposition encore à traiter pour le mail %s, il ne la montre pas : le scénario ne prouve rien", app.describe(pending))
+				}
+				app.chooseRetention(90)
+
+				app.housekeepingRuns()
+
+				for _, p := range answered {
+					if _, ok := app.exportedProposalFor(p.id); ok {
+						app.failf("avec une conservation de 90 jours, la proposition de l'IA %s il y a 100 jours pour le mail %s devrait être effacée au ménage, l'export de tes données la contient encore", proposalWords(p.status), app.describe(p.id))
+					}
+				}
+				if !app.planShows(pending) {
+					where := "l'export de tes données ne la contient plus non plus"
+					if p, ok := app.exportedProposalFor(pending); ok {
+						where = "l'export de tes données la contient encore, " + proposalWords(p.Status)
+					}
+					app.failf("avec une conservation de 90 jours, la proposition de l'IA encore à traiter pour le mail %s, vieille de 100 jours, devrait rester après le ménage, le plan de l'IA ne la montre plus (%s)", app.describe(pending), where)
 				}
 			},
 		},

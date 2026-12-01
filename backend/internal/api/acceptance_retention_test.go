@@ -15,12 +15,17 @@ package api
 //     date is the one the sync keeps as when it was received;
 //   - the copy of a mail already out of the inbox is the one the reader keeps
 //     when the mail is opened (openMail): the sync only copies the inbox, and
-//     the reader copies a mail as Gmail hands it over, wherever it is.
+//     the reader copies a mail as Gmail hands it over, wherever it is;
+//   - a copy the sync has not read for a long time is a real copy whose sync
+//     date is written back (copyLastSyncedDaysAgo);
+//   - a proposal of the AI is really made (analyze), applied or ignored, then
+//     dated back (proposalDatedBack).
 //
 // What a person sees of the result is read the way the screens read it: the
 // Historique screen (historyScreenAs), Réglages (GET /api/account/settings),
-// and the export of their data (GET /api/account/export), which lists every
-// copy of a mail Mailsorter keeps for them.
+// the AI's triage plan (planShows), and the export of their data (GET
+// /api/account/export), which lists every copy of a mail and every proposal
+// of the AI Mailsorter keeps for them.
 
 import (
 	"context"
@@ -30,6 +35,7 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/nohe-sohbi/mailsorter/backend/internal/models"
 	"go.mongodb.org/mongo-driver/bson"
 )
 
@@ -140,6 +146,30 @@ func (a *testApp) historyDatedBack(id string, days int) {
 	}
 }
 
+// proposalDatedBack dates the AI's proposal for this mail that many days
+// back: it was really made (analyze), and applied or ignored when the
+// scenario says so, only its dates are written back, as if all of it had
+// happened then: when it was made, and when it was applied for one that was.
+// It stops the scenario when the mail has no proposal to date.
+func (a *testApp) proposalDatedBack(id string, days int) {
+	a.t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	when := daysAgo(days)
+	mine := bson.M{"userId": scenarioUser, "emailId": id}
+	res, err := a.h.db.AISuggestions().UpdateMany(ctx, mine, bson.M{"$set": bson.M{"createdAt": when}})
+	if err != nil {
+		a.fatalf("report dans le passé de la proposition de l'IA pour le mail %s : %v", a.describe(id), err)
+	}
+	if res.MatchedCount == 0 {
+		a.fatalf("l'IA n'a fait aucune proposition pour le mail %s, rien à dater d'il y a %d jours : le scénario ne prouve rien", a.describe(id), days)
+	}
+	mine["appliedAt"] = bson.M{"$exists": true}
+	if _, err := a.h.db.AISuggestions().UpdateMany(ctx, mine, bson.M{"$set": bson.M{"appliedAt": when}}); err != nil {
+		a.fatalf("report dans le passé de la proposition de l'IA appliquée pour le mail %s : %v", a.describe(id), err)
+	}
+}
+
 // receivedDaysAgo delivers one mail to the Gmail inbox, unread, received that
 // many days ago: its Date header and Gmail's own date both say so, and the
 // sync keeps that date. It does not sync.
@@ -188,6 +218,34 @@ func (a *testApp) deliverDated(days int, m incoming, labels map[string]bool) str
 func (a *testApp) openMail(id string) {
 	a.t.Helper()
 	a.mustCall(http.MethodGet, "/api/emails/"+url.PathEscape(id)+"?markRead=1", nil, http.StatusOK)
+}
+
+// copyLastSyncedDaysAgo is the copy of this Gmail mail as the last sync that
+// read it wrote it, that many days ago: the sync dates the copy it writes
+// (createdAt), and this writes that date back, nothing else. It is how a
+// mail looks that no sync has read since: one the sync no longer reaches,
+// with more than a sync's worth of newer mails above it in the inbox. It
+// stops the scenario when there is no copy to date.
+func (a *testApp) copyLastSyncedDaysAgo(id string, days int) {
+	a.t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	res, err := a.h.db.Emails().UpdateOne(ctx,
+		bson.M{"userId": scenarioUser, "messageId": id},
+		bson.M{"$set": bson.M{"createdAt": daysAgo(days)}})
+	if err != nil {
+		a.fatalf("report dans le passé de la dernière synchronisation du mail %s : %v", a.describe(id), err)
+	}
+	if res.MatchedCount == 0 {
+		a.fatalf("Mailsorter n'a aucune copie du mail %s, rien à dater d'il y a %d jours : le scénario ne prouve rien", a.describe(id), days)
+	}
+}
+
+// ignoreSuggestion is "Ignorer" on the AI's proposal for this mail, in the
+// triage plan: TriagePlan.js sends the proposal's id to reject-batch.
+func (a *testApp) ignoreSuggestion(id string) {
+	a.t.Helper()
+	a.mustCall(http.MethodPost, "/api/ai/reject-batch", map[string]interface{}{"suggestionIds": []string{a.suggestionFor(id).ID}}, http.StatusOK)
 }
 
 // receivedDaysAgo delivers one mail to this person's IMAP inbox, unread,
@@ -240,23 +298,33 @@ type exportedMail struct {
 // session.
 func (a *testApp) exportedMailsAs(token, who string) []exportedMail {
 	a.t.Helper()
+	var mails []exportedMail
+	a.exportedListAs(token, who, "emails", "de mails", &mails)
+	return mails
+}
+
+// exportedListAs decodes one list of the export of this person's data (GET
+// /api/account/export), as whoever holds this session, into the slice into
+// points at: key is the list's name in the export ("emails",
+// "suggestions"), what says in words what it lists, for a failure ("de
+// mails").
+func (a *testApp) exportedListAs(token, who, key, what string, into interface{}) {
+	a.t.Helper()
 	code, out := a.callAs(token, http.MethodGet, "/api/account/export", nil)
 	if code != http.StatusOK {
 		a.fatalf("l'export des données de %s a échoué : GET /api/account/export a répondu %d : %v", who, code, out)
 	}
-	list, ok := out["emails"]
+	list, ok := out[key]
 	if !ok {
-		a.fatalf("l'export des données de %s ne contient pas de liste de mails (\"emails\") : %v", who, out)
+		a.fatalf("l'export des données de %s ne contient pas de liste %s (%q) : %v", who, what, key, out)
 	}
 	raw, err := json.Marshal(list)
 	if err != nil {
-		a.fatalf("liste de mails illisible dans l'export des données de %s : %v", who, err)
+		a.fatalf("liste %s illisible dans l'export des données de %s : %v", what, who, err)
 	}
-	var mails []exportedMail
-	if err := json.Unmarshal(raw, &mails); err != nil {
-		a.fatalf("liste de mails illisible dans l'export des données de %s : %v (reçu : %s)", who, err, raw)
+	if err := json.Unmarshal(raw, into); err != nil {
+		a.fatalf("liste %s illisible dans l'export des données de %s : %v (reçu : %s)", what, who, err, raw)
 	}
-	return mails
 }
 
 // exportedCopyAs returns the copy of the mail with this id in the export of
@@ -284,4 +352,93 @@ func (a *testApp) requireOldCopyAs(token, who, id, subject string, olderThan int
 	if !copied.ReceivedDate.Before(daysAgo(olderThan)) {
 		a.fatalf("avant le ménage, la copie du mail %q de %s devrait dire qu'il a été reçu il y a plus de %d jours, elle dit le %s : le scénario ne prouve rien", subject, who, olderThan, copied.ReceivedDate.Format("02/01/2006"))
 	}
+}
+
+// requireInInbox stops the scenario unless this mail is in the Gmail inbox: a
+// sentence about a mail still in the inbox proves nothing about one that left
+// it.
+func (a *testApp) requireInInbox(id string) {
+	a.t.Helper()
+	if !a.gmail.inInbox(id) {
+		a.fatalf("avant le ménage, le mail %s devrait être dans ta boîte de réception, il n'y est pas (libellés Gmail : %v) : le scénario ne prouve rien", a.describe(id), a.gmail.labelsOf(id))
+	}
+}
+
+// exportedProposal is one proposal of the AI in the export of a person's
+// data: the "suggestions" list of GET /api/account/export, which lists them
+// all, the ones waiting for an answer and the ones already answered.
+type exportedProposal struct {
+	EmailID   string    `json:"emailId"`
+	Status    string    `json:"status"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+// exportedProposalFor returns the proposal of the AI for the mail with this
+// id in the export of the scenario's user's data, and whether it holds one.
+func (a *testApp) exportedProposalFor(id string) (exportedProposal, bool) {
+	a.t.Helper()
+	var proposals []exportedProposal
+	a.exportedListAs(a.token, scenarioUser, "suggestions", "de propositions de l'IA", &proposals)
+	for _, p := range proposals {
+		if p.EmailID == id {
+			return p, true
+		}
+	}
+	return exportedProposal{}, false
+}
+
+// proposalWords is a state of a proposal ("applied", "rejected", "pending")
+// as the triage plan's buttons name what was done with it, in a failure
+// message.
+func proposalWords(status string) string {
+	switch status {
+	case "applied":
+		return "appliquée"
+	case "rejected":
+		return "ignorée"
+	case "pending":
+		return "à traiter"
+	}
+	return fmt.Sprintf("dans l'état %q", status)
+}
+
+// requireOldProposal stops the scenario unless the export of the scenario's
+// user holds the AI's proposal for this mail, in this state, made more than
+// olderThan days ago: a sentence about what the housekeeping does to an old
+// proposal, answered or not, proves nothing about one that is not there, not
+// old, or not in that state.
+func (a *testApp) requireOldProposal(id, status string, olderThan int) {
+	a.t.Helper()
+	p, ok := a.exportedProposalFor(id)
+	if !ok {
+		a.fatalf("avant le ménage, l'export de tes données devrait contenir la proposition de l'IA pour le mail %s, il ne la contient pas : le scénario ne prouve rien", a.describe(id))
+	}
+	if p.Status != status {
+		a.fatalf("avant le ménage, la proposition de l'IA pour le mail %s devrait être %s, elle est %s : le scénario ne prouve rien", a.describe(id), proposalWords(status), proposalWords(p.Status))
+	}
+	if !p.CreatedAt.Before(daysAgo(olderThan)) {
+		a.fatalf("avant le ménage, la proposition de l'IA pour le mail %s devrait dater de plus de %d jours, elle date du %s : le scénario ne prouve rien", a.describe(id), olderThan, p.CreatedAt.Format("02/01/2006"))
+	}
+}
+
+// planShows reports whether the AI's triage plan of the scenario's user, as
+// the inbox loads it (GET /api/ai/suggestions, TriagePlan.js), shows a
+// proposal for this mail: what is still waiting for an answer.
+func (a *testApp) planShows(id string) bool {
+	a.t.Helper()
+	code, out := a.call(http.MethodGet, "/api/ai/suggestions", nil)
+	if code != http.StatusOK {
+		a.fatalf("le plan de l'IA de %s ne s'affiche pas : GET /api/ai/suggestions a répondu %d : %v", scenarioUser, code, out)
+	}
+	raw, _ := out["_raw"].(string)
+	var plan []models.AISuggestion
+	if err := json.Unmarshal([]byte(raw), &plan); err != nil {
+		a.fatalf("réponse de GET /api/ai/suggestions illisible pour %s : %v (reçu : %v)", scenarioUser, err, out)
+	}
+	for _, s := range plan {
+		if s.EmailID == id {
+			return true
+		}
+	}
+	return false
 }
