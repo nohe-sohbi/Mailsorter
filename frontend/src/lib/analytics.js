@@ -16,6 +16,10 @@ let injected = false;
 // point, never from a route or a component that can remount.
 export function initAnalytics() {
   if (!WEBSITE_ID || injected || typeof document === "undefined") return;
+  // A page opened from a password reset link carries its one-time token in
+  // the address. The tracker is not loaded at all on that page load: an older
+  // Umami ignores data-exclude-search below, and would record the token.
+  if (new URLSearchParams(window.location.search).has("jeton")) return;
   injected = true;
 
   const script = document.createElement("script");

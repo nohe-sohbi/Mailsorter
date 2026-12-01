@@ -122,7 +122,7 @@ func Load() *Config {
 		StripeSecretKey:     getEnv("STRIPE_SECRET_KEY", ""),
 		StripePriceID:       getEnv("STRIPE_PRICE_ID", ""),
 		StripeWebhookSecret: getEnv("STRIPE_WEBHOOK_SECRET", ""),
-		AppBaseURL:          getEnv("APP_BASE_URL", "http://localhost:3000"),
+		AppBaseURL:          getEnv("APP_BASE_URL", defaultAppBaseURL),
 		SMTPHost:            getEnv("SMTP_HOST", ""),
 		SMTPPort:            getEnvInt("SMTP_PORT", 587),
 		SMTPUsername:        getEnv("SMTP_USERNAME", ""),
@@ -144,8 +144,15 @@ func Load() *Config {
 }
 
 // Warnings lists what boot accepts but the operator should fix.
+// defaultAppBaseURL is the address of the app when APP_BASE_URL is not set: a
+// local development one, never right for a link sent by mail.
+const defaultAppBaseURL = "http://localhost:3000"
+
 func (c *Config) Warnings() []string {
 	var w []string
+	if c.SMTPHost != "" && c.AppBaseURL == defaultAppBaseURL {
+		w = append(w, "SMTP_HOST is set but APP_BASE_URL is still "+defaultAppBaseURL+": every password reset mail will link to that address. Set APP_BASE_URL to the address people open the app at")
+	}
 	if publishedEncryptionKeys[c.EncryptionKey] {
 		w = append(w, "ENCRYPTION_KEY is an example published in an earlier README: anyone who reads it can decrypt the secrets stored here. Changing it logs everyone out and makes the stored secrets unreadable (mailbox passwords, Google tokens, personal AI keys), so plan it: reconnect the mailboxes and re-enter the keys afterwards")
 	}

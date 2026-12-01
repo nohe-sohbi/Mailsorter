@@ -214,3 +214,24 @@ func TestSMTPEndpointPicksTLS(t *testing.T) {
 		}
 	}
 }
+
+// A reset mail links to APP_BASE_URL: left at its local default with a sending
+// server configured, every link would point at localhost. Boot says so.
+func TestWarningsNameALocalResetLink(t *testing.T) {
+	c := &Config{SMTPHost: "smtp.example.com", AppBaseURL: defaultAppBaseURL}
+	found := false
+	for _, w := range c.Warnings() {
+		if strings.Contains(w, "APP_BASE_URL") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("Warnings() with SMTP_HOST set and APP_BASE_URL=%q = %v, want one naming APP_BASE_URL", defaultAppBaseURL, c.Warnings())
+	}
+	c.AppBaseURL = "https://mailsorter.example.com"
+	for _, w := range c.Warnings() {
+		if strings.Contains(w, "APP_BASE_URL") {
+			t.Errorf("Warnings() with a real APP_BASE_URL = %v, want none about it", c.Warnings())
+		}
+	}
+}

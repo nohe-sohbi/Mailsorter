@@ -7,10 +7,12 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"hash/fnv"
 	"log"
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/nohe-sohbi/mailsorter/backend/internal/mailer"
@@ -61,15 +63,38 @@ const resetLinkTTL = 30 * time.Minute
 // cap, anyone could register any address and make the instance mail it a
 // thousand times an hour, burning the operator's quota and sender reputation
 // until the feature stopped working for everyone. So an address gets at most
-// resetMailsPerHour links an hour (counted on the stored rows, so a restart
+// resetMailsPerHour links an hour (counted on the stored rows, which live an
+// hour: purgeAt, not the 30-minute expiresAt, carries the TTL; so a restart
 // does not reset it), and at most resetSendsAtOnce links leave at a time.
 // Past either, the request is answered as usual and nothing is sent.
+//
+// The requests for one address run one after the other (resetLockFor):
+// counting, storing and spending the earlier links must not interleave, or
+// a burst of simultaneous requests spends every link it made and fills the
+// hourly cap, leaving the person with no live link and no way to ask for
+// one. One process serves the API (the background loops assume it too), so
+// an in-process lock is enough.
 const (
 	resetMailsPerHour = 3
 	resetSendsAtOnce  = 4
 )
 
 var resetSendSlots = make(chan struct{}, resetSendsAtOnce)
+
+// resetLocks serializes the requests for one address. Striped rather than one
+// lock per address: a map keyed by every address asked for would grow with
+// each one an attacker tries.
+var resetLocks [64]sync.Mutex
+
+func resetLockFor(email string) *sync.Mutex {
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(email)) // hash.Hash32.Write never returns an error
+	return &resetLocks[h.Sum32()%uint32(len(resetLocks))]
+}
+
+// resetRowLife is how long a request's row stays, used or not: the hour the
+// cap counts over.
+const resetRowLife = time.Hour
 
 const (
 	resetUnavailableMessage = "La réinitialisation du mot de passe n'est pas disponible sur cette instance."
@@ -123,6 +148,10 @@ func (h *Handler) sendResetLink(email string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 
+	lock := resetLockFor(email)
+	lock.Lock()
+	defer lock.Unlock()
+
 	var user models.User
 	err := h.db.Users().FindOne(ctx, bson.M{"email": email}).Decode(&user)
 	if errors.Is(err, mongo.ErrNoDocuments) {
@@ -160,16 +189,17 @@ func (h *Handler) sendResetLink(email string) {
 		UserID:    email,
 		TokenHash: resetTokenHash(token),
 		ExpiresAt: now.Add(resetLinkTTL),
+		PurgeAt:   now.Add(resetRowLife),
 		CreatedAt: now,
 	})
 	if err != nil {
 		log.Printf("password reset: storing the link failed: %v", err)
 		return
 	}
-	// One live link per account: every other unspent one is spent now. Done
-	// after the insert, so two requests racing can at worst spend each
-	// other's link (the person asks again), never leave two alive. The rows
-	// stay, spent, so the hourly count above still sees them.
+	// One live link per account: every earlier unspent one is spent now. The
+	// requests for this address are serialized (resetLockFor), so the link
+	// just stored is the newest and stays alive. The rows stay, spent, so the
+	// hourly count above still sees them.
 	if _, err := h.db.PasswordResets().UpdateMany(ctx,
 		bson.M{"userId": email, "usedAt": bson.M{"$exists": false}, "_id": bson.M{"$ne": res.InsertedID}},
 		bson.M{"$set": bson.M{"usedAt": now}},
@@ -179,18 +209,7 @@ func (h *Handler) sendResetLink(email string) {
 
 	link := strings.TrimRight(h.billing.AppBaseURL, "/") + "/reinitialiser?jeton=" + url.QueryEscape(token)
 	from := h.resetMail.From
-	message := mailer.Build(mailer.Message{
-		From:    from,
-		To:      email,
-		Subject: "Choisir un nouveau mot de passe Mailsorter",
-		Text: "Bonjour,\r\n\r\n" +
-			"Quelqu'un, vous sans doute, a demandé à changer le mot de passe du compte Mailsorter " + email + ".\r\n\r\n" +
-			"Pour en choisir un nouveau, ouvrez ce lien. Il est valable 30 minutes et ne sert qu'une fois :\r\n\r\n" +
-			link + "\r\n\r\n" +
-			"Si vous n'avez rien demandé, ignorez ce mail : votre mot de passe ne change pas.\r\n",
-		Date: now,
-		ID:   mailer.MessageID(messageIDPart(), from),
-	})
+	message := resetMail(from, email, link, now)
 	creds := smtpsend.Credentials{
 		Endpoint: h.resetMail.Endpoint,
 		Username: h.resetMail.Username,
@@ -274,6 +293,24 @@ func (h *Handler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 	h.revokeSessions(ctx, link.UserID)
 
 	writeJSON(w, http.StatusOK, map[string]string{"status": "reset"})
+}
+
+// resetMail is the mail that carries the link. It is not handed the token, only
+// the link to put in its text: its headers (the Message-ID above all, which
+// every relay logs) cannot carry any of it.
+func resetMail(from, to, link string, now time.Time) []byte {
+	return mailer.Build(mailer.Message{
+		From:    from,
+		To:      to,
+		Subject: "Choisir un nouveau mot de passe Mailsorter",
+		Text: "Bonjour,\r\n\r\n" +
+			"Quelqu'un, vous sans doute, a demandé à changer le mot de passe du compte Mailsorter " + to + ".\r\n\r\n" +
+			"Pour en choisir un nouveau, ouvrez ce lien. Il est valable 30 minutes et ne sert qu'une fois :\r\n\r\n" +
+			link + "\r\n\r\n" +
+			"Si vous n'avez rien demandé, ignorez ce mail : votre mot de passe ne change pas.\r\n",
+		Date: now,
+		ID:   mailer.MessageID(messageIDPart(), from),
+	})
 }
 
 // randomToken draws n random bytes, URL-safe.

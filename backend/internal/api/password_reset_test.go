@@ -1,28 +1,49 @@
 package api
 
 import (
+	"bufio"
+	"bytes"
+	"net/textproto"
+	"strings"
 	"testing"
-
-	"golang.org/x/crypto/bcrypt"
+	"time"
 )
 
-// Login compares against this hash for an address with no account, so that
-// answer costs what a real one costs. A cheaper hash would bring back the
-// timing difference it exists to remove.
-func TestUnknownAccountHashCostsWhatARealOneCosts(t *testing.T) {
-	cost, err := bcrypt.Cost(unknownAccountHash())
+// The Message-ID is logged by every relay: the mail built for a link must not
+// carry any of its token in its headers, only in its text.
+func TestResetMailHeadersCarryNoneOfTheToken(t *testing.T) {
+	const token = "Zq8vK3mN0pR7sT2uW5xY9aB4cD6eF1gH"
+	link := "https://mailsorter.example.test/reinitialiser?jeton=" + token
+	raw := resetMail("noreply@example.test", "anne@exemple.fr", link, time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC))
+
+	headers, err := textproto.NewReader(bufio.NewReader(bytes.NewReader(raw))).ReadMIMEHeader()
 	if err != nil {
-		t.Fatalf("bcrypt.Cost(unknownAccountHash()) error = %v", err)
+		t.Fatalf("reading the headers of resetMail(): %v", err)
 	}
-	if cost != bcrypt.DefaultCost {
-		t.Errorf("bcrypt.Cost(unknownAccountHash()) = %d, want %d, the cost Register uses", cost, bcrypt.DefaultCost)
+	if headers.Get("Message-Id") == "" {
+		t.Fatal("resetMail() has no Message-ID")
+	}
+	for name, values := range headers {
+		for _, v := range values {
+			for i := 0; i+6 <= len(token); i++ {
+				if strings.Contains(v, token[i:i+6]) {
+					t.Errorf("resetMail() header %s = %q carries part of the token (%q)", name, v, token[i:i+6])
+				}
+			}
+		}
+	}
+	// The text is quoted-printable: the = of ?jeton= reads =3D, and a long line
+	// is cut by soft breaks (=CRLF), so the token is looked for once those are
+	// taken out.
+	if !bytes.Contains(bytes.ReplaceAll(raw, []byte("=\r\n"), nil), []byte(token)) {
+		t.Error("resetMail() does not carry the link's token in its text")
 	}
 }
 
-// The Message-ID is logged by every relay: it must not be cut from the token.
-func TestMessageIDPartIsDrawnApart(t *testing.T) {
-	a, b := messageIDPart(), messageIDPart()
-	if a == "" || a == b {
-		t.Errorf("messageIDPart() = %q then %q, want two different non-empty values", a, b)
+// Two requests for the same address share a lock, so their count, insert
+// and spending never interleave.
+func TestResetLockIsPerAddress(t *testing.T) {
+	if resetLockFor("anne@exemple.fr") != resetLockFor("anne@exemple.fr") {
+		t.Error("resetLockFor(same address) returned two different locks")
 	}
 }

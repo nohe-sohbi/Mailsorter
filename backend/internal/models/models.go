@@ -763,6 +763,9 @@ type PasswordReset struct {
 	ExpiresAt time.Time  `json:"expiresAt" bson:"expiresAt"`
 	UsedAt    *time.Time `json:"usedAt,omitempty" bson:"usedAt,omitempty"`
 	CreatedAt time.Time  `json:"createdAt" bson:"createdAt"`
+	// PurgeAt is when the row goes (TTL): an hour after it was made, used or
+	// not, so the hourly cap on reset mails counts what it says.
+	PurgeAt time.Time `json:"-" bson:"purgeAt"`
 }
 
 // ForgotPasswordRequest asks for a reset link.
