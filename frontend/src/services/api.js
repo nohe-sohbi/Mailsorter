@@ -147,7 +147,7 @@ export const authService = {
   signInWithMailbox: (address, password) =>
     apiClient.post("/api/auth/mailbox", { address, password }),
   // Revokes the session server-side: the token stops verifying at once instead
-  // of living out its 30 days. Best effort on purpose — the local signOut that
+  // of living out its 30 days. Best effort on purpose: the local signOut that
   // follows must run even when the server is unreachable. `optional` keeps a
   // failed call from triggering the 401 sign-out interceptor.
   logout: () => apiClient.post("/api/auth/logout", {}, { optional: true }),

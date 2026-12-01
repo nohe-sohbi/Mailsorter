@@ -1,4 +1,4 @@
-.PHONY: help build up down logs clean test scenarios backend frontend
+.PHONY: help build up down logs clean test lint scenarios backend frontend
 
 help:
 	@echo "Mailsorter - Makefile commands"
@@ -9,6 +9,7 @@ help:
 	@echo "  make logs      - Show logs from all services"
 	@echo "  make clean     - Remove all containers and volumes"
 	@echo "  make test      - Run tests"
+	@echo "  make lint      - gofmt, the ASCII punctuation rule and govulncheck, as CI checks them"
 	@echo "  make scenarios - Prove what the app does, against a real MongoDB (French report)"
 	@echo "  make backend   - Build and run backend locally"
 	@echo "  make frontend  - Build and run frontend locally"
@@ -46,6 +47,11 @@ test:
 	@echo "Running backend tests..."
 	cd backend && go test ./...
 	@echo "Backend tests completed"
+
+lint:
+	@unformatted="$$(cd backend && gofmt -l .)"; if [ -n "$$unformatted" ]; then echo "Not gofmt-formatted:"; echo "$$unformatted"; exit 1; fi
+	@python3 scripts/check-punctuation.py
+	cd backend && go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
 
 # The acceptance scenarios: each one is a sentence about what the app does,
 # proven against the real router, a throwaway MongoDB and a fake Gmail. The

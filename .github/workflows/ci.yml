@@ -36,6 +36,23 @@ jobs:
       - name: Test
         run: go test -v -race ./...
 
+      - name: Known vulnerabilities
+        # Only what the code can actually reach. The first run found 41 such
+        # (Go 1.26.0's standard library, rs/cors, the MongoDB driver, otel),
+        # all fixed upstream long before anyone looked.
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
+
+  conventions:
+    # CLAUDE.md rule 6 (plain ASCII punctuation), checked rather than trusted:
+    # two commits stripped these characters by hand and they came back.
+    name: Conventions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Plain ASCII punctuation
+        run: python3 scripts/check-punctuation.py
+
   scenarios:
     # The acceptance scenarios: what the app does, proven against the real
     # router, a real MongoDB and a fake Gmail. The French report they produce

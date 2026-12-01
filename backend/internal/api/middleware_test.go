@@ -137,7 +137,7 @@ func TestRateLimiterCapsBucketMap(t *testing.T) {
 
 // The original repro of the issue, at the router level: N requests carrying N
 // different made-up bearer tokens, all from the same address, must share one
-// bucket and end in 429 — before the fix each token bought a fresh full bucket
+// bucket and end in 429; before the fix each token bought a fresh full bucket
 // and none was ever limited.
 func TestRotatingUnverifiedBearersHitTheSameBucket(t *testing.T) {
 	srv := newRoutedTestServer(t)
@@ -169,7 +169,7 @@ func TestRotatingUnverifiedBearersHitTheSameBucket(t *testing.T) {
 	// Burst is 40 with ~20 r/s refill; the loop runs in well under a second, so
 	// anything past ~45 requests must be limited.
 	if limited == 0 {
-		t.Fatalf("100 requests with 100 different unverified bearers: none was limited (allowed=%d) — the limiter is keyed on the unverified token", allowed)
+		t.Fatalf("100 requests with 100 different unverified bearers: none was limited (allowed=%d): the limiter is keyed on the unverified token", allowed)
 	}
 	if allowed > 45 {
 		t.Fatalf("allowed = %d, want <= ~45 (burst 40 + a little refill)", allowed)
