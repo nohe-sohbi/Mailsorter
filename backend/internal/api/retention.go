@@ -5,7 +5,6 @@ import (
 	"log"
 	"time"
 
-	"github.com/nohe-sohbi/mailsorter/backend/internal/mailbox"
 	"github.com/nohe-sohbi/mailsorter/backend/internal/retention"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -13,24 +12,24 @@ import (
 )
 
 // What each person chose not to keep, erased: past their retention setting
-// (internal/retention), their action history, the AI's analyses and
-// proposals, and the copies of their mails that are no longer in the inbox.
-// The default keeps everything, so this touches only the accounts that chose.
+// (internal/retention), their action history, the AI's analyses and the
+// proposals they answered, and the copies of their mails that are no longer
+// in the inbox. The default keeps everything, so this touches only the
+// accounts that chose.
 //
 // A copy still in the inbox is never erased, however old the mail: over IMAP
-// the copy IS what the inbox screen lists. What "still in the inbox" means
-// depends on how the copy was made:
-//   - over IMAP, a copy in the INBOX folder is in the inbox (an archived one
-//     waiting there for "Annuler" is dropped by the sync itself);
-//   - over the Gmail API, a copy whose stored labels carry INBOX is in the
-//     inbox. Mailsorter keeps those labels right when it moves a mail itself
-//     (gmailMailbox.ApplyAll). A mail archived from Gmail itself is not seen
-//     leaving: the sync reads only the newest inbox mails, so it cannot tell
-//     an old inbox mail from one gone elsewhere. Such a copy is kept: erasing
-//     a copy the inbox still lists is the error that cannot be taken back,
-//     keeping one too long is not. No date stands in for the label: the sync
-//     does not touch an old inbox mail, and the reader rewrites a copy, so
-//     neither says whether a mail left.
+// the copy IS what the inbox screen lists. What "no longer in the inbox"
+// means depends on how the copy was made:
+//   - over the Gmail API, Gmail does not list the mail in the inbox now. The
+//     sweep asks it (gmail.InboxIDs) before erasing anything: the stored copy
+//     cannot say, as the sync reads only the newest mails and a mail moved in
+//     Gmail itself is never seen moving. When Gmail cannot be asked, no copy
+//     of that account is erased: erasing the copy of a mail the inbox lists
+//     cannot be undone, keeping one an hour longer can;
+//   - over IMAP, the row of a mail Mailsorter moved out (leftInbox), once it
+//     left before the cutoff. Before that it is what "Annuler" brings back,
+//     and the sync itself drops it past undoWindow (30 days, never longer
+//     than a retention one can choose).
 //
 // A proposal of the AI still waiting for an answer is never erased either: it
 // is on the screen, and the person may still apply it.
@@ -39,10 +38,10 @@ import (
 // a day late changes nothing for the person, an hour is plenty.
 const retentionSweepInterval = time.Hour
 
-// retentionSweepTimeout bounds one sweep, every account included.
-
 // suggestionPending is the status of a proposal still waiting for an answer.
 const suggestionPending = "pending"
+
+// retentionSweepTimeout bounds one sweep, every account included.
 const retentionSweepTimeout = 5 * time.Minute
 
 // The first sweep runs at boot: a redeploy every hour or so would otherwise
@@ -114,20 +113,82 @@ func (h *Handler) eraseOlderThan(ctx context.Context, userEmail string, cutoff t
 		}
 	}
 
-	outOfInbox := bson.M{
+	h.eraseIMAPCopies(ctx, userEmail, cutoff)
+	h.eraseGmailCopies(ctx, userEmail, cutoff)
+}
+
+// eraseIMAPCopies erases the rows of mails Mailsorter moved out of the IMAP
+// inbox before the cutoff.
+func (h *Handler) eraseIMAPCopies(ctx context.Context, userEmail string, cutoff time.Time) {
+	if _, err := h.db.Emails().DeleteMany(ctx, bson.M{
+		"userId":       userEmail,
+		"folder":       bson.M{"$exists": true, "$ne": ""},
+		"receivedDate": bson.M{"$lt": cutoff},
+		"leftInbox":    true,
+		"leftAt":       bson.M{"$lt": cutoff},
+	}); err != nil {
+		log.Printf("retention: erasing the old copies of %s failed: %v", userEmail, err)
+	}
+}
+
+// retentionInboxListTimeout bounds asking Gmail for one account's inbox.
+const retentionInboxListTimeout = time.Minute
+
+// retentionDeleteChunk is how many copies one delete names.
+const retentionDeleteChunk = 500
+
+// eraseGmailCopies erases the old Gmail copies whose mail Gmail does not list
+// in the inbox now, and none when it cannot be asked.
+func (h *Handler) eraseGmailCopies(ctx context.Context, userEmail string, cutoff time.Time) {
+	old := bson.M{
 		"userId":       userEmail,
 		"receivedDate": bson.M{"$lt": cutoff},
-		"$or": bson.A{
-			// Over IMAP: a copy filed in another folder.
-			bson.M{"folder": bson.M{"$nin": bson.A{"", string(mailbox.FolderInbox)}, "$exists": true}},
-			// Over the Gmail API (no folder): without the INBOX label.
-			bson.M{
-				"$or":      bson.A{bson.M{"folder": bson.M{"$exists": false}}, bson.M{"folder": ""}},
-				"labelIds": bson.M{"$ne": mailbox.GmailInboxLabel},
-			},
-		},
+		"$or":          bson.A{bson.M{"folder": bson.M{"$exists": false}}, bson.M{"folder": ""}},
 	}
-	if _, err := h.db.Emails().DeleteMany(ctx, outOfInbox); err != nil {
-		log.Printf("retention: erasing the old copies of %s failed: %v", userEmail, err)
+	cursor, err := h.db.Emails().Find(ctx, old, options.Find().SetProjection(bson.M{"messageId": 1}))
+	if err != nil {
+		log.Printf("retention: reading the old copies of %s failed: %v", userEmail, err)
+		return
+	}
+	var rows []struct {
+		MessageID string `bson:"messageId"`
+	}
+	if err := cursor.All(ctx, &rows); err != nil {
+		log.Printf("retention: reading the old copies of %s failed: %v", userEmail, err)
+		return
+	}
+	if len(rows) == 0 {
+		return
+	}
+
+	client, err := h.gmailClientFor(ctx, userEmail)
+	if err != nil {
+		log.Printf("retention: keeping the old copies of %s, its mailbox cannot be asked: %v", userEmail, err)
+		return
+	}
+	listCtx, cancel := context.WithTimeout(ctx, retentionInboxListTimeout)
+	defer cancel()
+	inbox, err := h.gmailService.InboxIDs(listCtx, client)
+	if err != nil {
+		log.Printf("retention: keeping the old copies of %s, its inbox could not be listed: %v", userEmail, err)
+		return
+	}
+
+	gone := make([]string, 0, len(rows))
+	for _, r := range rows {
+		if r.MessageID != "" && !inbox[r.MessageID] {
+			gone = append(gone, r.MessageID)
+		}
+	}
+	for start := 0; start < len(gone); start += retentionDeleteChunk {
+		end := min(start+retentionDeleteChunk, len(gone))
+		filter := bson.M{"messageId": bson.M{"$in": gone[start:end]}}
+		for k, v := range old {
+			filter[k] = v
+		}
+		if _, err := h.db.Emails().DeleteMany(ctx, filter); err != nil {
+			log.Printf("retention: erasing the old copies of %s failed: %v", userEmail, err)
+			return
+		}
 	}
 }

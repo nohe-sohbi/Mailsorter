@@ -232,8 +232,11 @@ function RetentionSettings({ settings, onSaved }) {
         </span>
         . Au-delà, ils sont effacés pour de bon, et une action plus ancienne ne
         peut plus être annulée. Les mails encore dans votre boîte de réception
-        ne sont jamais touchés, et vos vrais mails restent chez votre
-        fournisseur.
+        ne sont jamais touchés, une proposition de l'IA reste tant que vous ne
+        l'avez ni appliquée ni ignorée, et vos vrais mails restent chez votre
+        fournisseur. Sur une boîte branchée en IMAP, la copie d'un mail que
+        Mailsorter a sorti de la boîte de réception est gardée 30 jours, le
+        temps de pouvoir l'annuler.
       </p>
       <div
         role="radiogroup"

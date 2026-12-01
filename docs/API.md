@@ -2091,9 +2091,13 @@ the hour the user picked, `0` meaning midnight, or the server default
 `retentionDays` is how long the copies of mails out of the inbox, the action
 history and the AI's analyses and proposals are kept: `0` (always, the default),
 `30`, `90` or `365`. An hourly sweep erases what is older for each account that
-chose a duration (`api/retention.go`). A copy still in the inbox is never
-erased: over IMAP one in the `INBOX` folder, over the Gmail API one carrying
-the `INBOX` label that a sync refreshed since the cutoff.
+chose a duration (`api/retention.go`), and once at boot. A copy still in the
+inbox is never erased. Over the Gmail API the sweep lists the inbox's ids
+(`in:inbox`, every page) and erases only the old copies whose mail is not
+there, and none of the account when that listing fails. Over IMAP the copy of
+a mail Mailsorter moved out is kept for "Annuler" (30 days, after which the
+sync drops it) and erased by the sweep once it left before the cutoff. A
+proposal still `pending` is kept.
 
 ### Update Settings
 

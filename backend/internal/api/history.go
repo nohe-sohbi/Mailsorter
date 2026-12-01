@@ -446,7 +446,7 @@ func (h *Handler) UndoAction(w http.ResponseWriter, r *http.Request) {
 			writeAuthError(w, err)
 			return
 		}
-		back := func() error { return h.applyInverseAction(gmailClient, userEmail, entry.MessageID, inverse) }
+		back := func() error { return h.applyInverseAction(gmailClient, entry.MessageID, inverse) }
 		if returnsToInbox(inverse, provider.TransportGmailAPI) {
 			// Undoing a report ends it (endReportOnReturn).
 			err = h.endReportOnReturn(ctx, userEmail, "", time.Time{}, entry.MessageID, back)
@@ -558,15 +558,15 @@ func (h *Handler) actedOnSince(ctx context.Context, userEmail, gen, messageID st
 // applyInverseAction maps an inverse action name onto the corresponding Gmail
 // label mutation. It mirrors the undo branches of EmailAction so a reversal from
 // the history behaves exactly like a manual one.
-func (h *Handler) applyInverseAction(gmailClient *gmailapi.Service, userEmail, messageID, inverse string) error {
-	return h.applyInverseActionWithLabel(gmailClient, userEmail, messageID, inverse, "")
+func (h *Handler) applyInverseAction(gmailClient *gmailapi.Service, messageID, inverse string) error {
+	return h.applyInverseActionWithLabel(gmailClient, messageID, inverse, "")
 }
 
 // applyInverseActionWithLabel is applyInverseAction for the one reversal that
 // takes an argument: removing a label needs its Gmail id, which the caller
 // resolves once per batch rather than per message. An "unlabel" with no id is a
 // no-op rather than a silent full-label wipe.
-func (h *Handler) applyInverseActionWithLabel(gmailClient *gmailapi.Service, userEmail, messageID, inverse, labelID string) error {
+func (h *Handler) applyInverseActionWithLabel(gmailClient *gmailapi.Service, messageID, inverse, labelID string) error {
 	// The inverse vocabulary comes from activity.Inverse, which only ever emits
 	// verbs this understands. An unlabel with nothing to remove is the one case
 	// worth naming: it means the ledger entry did not record which label was
@@ -574,7 +574,7 @@ func (h *Handler) applyInverseActionWithLabel(gmailClient *gmailapi.Service, use
 	if inverse == "unlabel" && labelID == "" {
 		return fmt.Errorf("aucun libellé à retirer")
 	}
-	err := h.applyVerb(context.Background(), h.mailboxOf(gmailClient, userEmail), mailbox.OnAccount(messageID), inverse, labelID)
+	err := h.applyVerb(context.Background(), h.mailboxOf(gmailClient), mailbox.OnAccount(messageID), inverse, labelID)
 	if errors.Is(err, mailbox.ErrUnknownAction) {
 		return nil
 	}

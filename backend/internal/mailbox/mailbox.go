@@ -32,11 +32,6 @@ import (
 	"strings"
 )
 
-// GmailInboxLabel is the system label of a message in the Gmail inbox. Named
-// for the few places outside this package that must ask whether a stored copy
-// is in the inbox (the retention sweep), so the label id stays spelled here.
-const GmailInboxLabel = "INBOX"
-
 // Action is one thing Mailsorter can do to a message. It is the internal
 // vocabulary: what reaches the wire and the ledger goes through Parse.
 type Action string

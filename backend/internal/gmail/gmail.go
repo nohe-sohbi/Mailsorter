@@ -18,6 +18,7 @@ import (
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
 	"google.golang.org/api/gmail/v1"
+	"google.golang.org/api/googleapi"
 	"google.golang.org/api/option"
 )
 
@@ -188,6 +189,42 @@ func (s *Service) ListMessages(gmailService *gmail.Service, query string, maxRes
 		return nil, err
 	}
 	return resp.Messages, nil
+}
+
+// inboxListPages bounds the listing of a whole inbox (500 ids a page, so
+// 100,000 mails): past it, InboxIDs fails, and its caller erases nothing.
+const inboxListPages = 200
+
+// InboxIDs is the id of every message in the inbox now, ids only, every page.
+// The retention sweep asks it before erasing the copy of a mail: the stored
+// copy cannot say whether its mail is still in the inbox, since the sync reads
+// only the newest mails and a mail moved in Gmail itself is never seen moving.
+// Any error, a page past inboxListPages included, fails the whole list: the
+// ids of the pages read so far would read every other mail as gone.
+func (s *Service) InboxIDs(ctx context.Context, gmailService *gmail.Service) (map[string]bool, error) {
+	ids := map[string]bool{}
+	pageToken := ""
+	for page := 0; page < inboxListPages; page++ {
+		resp, err := withRetry(s.retry, func() (*gmail.ListMessagesResponse, error) {
+			call := gmailService.Users.Messages.List("me").Q("in:inbox").MaxResults(500).
+				Fields(googleapi.Field("messages/id,nextPageToken")).Context(ctx)
+			if pageToken != "" {
+				call = call.PageToken(pageToken)
+			}
+			return call.Do()
+		})
+		if err != nil {
+			return nil, fmt.Errorf("list the inbox, page %d: %w", page+1, err)
+		}
+		for _, m := range resp.Messages {
+			ids[m.Id] = true
+		}
+		if resp.NextPageToken == "" {
+			return ids, nil
+		}
+		pageToken = resp.NextPageToken
+	}
+	return nil, fmt.Errorf("list the inbox: more than %d pages", inboxListPages)
 }
 
 func (s *Service) ListMessagesWithPagination(gmailService *gmail.Service, query string, maxResults int64, pageToken string, fields MessageFields) (*ListMessagesResponse, error) {

@@ -2,18 +2,22 @@
 
 package api
 
-// The retention sweep against the labels Mailsorter keeps on a stored Gmail
-// copy, on the acceptance harness (a real MongoDB, the fake Gmail). Wiring,
-// like wiring_imap_test.go: not in the report.
+// The retention sweep against what is in the inbox now, on the acceptance
+// harness (a real MongoDB, the fake Gmail, a real IMAP server). Wiring, like
+// wiring_imap_test.go: not in the report.
 // `scripts/scenarios.sh -run '^TestAcceptance'` runs it, and so does CI.
 
 import (
+	"context"
 	"testing"
+	"time"
+
+	"go.mongodb.org/mongo-driver/bson"
 )
 
-// An archive taken back by "Annuler" puts the mail back in the inbox: its copy
-// must read as in the inbox again (gmailMailbox.keepCopyLabels on the undo),
-// or the sweep erases the copy of a mail the inbox lists.
+// An archive taken back by "Annuler" puts the mail back in the inbox: the
+// sweep, which asks Gmail what the inbox holds (eraseGmailCopies), keeps its
+// copy.
 func TestAcceptance_RetentionKeepsTheCopyOfAnArchiveUndone(t *testing.T) {
 	undos := []struct {
 		name string
@@ -68,5 +72,44 @@ func TestAcceptance_RetentionKeepsTheCopyOfAReportWoken(t *testing.T) {
 
 	if _, ok := app.exportedCopyAs(app.token, scenarioUser, id); !ok {
 		t.Errorf("the sweep erased the copy of %s, back in the inbox from \"Plus tard\"", app.describe(id))
+	}
+}
+
+// Over IMAP the row of a mail Mailsorter moved out is what "Annuler" brings
+// back: the sweep keeps it while it left after the cutoff, and erases it once
+// it left before. Both mails here were received 100 days ago.
+func TestAcceptance_RetentionOnIMAPKeepsWhatAnnulerNeeds(t *testing.T) {
+	app := newTestApp(t, &scenarioResult{theme: "hors rapport"})
+	moi, uids := syncedIMAPInbox(app, bankStatement, shopOrder)
+	moi.act(uids[0], "archive")
+	moi.act(uids[1], "archive")
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	now := time.Now()
+	for uid, left := range map[string]time.Time{uids[0]: now.AddDate(0, 0, -100), uids[1]: now.AddDate(0, 0, -1)} {
+		res, err := app.h.db.Emails().UpdateOne(ctx,
+			bson.M{"userId": moi.email, "messageId": uid, "leftInbox": true},
+			bson.M{"$set": bson.M{"receivedDate": now.AddDate(0, 0, -100), "leftAt": left}})
+		if err != nil || res.MatchedCount != 1 {
+			t.Fatalf("dating the row of %s back: matched %v, %v: the test proves nothing", uid, res, err)
+		}
+	}
+	app.chooseRetentionAs(moi.token, moi.email, 90)
+
+	app.housekeepingRuns()
+
+	rows := func(uid string) int64 {
+		n, err := app.h.db.Emails().CountDocuments(ctx, bson.M{"userId": moi.email, "messageId": uid})
+		if err != nil {
+			t.Fatalf("counting the rows of %s: %v", uid, err)
+		}
+		return n
+	}
+	if n := rows(uids[0]); n != 0 {
+		t.Errorf("the row of a mail moved out 100 days ago is still stored (%d), want it erased", n)
+	}
+	if n := rows(uids[1]); n != 1 {
+		t.Errorf("the row of a mail moved out yesterday, which \"Annuler\" needs, is stored %d time(s), want once", n)
 	}
 }

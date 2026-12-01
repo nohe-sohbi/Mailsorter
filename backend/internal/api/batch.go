@@ -390,7 +390,7 @@ func (h *Handler) BatchUndo(w http.ResponseWriter, r *http.Request) {
 		if ctx.Err() != nil {
 			break
 		}
-		if err := h.applyInverseActionWithLabel(gmailClient, userEmail, id, inverse, labelID); err != nil {
+		if err := h.applyInverseActionWithLabel(gmailClient, id, inverse, labelID); err != nil {
 			continue
 		}
 		restored++

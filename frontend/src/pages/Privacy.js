@@ -241,7 +241,10 @@ function Privacy() {
           sortis de votre boîte de réception, votre historique et les analyses
           de l'IA sont effacés automatiquement, dans l'heure qui suit. Les
           copies des mails encore dans votre boîte de réception ne le sont
-          jamais. Vous pouvez aussi tout effacer à tout moment, immédiatement
+          jamais, ni une proposition de l'IA que vous n'avez pas encore
+          appliquée ou ignorée. Sur une boîte branchée en IMAP, la copie d'un
+          mail que Mailsorter a sorti de la boîte de réception est gardée 30
+          jours, le temps de pouvoir annuler ce rangement, puis effacée. Vous pouvez aussi tout effacer à tout moment, immédiatement
           (section 8).
         </p>
         <p>
