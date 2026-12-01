@@ -14,8 +14,6 @@ import {
   emailService,
   subscriptionService,
   protectService,
-  labelService,
-  searchService,
   apiError,
   aiError,
   isMailboxChanged,
@@ -26,6 +24,12 @@ import { useConfirm } from "../ui/Confirm";
 import { track } from "../lib/analytics";
 import { recordTriage, getStreakState } from "../ui/streak";
 import EmailReader from "../components/EmailReader";
+import SendersView from "../components/inbox/SendersView";
+import SubscriptionsView from "../components/inbox/SubscriptionsView";
+import SaveSearchDialog from "../components/inbox/SaveSearchDialog";
+import LabelPicker from "../components/inbox/LabelPicker";
+import useAnalysisJob from "../components/inbox/useAnalysisJob";
+import useSavedSearches from "../components/inbox/useSavedSearches";
 import TriagePlan, { useTriagePlan } from "../components/inbox/TriagePlan";
 import SnoozeButton from "../ui/SnoozeMenu";
 import { useMailboxErrorToast } from "../ui/mailboxError";
@@ -56,7 +60,6 @@ import {
   HotelFilters,
   HotelRow,
 } from "../components/hotel/InboxBits";
-import { hotelTone, initials } from "../components/hotel/avatar";
 import {
   Sparkles,
   Archive,
@@ -110,9 +113,6 @@ const leavesList = (action, query) =>
 
 // Mirrors maxBatchActionSize in backend/internal/api/batch.go.
 const BATCH_LIMIT = 200;
-
-// How many failed reads in a row end the following of an AI analysis.
-const POLL_FAILURES_MAX = 5;
 
 const SHORTCUTS = [
   ["J / K", "Naviguer entre les emails"],
@@ -172,86 +172,6 @@ const QUICK_FILTERS = [
     needsMailbox: true,
   },
 ];
-
-// Mirrors internal/search.SuggestName: the save dialog opens on the query's
-// most specific term rather than an empty field, because naming a filter is the
-// step people abandon.
-function suggestSearchName(query = "") {
-  const tokens = query.match(/(?:[^\s"]+|"[^"]*")+/g) || [];
-  let fallback = "";
-  for (const token of tokens) {
-    const colon = token.indexOf(":");
-    const value =
-      colon > 0 && colon < token.length - 1
-        ? token.slice(colon + 1).replace(/^["']|["']$/g, "")
-        : token;
-    if (token.toLowerCase().startsWith("in:")) {
-      if (!fallback) fallback = value;
-      continue;
-    }
-    return value;
-  }
-  return fallback || query.trim();
-}
-
-function SaveSearchDialog({ query, onCancel, onSave }) {
-  const [name, setName] = useState(() => suggestSearchName(query));
-  const [saving, setSaving] = useState(false);
-  const inputRef = useRef(null);
-
-  const submit = async (e) => {
-    e.preventDefault();
-    if (!name.trim() || saving) return;
-    setSaving(true);
-    const ok = await onSave(name.trim(), query);
-    // Keep the dialog open on failure: the message says what to fix, and the
-    // user should not have to retype the name to try again.
-    if (!ok) setSaving(false);
-  };
-
-  return (
-    <Modal
-      open
-      onClose={onCancel}
-      title="Enregistrer cette recherche"
-      description="Elle rejoindra vos filtres, à un clic."
-      initialFocusRef={inputRef}
-    >
-      <form onSubmit={submit}>
-        <label
-          htmlFor="saved-search-name"
-          className="block text-sm font-bold text-ink-900"
-        >
-          Nom
-        </label>
-        <input
-          ref={inputRef}
-          id="saved-search-name"
-          className="input mt-1.5"
-          value={name}
-          maxLength={60}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Ex. Recrutement"
-        />
-        <p className="mt-2 text-xs text-muted">
-          Requête : <span className="font-mono text-ink-700">{query}</span>
-        </p>
-        <div className="mt-5 flex justify-end gap-2">
-          <button type="button" onClick={onCancel} className="btn-secondary">
-            Annuler
-          </button>
-          <button
-            type="submit"
-            disabled={saving || !name.trim()}
-            className="btn-primary"
-          >
-            {saving ? <Spinner size={16} /> : <Star size={16} />} Enregistrer
-          </button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
 
 // What a row shows for the sender: the label the server read out of From
 // (`senderLabel`, protect.Label: the display name, or the address read when
@@ -429,14 +349,11 @@ function Inbox() {
   const [showWelcome, setShowWelcome] = useState(false);
   const [labelPickerOpen, setLabelPickerOpen] = useState(false);
   const [gamify, setGamify] = useState(getStreakState);
-  const [savedSearches, setSavedSearches] = useState([]);
   const [savingSearch, setSavingSearch] = useState(null);
-  const [job, setJob] = useState(null);
   const [announcement, setAnnouncement] = useState("");
 
   const searchRef = useRef(null);
   const rowRefs = useRef([]);
-  const pollRef = useRef(null);
 
   // Switch to the async worker beyond this many emails so the UI never blocks.
   const ASYNC_THRESHOLD = 10;
@@ -468,18 +385,6 @@ function Inbox() {
     if (focusedIndex >= 0)
       rowRefs.current[focusedIndex]?.scrollIntoView({ block: "nearest" });
   }, [focusedIndex]);
-
-  // Leaving the page stops following the analysis: the pending timer is
-  // cleared, and a request still in flight finds the page gone and schedules
-  // nothing (pollStopped).
-  const pollStopped = useRef(false);
-  useEffect(
-    () => () => {
-      pollStopped.current = true;
-      clearTimeout(pollRef.current);
-    },
-    [],
-  );
 
   // Below lg the reader is a full-screen sheet; at lg and above it is a side
   // panel. Read synchronously at first render, not from an effect: initialising
@@ -556,18 +461,8 @@ function Inbox() {
     setShowWelcome(false);
   };
 
-  const filteredSenders = useMemo(() => {
-    const q = senderFilter.trim().toLowerCase();
-    if (!q) return localSenders;
-    return localSenders.filter(
-      (s) =>
-        (s.senderEmail || "").toLowerCase().includes(q) ||
-        (s.senderName || "").toLowerCase().includes(q),
-    );
-  }, [localSenders, senderFilter]);
-
-  const activeSubs = useMemo(
-    () => subscriptions.filter((s) => !s.unsubscribed),
+  const activeSubCount = useMemo(
+    () => subscriptions.filter((s) => !s.unsubscribed).length,
     [subscriptions],
   );
 
@@ -583,11 +478,6 @@ function Inbox() {
     });
     return map;
   }, [suggestions, known]);
-
-  // Avatars: the classic fills, or the hotel's inked discs with initials.
-  const avatarTone = (seed) => (hotel ? hotelTone(seed) : toneFor(seed));
-  const avatarText = (name) =>
-    hotel ? initials(name) : name[0]?.toUpperCase();
 
   const bumpGamify = (n) => setGamify(recordTriage(n));
 
@@ -655,58 +545,25 @@ function Inbox() {
     fetchData({ forceRefresh: true, sync: false, query });
   };
 
-  // --- Saved searches -------------------------------------------------------
-  // A query worked out once ("in:inbox from:linkedin.com older_than:7d") was
-  // usable exactly once: the box kept the language, not the result.
-  const loadSavedSearches = useCallback(() => {
-    searchService
-      .list()
-      .then(({ data }) => setSavedSearches(data.searches || []))
-      // Silencieux : les filtres intégrés restent là, la page fonctionne sans.
-      .catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    loadSavedSearches();
-  }, [loadSavedSearches]);
-
-  const isSaved = (query) => savedSearches.some((s) => s.query === query);
+  // --- Saved searches (useSavedSearches) -----------------------------------
+  const {
+    savedSearches,
+    isSaved,
+    markUsed,
+    save: storeSearch,
+    remove: removeSavedSearch,
+  } = useSavedSearches();
 
   const runSavedSearch = (saved) => {
     setSearchQuery("");
     runQuery(saved.query);
-    track("saved_search_used");
-    // Fire-and-forget: the counter only orders the bar, and a failed increment
-    // must never cost the user their search.
-    searchService.markUsed(saved.id).catch(() => {});
+    markUsed(saved);
   };
 
   const saveSearch = async (name, query) => {
-    try {
-      const { data } = await searchService.save(name, query);
-      setSavedSearches((prev) => [
-        data,
-        ...prev.filter((s) => s.id !== data.id),
-      ]);
-      setSavingSearch(null);
-      track("saved_search_created");
-      toast.success(`« ${data.name} » ajoutée à vos filtres.`);
-      return true;
-    } catch (err) {
-      toast.error(apiError(err, "La recherche n'a pas pu être enregistrée."));
-      return false;
-    }
-  };
-
-  const removeSavedSearch = async (saved) => {
-    // Optimiste : c'est un raccourci, pas une donnée. Le rétablir coûte un clic.
-    setSavedSearches((prev) => prev.filter((s) => s.id !== saved.id));
-    try {
-      await searchService.remove(saved.id);
-    } catch (err) {
-      toast.error(apiError(err, "Suppression impossible."));
-      loadSavedSearches();
-    }
+    const ok = await storeSearch(name, query);
+    if (ok) setSavingSearch(null);
+    return ok;
   };
 
   const handleSync = async () => {
@@ -849,15 +706,15 @@ function Inbox() {
 
   const runAsyncAnalyze = async (ids) => {
     setAnalyzing(true);
-    setJob({ status: "queued", processed: 0, total: ids.length });
+    analysis.start(ids.length);
     try {
       const { data } = await aiService.analyzeAsync(ids);
       setSelectedEmails([]);
-      pollJob(data.jobId);
+      analysis.follow(data.jobId);
     } catch (err) {
       if (!handleQuotaError(err))
         toast.error(aiError(err, "Impossible de lancer l'analyse."));
-      setJob(null);
+      analysis.clear();
       setAnalyzing(false);
     }
   };
@@ -875,44 +732,29 @@ function Inbox() {
     return false;
   };
 
-  // Following an analysis stops after POLL_FAILURES_MAX failed reads in a row:
-  // the button used to stay on "Analyse..." and the page asked every 2.5 s
-  // forever when the server was down or the job gone.
-  const pollFailures = useRef(0);
-  const pollJob = async (jobId) => {
-    if (pollStopped.current) return;
-    try {
-      const { data } = await aiService.getJob(jobId);
-      if (pollStopped.current) return;
-      pollFailures.current = 0;
-      setJob(data);
-      if (data.status === "done" || data.status === "error") {
-        setJob(null);
-        setAnalyzing(false);
-        await fetchData({ forceRefresh: true, sync: false });
-        // The job says why in French when the person can act on it (the
-        // protected senders could not be read); the generic sentence else.
-        if (data.status === "error")
-          toast.error(data.error || "Analyse interrompue. Réessayez.");
-        else announceResult(data);
-        return;
-      }
-      pollRef.current = setTimeout(() => pollJob(jobId), 1500);
-    } catch (err) {
-      if (pollStopped.current) return;
-      pollFailures.current += 1;
-      if (pollFailures.current >= POLL_FAILURES_MAX) {
-        pollFailures.current = 0;
-        setJob(null);
-        setAnalyzing(false);
-        toast.error(
-          apiError(err, "Impossible de suivre l'analyse. Rechargez la page dans un instant."),
-        );
-        return;
-      }
-      pollRef.current = setTimeout(() => pollJob(jobId), 2500);
-    }
-  };
+  // The analysis run in the background (useAnalysisJob): how it ends, and
+  // what the page says when it can no longer follow it.
+  const analysis = useAnalysisJob({
+    onEnd: async (data) => {
+      setAnalyzing(false);
+      await fetchData({ forceRefresh: true, sync: false });
+      // The job says why in French when the person can act on it (the
+      // protected senders could not be read); the generic sentence else.
+      if (data.status === "error")
+        toast.error(data.error || "Analyse interrompue. Réessayez.");
+      else announceResult(data);
+    },
+    onLost: (err) => {
+      setAnalyzing(false);
+      toast.error(
+        apiError(
+          err,
+          "Impossible de suivre l'analyse. Rechargez la page dans un instant.",
+        ),
+      );
+    },
+  });
+  const job = analysis.job;
 
   const handleApplySuggestion = async (suggestion) => {
     const id = suggestion.id || suggestion._id;
@@ -2227,7 +2069,7 @@ function Inbox() {
             },
             can("unsubscribe") && {
               id: "subs",
-              label: `Abonnements · ${activeSubs.length}`,
+              label: `Abonnements · ${activeSubCount}`,
               Icon: BellOff,
             },
           ]
@@ -2870,290 +2712,24 @@ function Inbox() {
             )}
           </div>
         ) : view === "senders" ? (
-          <div className="space-y-3">
-            {localSenders.length > 4 && (
-              <div className="relative">
-                <Search
-                  size={16}
-                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-subtle"
-                />
-                <input
-                  value={senderFilter}
-                  onChange={(e) => setSenderFilter(e.target.value)}
-                  placeholder="Filtrer les expéditeurs..."
-                  aria-label="Filtrer les expéditeurs"
-                  className="input pl-10"
-                />
-              </div>
-            )}
-            {filteredSenders.length === 0 ? (
-              <div className="card">
-                <EmptyState
-                  Icon={Users}
-                  title={
-                    senderFilter
-                      ? "Aucun expéditeur ne correspond"
-                      : "Aucun expéditeur pour l'instant"
-                  }
-                  description={
-                    senderFilter
-                      ? "Essayez un autre terme."
-                      : "Synchronisez votre boîte pour voir qui vous écrit le plus."
-                  }
-                />
-              </div>
-            ) : (
-              filteredSenders.map((sender) => {
-                const pref = sender.preference;
-                const prefMeta = pref ? actionMeta(pref.defaultAction) : null;
-                return (
-                  <div
-                    key={sender.senderEmail}
-                    className="card flex flex-wrap items-center gap-3 p-4"
-                  >
-                    <span
-                      className={cn(
-                        "flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white",
-                        avatarTone(sender.senderEmail),
-                      )}
-                      aria-hidden
-                    >
-                      {avatarText(sender.senderName || sender.senderEmailShown)}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      {/* The server's shown forms (`senderName`, `senderEmailShown`):
-                          `senderEmail` is the card's key, the raw From, and is
-                          sent back, never shown. */}
-                      {sender.senderNameIsAddress || !sender.senderName ? (
-                        <AddressLine
-                          value={sender.senderName || sender.senderEmailShown}
-                          className="font-semibold text-ink-900"
-                        />
-                      ) : (
-                        <div className="truncate font-semibold text-ink-900">
-                          {sender.senderName}
-                        </div>
-                      )}
-                      {/* No address for a From that names no sender: its
-                          name line says "Expéditeur illisible". */}
-                      {sender.senderEmailShown && (
-                        <AddressLine
-                          value={sender.senderEmailShown}
-                          className="text-xs text-muted"
-                        />
-                      )}
-                    </div>
-                    <span className="chip bg-ink-100 text-ink-700">
-                      {sender.emailCount} emails
-                    </span>
-                    {/* A From that names no sender ("Expéditeur illisible",
-                        `senderUnreadable`) has no sender to act for: no
-                        analysis, auto-pilot, rule or sweep, which the server
-                        refuses anyway (422). */}
-                    {sender.senderUnreadable ? null : pref ? (
-                      <>
-                        <span className={cn("chip", prefMeta.chip)}>
-                          <prefMeta.Icon size={13} />
-                          {prefMeta.label}
-                        </span>
-                        {/* The auto-pilot applies this verdict at each sort,
-                            on both transports (over IMAP a label files into
-                            the folder of that name), once the mailbox is
-                            known (canApplyVerdict). */}
-                        {known &&
-                          canApplyVerdict(pref.defaultAction, known) && (
-                            <button
-                              onClick={() => handleToggleAutoApply(sender)}
-                              aria-pressed={Boolean(pref.autoApply)}
-                              className={cn(
-                                "chip transition-colors",
-                                pref.autoApply
-                                  ? "bg-positive-100 text-positive-700"
-                                  : "bg-ink-100 text-ink-700 hover:bg-ink-200",
-                              )}
-                              title="Appliquer automatiquement à chaque tri"
-                            >
-                              <Bolt size={13} /> Auto-pilote{" "}
-                              {pref.autoApply ? "activé" : "désactivé"}
-                            </button>
-                          )}
-                      </>
-                    ) : (
-                      <button
-                        onClick={() => handleAnalyzeSender(sender)}
-                        disabled={analyzingSender === sender.senderEmail}
-                        className="btn-secondary btn-sm"
-                      >
-                        {analyzingSender === sender.senderEmail ? (
-                          <Spinner size={16} />
-                        ) : (
-                          <Sparkles size={16} />
-                        )}
-                        Analyser
-                      </button>
-                    )}
-                    {/* Archiving or deleting all of a sender's mail, and a
-                        rule, work on both transports once the mailbox is
-                        known; never for a sender that does not read. */}
-                    {known && !sender.senderUnreadable && (
-                      <div className="flex items-center gap-0.5">
-                        {can("rules") && (
-                          <button
-                            onClick={() => handleCreateSenderRule(sender)}
-                            className="btn-ghost btn-sm btn-icon text-brand-600 hover:bg-brand-50"
-                            aria-label={`Créer une règle pour ${sender.senderEmailShown || sender.senderName}`}
-                            title="Créer une règle : toujours archiver les futurs emails de cet expéditeur"
-                          >
-                            <Bolt size={17} />
-                          </button>
-                        )}
-                        <button
-                          onClick={() => handleApplyBulk(sender, "archive")}
-                          className="btn-ghost btn-sm btn-icon"
-                          aria-label={`Tout archiver de ${sender.senderEmailShown || sender.senderName}`}
-                          title="Tout archiver (emails existants)"
-                        >
-                          <Archive size={17} />
-                        </button>
-                        <button
-                          onClick={() => handleApplyBulk(sender, "delete")}
-                          className="btn-ghost btn-sm btn-icon text-danger-600 hover:bg-danger-50"
-                          aria-label={`Tout supprimer de ${sender.senderEmailShown || sender.senderName}`}
-                          title="Tout supprimer (emails existants)"
-                        >
-                          <Trash size={17} />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                );
-              })
-            )}
-          </div>
+          <SendersView
+            senders={localSenders}
+            filter={senderFilter}
+            onFilter={setSenderFilter}
+            known={known}
+            can={can}
+            analyzingSender={analyzingSender}
+            onToggleAutoApply={handleToggleAutoApply}
+            onAnalyze={handleAnalyzeSender}
+            onCreateRule={handleCreateSenderRule}
+            onApplyBulk={handleApplyBulk}
+          />
         ) : (
-          <div className="space-y-3">
-            {subscriptions.length === 0 ? (
-              <div className="card">
-                <EmptyState
-                  Icon={BellOff}
-                  tone="caution"
-                  scene={{ prop: "dnd", color: "#7A2E3B" }}
-                  title="Aucun abonnement détecté"
-                  description="Synchronisez votre boîte : Mailsorter repère vos newsletters et listes de diffusion pour un désabonnement en un clic."
-                />
-              </div>
-            ) : (
-              <>
-                <div className="card flex items-center gap-3 bg-caution-50 p-4">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-caution-100 text-caution-700">
-                    <BellOff size={20} />
-                  </span>
-                  <p className="text-sm text-ink-700">
-                    <span className="font-bold text-ink-900">
-                      {activeSubs.length} newsletter
-                      {activeSubs.length > 1 ? "s" : ""}
-                    </span>{" "}
-                    encombrent votre boîte. Coupez le robinet, et archivez le
-                    passé d'un seul geste.
-                  </p>
-                </div>
-                {subscriptions.map((sub) => {
-                  // A sender whose address does not read (senderEmail "") is
-                  // keyed by its mail: two of them are not one row.
-                  const subKey = sub.senderEmail || sub.sampleMessageId;
-                  const busy = unsubscribing === subKey;
-                  return (
-                    <div
-                      key={subKey}
-                      className={cn(
-                        "card flex flex-wrap items-center gap-3 p-4",
-                        sub.unsubscribed && "opacity-60",
-                      )}
-                    >
-                      <span
-                        className={cn(
-                          "flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white",
-                          avatarTone(sub.senderEmail),
-                        )}
-                        aria-hidden
-                      >
-                        {avatarText(sub.senderName || sub.senderEmailShown)}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        {sub.senderNameIsAddress || !sub.senderName ? (
-                          <AddressLine
-                            value={sub.senderName || sub.senderEmailShown}
-                            className="font-semibold text-ink-900"
-                          />
-                        ) : (
-                          <div className="truncate font-semibold text-ink-900">
-                            {sub.senderName}
-                          </div>
-                        )}
-                        {sub.senderEmailShown && (
-                          <AddressLine
-                            value={sub.senderEmailShown}
-                            className="text-xs text-muted"
-                          />
-                        )}
-                      </div>
-                      <span className="chip bg-ink-100 text-ink-700">
-                        {sub.emailCount} email{sub.emailCount > 1 ? "s" : ""}
-                      </span>
-                      {sub.oneClick && !sub.unsubscribed && (
-                        <span
-                          className="chip bg-positive-100 text-positive-700"
-                          title="Désabonnement instantané supporté"
-                        >
-                          <Bolt size={13} /> 1-clic
-                        </span>
-                      )}
-                      {sub.unsubscribed ? (
-                        <span className="chip bg-positive-100 text-positive-700">
-                          <Check size={13} /> Désabonné
-                        </span>
-                      ) : sub.senderUnreadable ? null : (
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            onClick={() =>
-                              handleUnsubscribe({
-                                messageId: sub.sampleMessageId,
-                                key: subKey,
-                              })
-                            }
-                            disabled={busy}
-                            className="btn-secondary btn-sm"
-                          >
-                            {busy ? (
-                              <Spinner size={16} />
-                            ) : (
-                              <BellOff size={16} />
-                            )}{" "}
-                            Se désabonner
-                          </button>
-                          <button
-                            onClick={() =>
-                              handleUnsubscribe({
-                                messageId: sub.sampleMessageId,
-                                alsoArchive: true,
-                                key: subKey,
-                              })
-                            }
-                            disabled={busy}
-                            className="btn-ghost btn-sm btn-icon"
-                            aria-label={`Se désabonner et archiver tous les emails de ${sub.senderEmailShown || sub.senderName}`}
-                            title="Se désabonner et archiver tous les emails de cet expéditeur"
-                          >
-                            <Archive size={17} />
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </>
-            )}
-          </div>
+          <SubscriptionsView
+            subscriptions={subscriptions}
+            unsubscribing={unsubscribing}
+            onUnsubscribe={handleUnsubscribe}
+          />
         )}
 
         {/* Reader: a side panel on a wide screen, a full-screen sheet below it.
@@ -3322,113 +2898,6 @@ function Inbox() {
         </div>
       </Modal>
     </div>
-  );
-}
-
-// LabelPicker offers the user's real Gmail labels while still allowing a new
-// one: /api/labels existed and was never called, so labelling meant typing a
-// name blind and hoping it matched. Over IMAP (`folders`) the same route lists
-// the mailbox's own folders, and a label is a folder: the words say so.
-function LabelPicker({ open, count, folders = false, onClose, onPick }) {
-  const [labels, setLabels] = useState(null);
-  const [value, setValue] = useState("");
-  const inputRef = useRef(null);
-
-  useEffect(() => {
-    if (!open) return;
-    setValue("");
-    labelService
-      .list()
-      .then(({ data }) =>
-        setLabels(
-          (data || [])
-            .filter((l) => l?.type === "user" && l?.name)
-            .map((l) => l.name)
-            .sort((a, b) => a.localeCompare(b, "fr")),
-        ),
-      )
-      .catch(() => setLabels([]));
-  }, [open]);
-
-  const trimmed = value.trim();
-  const isNew =
-    trimmed &&
-    labels &&
-    !labels.some((l) => l.toLowerCase() === trimmed.toLowerCase());
-
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title={folders ? "Classer la sélection" : "Étiqueter la sélection"}
-      description={
-        folders
-          ? `${count} email${count > 1 ? "s" : ""} ${count > 1 ? "iront" : "ira"} dans ce dossier.`
-          : `${count} email${count > 1 ? "s" : ""} recevront ce libellé.`
-      }
-      size="sm"
-      initialFocusRef={inputRef}
-      footer={
-        <>
-          <button onClick={onClose} className="btn-secondary w-full sm:w-auto">
-            Annuler
-          </button>
-          <button
-            onClick={() => onPick(trimmed)}
-            disabled={!trimmed}
-            className="btn-primary w-full sm:w-auto"
-          >
-            <Tag size={16} /> {folders ? "Classer" : "Étiqueter"}
-          </button>
-        </>
-      }
-    >
-      <label className="block">
-        <span className="mb-1.5 block text-sm font-semibold text-ink-700">
-          {folders ? "Dossier" : "Libellé"}
-        </span>
-        <input
-          ref={inputRef}
-          list="mailsorter-labels"
-          className="input"
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && trimmed) onPick(trimmed);
-          }}
-          placeholder={
-            labels === null ? "Chargement..." : "Choisir ou créer..."
-          }
-          autoComplete="off"
-        />
-        <datalist id="mailsorter-labels">
-          {(labels || []).map((l) => (
-            <option key={l} value={l} />
-          ))}
-        </datalist>
-      </label>
-      {isNew && (
-        <p className="mt-2 text-xs text-muted">
-          <span className="font-semibold text-caution-700">
-            {folders ? "Nouveau dossier" : "Nouveau libellé"}
-          </span>{" "}
-          : « {trimmed} » sera créé dans votre boîte.
-        </p>
-      )}
-      {labels && labels.length > 0 && (
-        <div className="mt-4 flex flex-wrap gap-1.5">
-          {labels.slice(0, 8).map((l) => (
-            <button
-              key={l}
-              onClick={() => setValue(l)}
-              className="chip bg-ink-100 text-ink-700 hover:bg-ink-200"
-            >
-              <Tag size={12} /> {l}
-            </button>
-          ))}
-        </div>
-      )}
-    </Modal>
   );
 }
 
