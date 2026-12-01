@@ -292,30 +292,7 @@ func newTestApp(t *testing.T, res *scenarioResult) *testApp {
 	app.ai = newFakeAI()
 	t.Cleanup(app.ai.close)
 
-	gsvc := gmail.NewService("scenario-client", "scenario-secret", "http://localhost/auth/callback").
-		WithEndpoint(app.gmail.server.URL + "/")
-
-	// Built field by field like newTestHandler, and for the same reason:
-	// NewHandler starts the background loops, and a scenario that needs one
-	// (the snooze wake sweep) calls it explicitly, at the moment it chooses.
-	app.h = &Handler{
-		db:           db,
-		gmailService: gsvc,
-		encryptor:    crypto.NewEncryptor(testSecret),
-		aiRegistry: ai.NewRegistry([]ai.ProviderConfig{{
-			Name:    "openai-compatible",
-			APIKey:  "fake-ai-key",
-			Model:   "fake-model",
-			BaseURL: app.ai.server.URL,
-			Enabled: true,
-		}}),
-		auth:      auth.NewManager(testSecret),
-		jobQueue:  make(chan string, 256),
-		metrics:   metrics.New(),
-		startedAt: time.Now(),
-	}
-	app.server = httptest.NewServer(app.h.SetupRoutes())
-	t.Cleanup(app.server.Close)
+	app.boot(db)
 
 	access, err := app.h.sealToken(fakeAccessToken)
 	if err != nil {
@@ -338,6 +315,57 @@ func newTestApp(t *testing.T, res *scenarioResult) *testApp {
 	}
 	app.token = app.h.auth.IssueSession(scenarioUser)
 	return app
+}
+
+// boot starts the server on db: a Handler talking to this scenario's fakes,
+// and the real router in front of it. newTestApp boots the first one;
+// serverRestarts boots the next one on the same database.
+//
+// Built field by field like newTestHandler, and for the same reason:
+// NewHandler starts the background loops, and a scenario that needs one (the
+// snooze wake sweep) calls it explicitly, at the moment it chooses.
+func (a *testApp) boot(db *database.Database) {
+	a.t.Helper()
+	gsvc := gmail.NewService("scenario-client", "scenario-secret", "http://localhost/auth/callback").
+		WithEndpoint(a.gmail.server.URL + "/")
+	a.h = &Handler{
+		db:           db,
+		gmailService: gsvc,
+		encryptor:    crypto.NewEncryptor(testSecret),
+		aiRegistry: ai.NewRegistry([]ai.ProviderConfig{{
+			Name:    "openai-compatible",
+			APIKey:  "fake-ai-key",
+			Model:   "fake-model",
+			BaseURL: a.ai.server.URL,
+			Enabled: true,
+		}}),
+		auth:      auth.NewManager(testSecret),
+		jobQueue:  make(chan string, 256),
+		metrics:   metrics.New(),
+		startedAt: time.Now(),
+	}
+	a.server = httptest.NewServer(a.h.SetupRoutes())
+	a.t.Cleanup(a.server.Close)
+}
+
+// serverRestarts is a deploy: the server stops, and a new one starts on the
+// same database. Every deploy does it. Whatever the old server held only in
+// memory is lost with it, the analyses handed to its workers (jobQueue) among
+// them; the new one is booted as the first one was, then does at boot what
+// NewHandler does with the analyses the old one left behind
+// (recoverAnalysisJobs). The session survives, as in production: it is
+// signed with the same secret.
+//
+// In production the old process is gone at once. Here its goroutines are
+// not, so a scenario restarts only when none of them is still working (a
+// worker in the middle of an analysis included): what the old server was
+// doing when it stopped is set up the way it leaves the database.
+func (a *testApp) serverRestarts() {
+	a.t.Helper()
+	db := a.h.db
+	a.server.Close()
+	a.boot(db)
+	a.h.recoverAnalysisJobs()
 }
 
 // failf records a failure in words the report can show, then fails the test.
@@ -1095,16 +1123,75 @@ func (a *testApp) usageAs(token string) map[string]interface{} {
 // the Handler without NewHandler, so no worker runs on its own; a scenario
 // calls this at the moment it chooses, as timeComesForSnoozes does for the
 // snooze sweep.
+//
+// An analysis may wait in the datastore rather than in the workers' queue
+// (the queue was full, or lost in a restart). Production hands those to the
+// workers from time to time (queueWaitingAnalyses, on a ticker); so does this,
+// each time the queue is empty, until there is nothing left to run. A pickup
+// that kept handing analyses that never run would loop forever: after
+// maxWorkerRounds it stops the scenario and says so.
 func (a *testApp) workersRunQueuedAnalyses() {
 	a.t.Helper()
-	for {
-		select {
-		case jobID := <-a.h.jobQueue:
-			a.h.processAnalysisJob(jobID)
-		default:
+	const maxWorkerRounds = 100
+	for round := 0; round < maxWorkerRounds; round++ {
+		for drained := false; !drained; {
+			select {
+			case jobID := <-a.h.jobQueue:
+				a.h.processAnalysisJob(jobID)
+			default:
+				drained = true
+			}
+		}
+		a.h.queueWaitingAnalyses()
+		if len(a.h.jobQueue) == 0 {
 			return
 		}
 	}
+	a.fatalf("les analyses en attente ne finissent jamais : après %d passages des workers, la reprise des analyses en attente (queueWaitingAnalyses) leur en donne encore %d", maxWorkerRounds, len(a.h.jobQueue))
+}
+
+// analyzeInBackground is "Trier avec l'IA" on a selection of more than 10
+// mails (ASYNC_THRESHOLD in Inbox.js): the analysis is queued for the
+// workers, and the server answers at once with the number the screen follows
+// it by. It returns that number.
+func (a *testApp) analyzeInBackground(ids ...string) string {
+	a.t.Helper()
+	out := a.mustCall(http.MethodPost, "/api/ai/analyze-async", map[string]interface{}{"emailIds": ids}, http.StatusAccepted)
+	jobID, _ := out["jobId"].(string)
+	if jobID == "" {
+		a.fatalf("l'analyse en arrière-plan de %d mails a démarré sans numéro à suivre, la boîte de réception ne peut pas montrer où elle en est : %v", len(ids), out)
+	}
+	return jobID
+}
+
+// analysisAsShown is where an analysis in the background stands, as the
+// inbox reads it every 1.5 s until it ends (pollJob in Inbox.js,
+// GET /api/ai/jobs/{id}): "status" ("queued", "running", "done" or "error")
+// and, on "error", the sentence the screen shows ("error").
+func (a *testApp) analysisAsShown(jobID string) map[string]interface{} {
+	a.t.Helper()
+	code, out := a.call(http.MethodGet, "/api/ai/jobs/"+jobID, nil)
+	if code != http.StatusOK {
+		a.fatalf("la boîte de réception ne peut plus suivre l'analyse %s : GET /api/ai/jobs/%s a répondu %d : %v", jobID, jobID, code, out)
+	}
+	return out
+}
+
+// triagePlan is the AI's triage plan as the inbox loads it
+// (GET /api/ai/suggestions): the proposals still waiting for an answer, which
+// the inbox loads again when an analysis in the background ends.
+func (a *testApp) triagePlan() []models.AISuggestion {
+	a.t.Helper()
+	code, out := a.call(http.MethodGet, "/api/ai/suggestions", nil)
+	if code != http.StatusOK {
+		a.fatalf("le plan de l'IA ne s'affiche pas : GET /api/ai/suggestions a répondu %d : %v", code, out)
+	}
+	raw, _ := out["_raw"].(string)
+	var plan []models.AISuggestion
+	if err := json.Unmarshal([]byte(raw), &plan); err != nil {
+		a.fatalf("réponse de GET /api/ai/suggestions illisible : %v", err)
+	}
+	return plan
 }
 
 // ---------------------------------------------------------------------------
