@@ -111,6 +111,9 @@ const leavesList = (action, query) =>
 // Mirrors maxBatchActionSize in backend/internal/api/batch.go.
 const BATCH_LIMIT = 200;
 
+// How many failed reads in a row end the following of an AI analysis.
+const POLL_FAILURES_MAX = 5;
+
 const SHORTCUTS = [
   ["J / K", "Naviguer entre les emails"],
   ["Entrée", "Ouvrir l'email ciblé"],
@@ -466,7 +469,17 @@ function Inbox() {
       rowRefs.current[focusedIndex]?.scrollIntoView({ block: "nearest" });
   }, [focusedIndex]);
 
-  useEffect(() => () => clearTimeout(pollRef.current), []);
+  // Leaving the page stops following the analysis: the pending timer is
+  // cleared, and a request still in flight finds the page gone and schedules
+  // nothing (pollStopped).
+  const pollStopped = useRef(false);
+  useEffect(
+    () => () => {
+      pollStopped.current = true;
+      clearTimeout(pollRef.current);
+    },
+    [],
+  );
 
   // Below lg the reader is a full-screen sheet; at lg and above it is a side
   // panel. Read synchronously at first render, not from an effect: initialising
@@ -862,9 +875,16 @@ function Inbox() {
     return false;
   };
 
+  // Following an analysis stops after POLL_FAILURES_MAX failed reads in a row:
+  // the button used to stay on "Analyse..." and the page asked every 2.5 s
+  // forever when the server was down or the job gone.
+  const pollFailures = useRef(0);
   const pollJob = async (jobId) => {
+    if (pollStopped.current) return;
     try {
       const { data } = await aiService.getJob(jobId);
+      if (pollStopped.current) return;
+      pollFailures.current = 0;
       setJob(data);
       if (data.status === "done" || data.status === "error") {
         setJob(null);
@@ -879,6 +899,17 @@ function Inbox() {
       }
       pollRef.current = setTimeout(() => pollJob(jobId), 1500);
     } catch (err) {
+      if (pollStopped.current) return;
+      pollFailures.current += 1;
+      if (pollFailures.current >= POLL_FAILURES_MAX) {
+        pollFailures.current = 0;
+        setJob(null);
+        setAnalyzing(false);
+        toast.error(
+          apiError(err, "Impossible de suivre l'analyse. Rechargez la page dans un instant."),
+        );
+        return;
+      }
       pollRef.current = setTimeout(() => pollJob(jobId), 2500);
     }
   };
