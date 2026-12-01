@@ -159,7 +159,7 @@ func (s *mailSession) Mailbox() mailbox.Mailbox {
 	if s.Transport == provider.TransportIMAP {
 		return mirroredIMAP{client: s.imapc, h: s.h, userEmail: s.userEmail, gen: s.generation()}
 	}
-	return gmailMailbox{svc: s.h.gmailService, client: s.gmail}
+	return s.h.mailboxOf(s.gmail, s.userEmail)
 }
 
 // RefFor names a message the way THIS transport names one.

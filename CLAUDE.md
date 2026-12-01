@@ -338,7 +338,7 @@ not cron; a redeploy restarts them.
 | Snooze wake sweep                | 1 min, account by account: one session each, an IMAP one bounded to 30 s, its opening included                                                                                                                             | `snooze.go`           |
 | Daily digest                     | 15 min tick, at most one send per user per day, through the Gmail API or the IMAP mailbox's sending server (SMTP); 4 accounts at once, each with its own 30 s, so a sending server that does not answer holds only its own | `digest_scheduler.go` |
 | Auto-sync                        | 5 min tick, but min 30 min between two syncs of the same user; each account bounded to 1 min                                                                                                                               | `auto_sync.go`        |
-| Retention sweep                  | 1 hour: for each account that chose a retention (`retentionDays` 30, 90 or 365), erases older history, analyses, proposals and copies of mails out of the inbox, never one in it | `retention.go` |
+| Retention sweep                  | at boot, then every hour: for each account that chose a retention (`retentionDays` 30, 90 or 365), erases older history, analyses, answered proposals (a pending one stays) and copies of mails out of the inbox, never one in it (over the Gmail API, a copy whose stored labels lack INBOX) | `retention.go` |
 
 ## Frontend Architecture
 
@@ -852,6 +852,15 @@ labelIds.includes('STARRED')`, and `??` only falls through on a missing value, s
   own name for the inbox, and in `internal/search`, as the one scope the mirror answers.
   Two traps the table encodes: untrashing must BOTH restore `INBOX` and drop `TRASH`, and
   read state is the ABSENCE of `UNREAD`, so marking read removes rather than adds.
+  One question outside that package needs the inbox label: whether a stored Gmail copy
+  is still in the inbox, which the retention sweep asks (`retention.go`), through the
+  constant `mailbox.GmailInboxLabel`, never the literal. Its answer is the copy's stored
+  `labelIds`, which `gmailMailbox.keepCopyLabels` carries every mutation Gmail accepted
+  into (so `mailboxOf` takes the account). A mail archived in Gmail itself is never seen
+  leaving, since the sync reads only the newest inbox mails: its copy keeps INBOX and
+  the sweep keeps it. Do not put a date in place of the label: an old inbox mail's copy
+  is never refreshed by the sync, and the reader rewrites a copy, so no date says
+  whether a mail left, and erasing a copy the inbox still lists cannot be undone.
 - **`mailbox.Parse` accepts every spelling already in circulation.** `delete` and `trash`
   are one act, `read` and `markRead` another, and both spellings sit in `action_log` rows
   written over the life of the app. Dropping an alias would silently stop the undo history

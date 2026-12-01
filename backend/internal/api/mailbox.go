@@ -3,8 +3,12 @@ package api
 import (
 	"context"
 	"fmt"
+	"log"
+	"time"
 
 	"github.com/nohe-sohbi/mailsorter/backend/internal/mailbox"
+	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/mongo"
 	gmailapi "google.golang.org/api/gmail/v1"
 )
 
@@ -19,6 +23,11 @@ import (
 type gmailMailbox struct {
 	svc    gmailService
 	client *gmailapi.Service
+	// copies and owner name the stored copies of this account's mails, whose
+	// labels a mutation keeps right (keepCopyLabels). Nil in the tests that
+	// only record the call.
+	copies *mongo.Collection
+	owner  string
 }
 
 // gmailService is the subset of internal/gmail this adapter needs. Naming it
@@ -54,15 +63,51 @@ func (m gmailMailbox) ApplyAll(ctx context.Context, ref mailbox.Ref, muts ...mai
 	// The parameter stays on the interface because the next transport (IMAP,
 	// which holds a connection) genuinely needs one, and adding it later would
 	// mean touching every call site a second time.
-	_ = ctx
-	return m.svc.ModifyMessage(m.client, ref.ID, add, remove)
+	if err := m.svc.ModifyMessage(m.client, ref.ID, add, remove); err != nil {
+		return err
+	}
+	m.keepCopyLabels(ctx, ref.ID, add, remove)
+	return nil
+}
+
+// keepCopyLabels carries a mutation Gmail accepted into the stored copy's
+// labels. They are what says a copy left the inbox (the retention sweep reads
+// INBOX there), and the sync never refreshes an old mail's copy, so without
+// this an archived mail's copy kept INBOX for good. The mailbox changed
+// already: a failure is logged, and the action stands.
+func (m gmailMailbox) keepCopyLabels(ctx context.Context, messageID string, add, remove []string) {
+	if m.copies == nil || m.owner == "" || (len(add) == 0 && len(remove) == 0) {
+		return
+	}
+	if add == nil {
+		add = []string{}
+	}
+	if remove == nil {
+		remove = []string{}
+	}
+	bounded, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	// One pipeline update: a $pull and an $addToSet on the same field are
+	// refused together, and two updates would leave a half-moved copy between
+	// them.
+	_, err := m.copies.UpdateOne(bounded,
+		bson.M{"userId": m.owner, "messageId": messageID,
+			"$or": bson.A{bson.M{"folder": bson.M{"$exists": false}}, bson.M{"folder": ""}}},
+		mongo.Pipeline{{{Key: "$set", Value: bson.M{"labelIds": bson.M{"$setUnion": bson.A{
+			bson.M{"$setDifference": bson.A{bson.M{"$ifNull": bson.A{"$labelIds", bson.A{}}}, remove}},
+			add,
+		}}}}}})
+	if err != nil {
+		log.Printf("gmail: keeping the labels of the copy of %s for %s failed: %v", messageID, m.owner, err)
+	}
 }
 
 // mailboxOf wraps an authenticated Gmail client as a Mailbox. Call sites hold a
 // client already (they need it for reads and label creation too), so this is a
-// wrap rather than a lookup.
-func (h *Handler) mailboxOf(client *gmailapi.Service) mailbox.Mailbox {
-	return gmailMailbox{svc: h.gmailService, client: client}
+// wrap rather than a lookup. userEmail is the account the client acts for,
+// whose stored copies the mutations keep right.
+func (h *Handler) mailboxOf(client *gmailapi.Service, userEmail string) mailbox.Mailbox {
+	return gmailMailbox{svc: h.gmailService, client: client, copies: h.db.Emails(), owner: userEmail}
 }
 
 // applyVerb is the one bridge from a wire verb to a mutation, used by every
@@ -70,7 +115,7 @@ func (h *Handler) mailboxOf(client *gmailapi.Service) mailbox.Mailbox {
 // action is refused once, in a typed way, instead of falling through a switch
 // default in each of the places that used to have one.
 // It takes a Mailbox rather than a Gmail client so the same bridge serves both
-// transports: a Gmail-only path passes h.mailboxOf(client), and a path that has
+// transports: a Gmail-only path passes h.mailboxOf(client, userEmail), and a path that has
 // been ported passes session.Mailbox(). One function, so a verb cannot mean one
 // thing on one transport and something else on the other.
 func (h *Handler) applyVerb(ctx context.Context, mb mailbox.Mailbox, ref mailbox.Ref, verb, labelID string) error {

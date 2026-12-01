@@ -22,20 +22,35 @@ import (
 // depends on how the copy was made:
 //   - over IMAP, a copy in the INBOX folder is in the inbox (an archived one
 //     waiting there for "Annuler" is dropped by the sync itself);
-//   - over the Gmail API, a copy carrying the INBOX label is in the inbox,
-//     unless no sync has refreshed it since the cutoff: the sync rewrites
-//     every inbox copy (createdAt), so one it no longer touches has left the
-//     inbox, archived from Mailsorter or elsewhere, even with its old label.
+//   - over the Gmail API, a copy whose stored labels carry INBOX is in the
+//     inbox. Mailsorter keeps those labels right when it moves a mail itself
+//     (gmailMailbox.ApplyAll). A mail archived from Gmail itself is not seen
+//     leaving: the sync reads only the newest inbox mails, so it cannot tell
+//     an old inbox mail from one gone elsewhere. Such a copy is kept: erasing
+//     a copy the inbox still lists is the error that cannot be taken back,
+//     keeping one too long is not. No date stands in for the label: the sync
+//     does not touch an old inbox mail, and the reader rewrites a copy, so
+//     neither says whether a mail left.
+//
+// A proposal of the AI still waiting for an answer is never erased either: it
+// is on the screen, and the person may still apply it.
 
 // retentionSweepInterval is how often the sweep runs. Erasing is not urgent:
 // a day late changes nothing for the person, an hour is plenty.
 const retentionSweepInterval = time.Hour
 
 // retentionSweepTimeout bounds one sweep, every account included.
+
+// suggestionPending is the status of a proposal still waiting for an answer.
+const suggestionPending = "pending"
 const retentionSweepTimeout = 5 * time.Minute
 
+// The first sweep runs at boot: a redeploy every hour or so would otherwise
+// keep the hourly tick from ever firing, and the screen promises "dans
+// l'heure".
 func (h *Handler) startRetentionLoop() {
 	go func() {
+		h.runRetentionSweep()
 		ticker := time.NewTicker(retentionSweepInterval)
 		defer ticker.Stop()
 		for range ticker.C {
@@ -81,16 +96,20 @@ func (h *Handler) runRetentionSweep() {
 }
 
 func (h *Handler) eraseOlderThan(ctx context.Context, userEmail string, cutoff time.Time) {
+	old := bson.M{"userId": userEmail, "createdAt": bson.M{"$lt": cutoff}}
+	answered := bson.M{"userId": userEmail, "createdAt": bson.M{"$lt": cutoff},
+		"status": bson.M{"$ne": suggestionPending}}
 	byDate := []struct {
-		name string
-		coll *mongo.Collection
+		name   string
+		coll   *mongo.Collection
+		filter bson.M
 	}{
-		{"history", h.db.ActionLog()},
-		{"analyses", h.db.AnalysisJobs()},
-		{"proposals", h.db.AISuggestions()},
+		{"history", h.db.ActionLog(), old},
+		{"analyses", h.db.AnalysisJobs(), old},
+		{"answered proposals", h.db.AISuggestions(), answered},
 	}
 	for _, c := range byDate {
-		if _, err := c.coll.DeleteMany(ctx, bson.M{"userId": userEmail, "createdAt": bson.M{"$lt": cutoff}}); err != nil {
+		if _, err := c.coll.DeleteMany(ctx, c.filter); err != nil {
 			log.Printf("retention: erasing the old %s of %s failed: %v", c.name, userEmail, err)
 		}
 	}
@@ -101,16 +120,10 @@ func (h *Handler) eraseOlderThan(ctx context.Context, userEmail string, cutoff t
 		"$or": bson.A{
 			// Over IMAP: a copy filed in another folder.
 			bson.M{"folder": bson.M{"$nin": bson.A{"", string(mailbox.FolderInbox)}, "$exists": true}},
-			// Over the Gmail API (no folder): without the INBOX label, or not
-			// refreshed by any sync since the cutoff.
+			// Over the Gmail API (no folder): without the INBOX label.
 			bson.M{
-				"$and": bson.A{
-					bson.M{"$or": bson.A{bson.M{"folder": bson.M{"$exists": false}}, bson.M{"folder": ""}}},
-					bson.M{"$or": bson.A{
-						bson.M{"labelIds": bson.M{"$ne": mailbox.GmailInboxLabel}},
-						bson.M{"createdAt": bson.M{"$lt": cutoff}},
-					}},
-				},
+				"$or":      bson.A{bson.M{"folder": bson.M{"$exists": false}}, bson.M{"folder": ""}},
+				"labelIds": bson.M{"$ne": mailbox.GmailInboxLabel},
 			},
 		},
 	}
