@@ -319,7 +319,13 @@ func (h *Handler) DeleteAISettings(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 
-	h.db.AISettings().DeleteOne(ctx, bson.M{"userId": userEmail})
+	// The answer is what the card shows: "deleted" while the key is still on
+	// disk would tell the person their provider key is gone when it is not.
+	if _, err := h.db.AISettings().DeleteOne(ctx, bson.M{"userId": userEmail}); err != nil {
+		log.Printf("ai settings: delete for %s failed: %v", userEmail, err)
+		writeError(w, http.StatusInternalServerError, "La clé n'a pas pu être supprimée. Réessayez dans un instant.")
+		return
+	}
 
 	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }
