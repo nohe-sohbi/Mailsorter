@@ -546,10 +546,6 @@ type SenderPreference struct {
 	EmailCount    int       `json:"emailCount" bson:"emailCount"`       // Number of emails from this sender
 	CreatedAt     time.Time `json:"createdAt" bson:"createdAt"`
 	UpdatedAt     time.Time `json:"updatedAt" bson:"updatedAt"`
-
-	// ShowRemoteImages is "always show the remote images of this sender",
-	// stored under the bare address (api/remote_images.go).
-	ShowRemoteImages bool `json:"showRemoteImages,omitempty" bson:"showRemoteImages,omitempty"`
 }
 
 // SmartLabel represents an AI-managed label category

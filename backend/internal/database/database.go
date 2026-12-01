@@ -141,6 +141,12 @@ func (d *Database) AISettings() *mongo.Collection {
 	return d.DB.Collection("ai_settings")
 }
 
+// RemoteImageSenders holds "always show the remote images of this sender",
+// one row per account and bare address (api/remote_images.go).
+func (d *Database) RemoteImageSenders() *mongo.Collection {
+	return d.DB.Collection("remote_image_senders")
+}
+
 // SessionRevocations holds one tombstone per account whose sessions were
 // revoked (logout, account deletion): the instant from which previously issued
 // session tokens stop verifying. Keyed by a hash of the email, not the email
@@ -253,6 +259,7 @@ func (d *Database) EnsureIndexes(ctx context.Context) error {
 		// every time the account is read.
 		{d.MailAccounts(), mongo.IndexModel{Keys: bson.D{{Key: "userId", Value: 1}}, Options: options.Index().SetUnique(true)}},
 		{d.AISettings(), mongo.IndexModel{Keys: bson.D{{Key: "userId", Value: 1}}, Options: options.Index().SetUnique(true)}},
+		{d.RemoteImageSenders(), mongo.IndexModel{Keys: bson.D{{Key: "userId", Value: 1}, {Key: "sender", Value: 1}}, Options: options.Index().SetUnique(true)}},
 	}
 
 	for _, s := range specs {

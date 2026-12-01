@@ -20,10 +20,13 @@ import (
 // follows the person from one device to the next. "Afficher les images" for a
 // single mail is the screen's alone and is never stored.
 //
-// The choice lives in sender_preferences under the sender's bare address
-// (protect.NormalizeAddress: lower case, display name dropped), in its own
-// showRemoteImages field. That collection is already in the account catalog, so
-// export and erasure reach it with nothing more to declare.
+// The choice lives in its own collection, remote_image_senders, one row per
+// account and bare address (protect.NormalizeAddress: lower case, display name
+// dropped); a row means "always", no row means "ask". Not in
+// sender_preferences: the Expediteurs screen reads a row there as a sender's
+// triage preference, and a mere image choice turned its "Analyser" button into
+// an empty "Action" chip. The collection is in the account catalog, so export
+// and erasure reach it.
 
 type remoteImagesRequest struct {
 	Sender  string `json:"sender"`
@@ -51,15 +54,16 @@ func (h *Handler) SetRemoteImages(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 
-	now := time.Now()
-	_, err := h.db.SenderPreferences().UpdateOne(ctx,
-		bson.M{"userId": userEmail, "senderEmail": sender},
-		bson.M{
-			"$set":         bson.M{"showRemoteImages": req.Allowed, "updatedAt": now},
-			"$setOnInsert": bson.M{"createdAt": now},
-		},
-		options.Update().SetUpsert(true),
-	)
+	key := bson.M{"userId": userEmail, "sender": sender}
+	var err error
+	if req.Allowed {
+		_, err = h.db.RemoteImageSenders().UpdateOne(ctx, key,
+			bson.M{"$setOnInsert": bson.M{"userId": userEmail, "sender": sender, "createdAt": time.Now()}},
+			options.Update().SetUpsert(true),
+		)
+	} else {
+		_, err = h.db.RemoteImageSenders().DeleteOne(ctx, key)
+	}
 	if err != nil {
 		log.Printf("remote images: saving the choice for a sender of %s failed: %v", userEmail, err)
 		writeError(w, http.StatusInternalServerError, "Le choix n'a pas pu être enregistré.")
@@ -77,9 +81,7 @@ func (h *Handler) remoteImagesAllowed(ctx context.Context, userEmail, from strin
 	if sender == "" {
 		return false
 	}
-	err := h.db.SenderPreferences().FindOne(ctx,
-		bson.M{"userId": userEmail, "senderEmail": sender, "showRemoteImages": true},
-	).Err()
+	err := h.db.RemoteImageSenders().FindOne(ctx, bson.M{"userId": userEmail, "sender": sender}).Err()
 	if err == nil {
 		return true
 	}
