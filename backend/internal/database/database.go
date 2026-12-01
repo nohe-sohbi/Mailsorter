@@ -141,9 +141,10 @@ func (d *Database) AISettings() *mongo.Collection {
 	return d.DB.Collection("ai_settings")
 }
 
-// PasswordResets holds the forgotten-password links, hashed (api/password_reset.go).
-func (d *Database) PasswordResets() *mongo.Collection {
-	return d.DB.Collection("password_resets")
+// RemoteImageSenders holds "always show the remote images of this sender",
+// one row per account and bare address (api/remote_images.go).
+func (d *Database) RemoteImageSenders() *mongo.Collection {
+	return d.DB.Collection("remote_image_senders")
 }
 
 // SessionRevocations holds one tombstone per account whose sessions were
@@ -234,8 +235,6 @@ func (d *Database) EnsureIndexes(ctx context.Context) error {
 		{d.SenderPreferences(), mongo.IndexModel{Keys: bson.D{{Key: "userId", Value: 1}, {Key: "senderEmail", Value: 1}}}},
 		{d.AnalysisCache(), mongo.IndexModel{Keys: bson.D{{Key: "key", Value: 1}}, Options: options.Index().SetUnique(true)}},
 		{d.AnalysisJobs(), mongo.IndexModel{Keys: bson.D{{Key: "userId", Value: 1}, {Key: "createdAt", Value: -1}}}},
-		// The waiting jobs, oldest first: the workers' queue (api/jobs.go).
-		{d.AnalysisJobs(), mongo.IndexModel{Keys: bson.D{{Key: "status", Value: 1}, {Key: "createdAt", Value: 1}}}},
 		{d.Usage(), mongo.IndexModel{Keys: bson.D{{Key: "userId", Value: 1}, {Key: "period", Value: 1}}, Options: options.Index().SetUnique(true)}},
 		{d.Unsubscribes(), mongo.IndexModel{Keys: bson.D{{Key: "userId", Value: 1}, {Key: "senderEmail", Value: 1}}, Options: options.Index().SetUnique(true)}},
 		{d.UnsubscribeMails(), mongo.IndexModel{Keys: bson.D{{Key: "userId", Value: 1}, {Key: "address", Value: 1}}, Options: options.Index().SetUnique(true)}},
@@ -260,12 +259,7 @@ func (d *Database) EnsureIndexes(ctx context.Context) error {
 		// every time the account is read.
 		{d.MailAccounts(), mongo.IndexModel{Keys: bson.D{{Key: "userId", Value: 1}}, Options: options.Index().SetUnique(true)}},
 		{d.AISettings(), mongo.IndexModel{Keys: bson.D{{Key: "userId", Value: 1}}, Options: options.Index().SetUnique(true)}},
-		// A link is found by its hash, and the collection empties itself: a
-		// TTL of 0 drops each row at its purgeAt, an hour after it was made
-		// (not at its 30-minute expiresAt: the hourly cap counts these rows).
-		{d.PasswordResets(), mongo.IndexModel{Keys: bson.D{{Key: "tokenHash", Value: 1}}, Options: options.Index().SetUnique(true)}},
-		{d.PasswordResets(), mongo.IndexModel{Keys: bson.D{{Key: "purgeAt", Value: 1}}, Options: options.Index().SetExpireAfterSeconds(0)}},
-		{d.PasswordResets(), mongo.IndexModel{Keys: bson.D{{Key: "userId", Value: 1}, {Key: "createdAt", Value: -1}}}},
+		{d.RemoteImageSenders(), mongo.IndexModel{Keys: bson.D{{Key: "userId", Value: 1}, {Key: "sender", Value: 1}}, Options: options.Index().SetUnique(true)}},
 	}
 
 	for _, s := range specs {
