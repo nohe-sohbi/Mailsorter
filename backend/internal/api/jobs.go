@@ -90,6 +90,14 @@ func (h *Handler) processAnalysisJob(jobID string) {
 	h.updateJob(ctx, objectID, final)
 }
 
+// recoverAnalysisJobs is what a boot does with the analyses the previous
+// process left behind. Scaffold: not written yet.
+func (h *Handler) recoverAnalysisJobs() {}
+
+// queueWaitingAnalyses hands the workers the analyses still waiting in the
+// datastore. Scaffold: not written yet.
+func (h *Handler) queueWaitingAnalyses() {}
+
 // analysisInterruptedMessage is the error of a job that stopped for a reason
 // the person cannot act on.
 const analysisInterruptedMessage = "Analyse interrompue. Réessayez."
