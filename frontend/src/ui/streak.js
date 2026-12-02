@@ -4,8 +4,14 @@
 const KEY = "mailsorter_gamify";
 export const DAILY_GOAL = 20;
 
-function dayKey(d = new Date()) {
-  return d.toISOString().slice(0, 10);
+// The person's day, in their own time zone. toISOString is UTC: in Paris the
+// day used to change at 1 or 2 in the morning, so a mail sorted just after
+// midnight counted toward the day before, and a streak kept up every evening
+// at 00:30 looked broken. Same YYYY-MM-DD format, so stored dates still read.
+export function dayKey(d = new Date()) {
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${month}-${day}`;
 }
 
 function isYesterday(dateStr) {
