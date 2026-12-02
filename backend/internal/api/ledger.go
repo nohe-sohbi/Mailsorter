@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"log"
 	"time"
 
 	"github.com/nohe-sohbi/mailsorter/backend/internal/models"
@@ -21,7 +22,8 @@ const (
 )
 
 // logAction appends one entry to the action ledger. Best-effort: a ledger
-// failure must never break the underlying action, so the error is ignored.
+// failure must never break the underlying action, which is done by then, so
+// the error is logged with what was not recorded, and the action goes on.
 //
 // Use logActionMeta instead whenever the caller already holds the message: the
 // history is only useful if it says which email was acted on, and capturing the
@@ -47,7 +49,7 @@ func (h *Handler) logActionFiled(ctx context.Context, userEmail, gen, messageID,
 	if action == "" || action == "keep" {
 		return // nothing was mutated in Gmail
 	}
-	h.db.ActionLog().InsertOne(ctx, models.ActionLog{
+	if _, err := h.db.ActionLog().InsertOne(ctx, models.ActionLog{
 		UserID:     userEmail,
 		MessageID:  messageID,
 		Action:     action,
@@ -57,5 +59,10 @@ func (h *Handler) logActionFiled(ctx context.Context, userEmail, gen, messageID,
 		LabelName:  labelName,
 		Generation: gen,
 		CreatedAt:  time.Now(),
-	})
+	}); err != nil {
+		// Without this line, a history missing an action it did would leave
+		// no trace anywhere.
+		log.Printf("ledger: recording %s (%s) of message %s for %s failed: %v",
+			action, source, messageID, userEmail, err)
+	}
 }

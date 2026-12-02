@@ -145,7 +145,9 @@ func NewHandler(db *database.Database, gmailService *gmail.Service, encryptor *c
 		metrics:      metrics.New(),
 		startedAt:    time.Now(),
 	}
-	// Background pool that drains async analysis jobs.
+	// Background pool that drains async analysis jobs, once the jobs the
+	// previous process left behind are settled (jobs.go).
+	h.recoverAnalysisJobs()
 	h.startAnalysisWorkers(3)
 	// Background sweeper that returns due snoozed emails to the inbox.
 	h.startSnoozeLoop()
