@@ -91,7 +91,7 @@ func TestUserAnalyzerConfigRefusesUndecryptableKey(t *testing.T) {
 	}
 	cfg, err := h.userAnalyzerConfig(settings)
 	if err == nil {
-		t.Fatalf("userAnalyzerConfig accepted an undecryptable key and returned APIKey=%q — the ciphertext would have been sent to the provider", cfg.APIKey)
+		t.Fatalf("userAnalyzerConfig accepted an undecryptable key and returned APIKey=%q: the ciphertext would have been sent to the provider", cfg.APIKey)
 	}
 	if cfg.APIKey == sealed || strings.Contains(cfg.APIKey, sealed) {
 		t.Fatalf("returned config carries the ciphertext: %q", cfg.APIKey)
