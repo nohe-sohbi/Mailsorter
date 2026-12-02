@@ -155,6 +155,8 @@ func NewHandler(db *database.Database, gmailService *gmail.Service, encryptor *c
 	h.startDigestLoop()
 	// Background scheduler that periodically syncs opted-in users' inboxes.
 	h.startAutoSyncLoop()
+	// Hourly sweep erasing what each person chose not to keep (retention.go).
+	h.startRetentionLoop()
 	// Seed the session revoker from the persisted tombstones, so a restart
 	// does not resurrect tokens revoked before it (logout, account deletion).
 	// Best effort: a datastore down at boot just starts empty.
