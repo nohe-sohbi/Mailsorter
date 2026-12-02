@@ -7,18 +7,7 @@ import {
   useLocation,
   useNavigate,
 } from "react-router-dom";
-import Inbox from "./pages/Inbox";
-import Setup from "./pages/Setup";
-import Settings from "./pages/Settings";
-import Account from "./pages/Account";
-import Rules from "./pages/Rules";
-import Snoozed from "./pages/Snoozed";
-import Connect from "./pages/Connect";
-import History from "./pages/History";
-import Pricing from "./pages/Pricing";
 import AuthCallback from "./pages/AuthCallback";
-import Privacy from "./pages/Privacy";
-import Terms from "./pages/Terms";
 import Header from "./components/Header";
 import { EmailProvider, useMailbox } from "./contexts/EmailContext";
 import { InstanceProvider, useInstance } from "./contexts/InstanceContext";
@@ -168,13 +157,30 @@ function lazyWithReload(load) {
 // instance serves, fonts included.
 const ClassicLanding = lazyWithReload(() => import("./pages/Login"));
 const HotelLanding = lazyWithReload(() => import("./pages/HotelLanding"));
-const ResetPassword = lazyWithReload(() => import("./pages/ResetPassword"));
+
+// Every other screen is a chunk of its own too: a visitor on the landing no
+// longer downloads the inbox (the heaviest file of the app) and every screen
+// of the dashboard with it, and a signed-in person gets each screen the first
+// time they open it. AuthCallback stays in the main bundle: it is where a
+// Google sign-in lands, and it is small.
+const Inbox = lazyWithReload(() => import("./pages/Inbox"));
+const Setup = lazyWithReload(() => import("./pages/Setup"));
+const Settings = lazyWithReload(() => import("./pages/Settings"));
+const Account = lazyWithReload(() => import("./pages/Account"));
+const Rules = lazyWithReload(() => import("./pages/Rules"));
+const Snoozed = lazyWithReload(() => import("./pages/Snoozed"));
+const Connect = lazyWithReload(() => import("./pages/Connect"));
+const History = lazyWithReload(() => import("./pages/History"));
+const Pricing = lazyWithReload(() => import("./pages/Pricing"));
+const Privacy = lazyWithReload(() => import("./pages/Privacy"));
+const Terms = lazyWithReload(() => import("./pages/Terms"));
 
 // The only class component in the app: React catches a render error only in a
-// class. It holds the landing chunk that still fails after the one reload, so
-// the visitor gets a way out instead of a blank page. React already logs the
-// error it caught; this only decides what to render.
-class LandingErrorBoundary extends React.Component {
+// class. It holds a screen's chunk that still fails after the one reload (the
+// landing's, or a dashboard screen's), so the person gets a way out instead of
+// a blank page. React already logs the error it caught; this only decides
+// what to render.
+class ChunkErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
     this.state = { failed: false };
@@ -218,7 +224,7 @@ function Landing() {
   );
   const Page = theme === "hotel" ? HotelLanding : ClassicLanding;
   return (
-    <LandingErrorBoundary>
+    <ChunkErrorBoundary>
       <Suspense
         fallback={
           <BootScreen>
@@ -228,7 +234,7 @@ function Landing() {
       >
         <Page />
       </Suspense>
-    </LandingErrorBoundary>
+    </ChunkErrorBoundary>
   );
 }
 
@@ -293,6 +299,35 @@ function RequireMailbox({ children, redirect = true }) {
   // and loads what it shows of the new one, rather than keep the other's.
   return missing ? null : (
     <React.Fragment key={generation ?? "none"}>{children}</React.Fragment>
+  );
+}
+
+// What shows while a screen's chunk loads: nothing for the first 400 ms (a
+// chunk from the cache is there before), then the same quiet line as
+// RequireMailbox, so a slow network shows a page loading, not a blank one.
+function ScreenLoading() {
+  return (
+    <div className="flex min-h-[60vh] items-center justify-center px-6">
+      <div
+        className="flex animate-fade-in items-center gap-3 text-muted"
+        style={{ animationDelay: "400ms" }}
+      >
+        <Spinner size={18} className="text-brand-600" />
+        <span className="text-sm font-medium">Chargement...</span>
+      </div>
+    </div>
+  );
+}
+
+// The routes of the dashboard, each a chunk loaded the first time. The error
+// boundary is keyed on the path, so a screen whose chunk failed does not keep
+// the next screen from loading.
+function ScreenChunks({ children }) {
+  const { pathname } = useLocation();
+  return (
+    <ChunkErrorBoundary key={pathname}>
+      <Suspense fallback={<ScreenLoading />}>{children}</Suspense>
+    </ChunkErrorBoundary>
   );
 }
 
@@ -458,92 +493,84 @@ function App() {
                 <Header />
                 <BackToTop />
                 <main id="main">
-                  <Routes>
-                    {/* /setup stays reachable by its address whatever the
+                  <ScreenChunks>
+                    <Routes>
+                      {/* /setup stays reachable by its address whatever the
                         edition: it is the operator's screen, and an operator on a
                         hosted instance still needs it. It is simply no longer
                         where a visitor is sent, and on an instance that signs
                         people in by mailbox it no longer swallows the landing
                         page either. */}
-                    <Route
-                      path="/setup"
-                      element={
-                        isConfigured ? (
-                          <Navigate to="/" replace />
-                        ) : (
-                          <Setup onComplete={reload} />
-                        )
-                      }
-                    />
-                    <Route
-                      path="/"
-                      element={isUsable ? <Landing /> : unconfigured()}
-                    />
-                    <Route
-                      path="/inbox"
-                      element={guard(<Inbox />, "required")}
-                    />
-                    <Route
-                      path="/rules"
-                      element={guard(<Rules />, "required")}
-                    />
-                    <Route
-                      path="/snoozed"
-                      element={guard(<Snoozed />, "required")}
-                    />
-                    <Route
-                      path="/history"
-                      element={guard(<History />, "required")}
-                    />
-                    <Route
-                      path="/settings"
-                      element={guard(<Settings />, "known")}
-                    />
-                    {/* Brancher une boite par IMAP. Garde comme les autres: on
+                      <Route
+                        path="/setup"
+                        element={
+                          isConfigured ? (
+                            <Navigate to="/" replace />
+                          ) : (
+                            <Setup onComplete={reload} />
+                          )
+                        }
+                      />
+                      <Route
+                        path="/"
+                        element={isUsable ? <Landing /> : unconfigured()}
+                      />
+                      <Route
+                        path="/inbox"
+                        element={guard(<Inbox />, "required")}
+                      />
+                      <Route
+                        path="/rules"
+                        element={guard(<Rules />, "required")}
+                      />
+                      <Route
+                        path="/snoozed"
+                        element={guard(<Snoozed />, "required")}
+                      />
+                      <Route
+                        path="/history"
+                        element={guard(<History />, "required")}
+                      />
+                      <Route
+                        path="/settings"
+                        element={guard(<Settings />, "known")}
+                      />
+                      {/* Brancher une boite par IMAP. Garde comme les autres: on
                         branche une boite SUR un compte, donc il faut deja etre
                         connecte a Mailsorter. */}
-                    <Route path="/connect" element={guard(<Connect />)} />
-                    <Route
-                      path="/account"
-                      element={guard(<Account />, "known")}
-                    />
-                    {/* A self-hosted instance bills nobody, so there is no pricing
+                      <Route path="/connect" element={guard(<Connect />)} />
+                      <Route
+                        path="/account"
+                        element={guard(<Account />, "known")}
+                      />
+                      {/* A self-hosted instance bills nobody, so there is no pricing
                         page to land on: the route redirects rather than rendering
                         an empty one. */}
-                    <Route
-                      path="/pricing"
-                      element={
-                        selfHosted ? <Navigate to="/" replace /> : <Pricing />
-                      }
-                    />
-                    <Route path="/auth/callback" element={<AuthCallback />} />
-                    {/* Public and unconditional. Google's OAuth verification
+                      <Route
+                        path="/pricing"
+                        element={
+                          selfHosted ? <Navigate to="/" replace /> : <Pricing />
+                        }
+                      />
+                      <Route path="/auth/callback" element={<AuthCallback />} />
+                      {/* Public and unconditional. Google's OAuth verification
                         expects the privacy policy to be reachable from the home
                         page, so it cannot depend on the instance being wired. */}
-                    <Route path="/confidentialite" element={<Privacy />} />
-                    <Route path="/conditions" element={<Terms />} />
-                    {/* The forgotten-password page, public: whoever needs it
-                        is by definition not signed in. */}
-                    <Route
-                      path="/reinitialiser"
-                      element={
-                        <Suspense fallback={null}>
-                          <ResetPassword />
-                        </Suspense>
-                      }
-                    />
-                    {/* Redirects for legacy routes */}
-                    <Route
-                      path="/emails"
-                      element={<Navigate to="/inbox" replace />}
-                    />
-                    <Route
-                      path="/triage"
-                      element={<Navigate to="/inbox" replace />}
-                    />
-                    {/* Anything else used to render a blank page under the header. */}
-                    <Route path="*" element={<NotFound />} />
-                  </Routes>
+                      <Route path="/confidentialite" element={<Privacy />} />
+                      <Route path="/conditions" element={<Terms />} />
+                      {/* Redirects for legacy routes */}
+                      <Route
+                        path="/emails"
+                        element={<Navigate to="/inbox" replace />}
+                      />
+                      <Route
+                        path="/triage"
+                        element={<Navigate to="/inbox" replace />}
+                      />
+                      {/* Anything else used to render a blank page under the header. */}
+                      <Route path="*" element={<NotFound />} />
+                    </Routes>
+                  </ScreenChunks>
                 </main>
               </AppFrame>
             </SessionEmailProvider>
