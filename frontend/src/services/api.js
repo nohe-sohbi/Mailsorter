@@ -129,6 +129,11 @@ export const authService = {
     apiClient.post("/api/auth/register", { email, password }),
   login: (email, password) =>
     apiClient.post("/api/auth/login", { email, password }),
+  // A forgotten password: the link by mail, then the new password from it.
+  forgotPassword: (email) =>
+    apiClient.post("/api/auth/password/forgot", { email }),
+  resetPassword: (token, password) =>
+    apiClient.post("/api/auth/password/reset", { token, password }),
   // reconnect forces Google's consent screen. Google only hands back a refresh
   // token on a first authorization or when consent is re-granted, so repairing a
   // revoked grant without it produces an access token that expires in an hour

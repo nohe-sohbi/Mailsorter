@@ -62,6 +62,9 @@ export function InstanceProvider({ children }) {
     reload: load,
     isConfigured: !!instance?.isConfigured,
     mailboxSignIn: !!instance?.mailboxSignIn,
+    // Whether "Mot de passe oublié ?" is offered: the instance has a sending
+    // server of its own (SMTP_* env vars).
+    passwordReset: !!instance?.passwordReset,
     // Whether this deployment has ANY way in. It used to be the Gmail
     // credentials alone, which was true while Google was the only door; an
     // instance reachable only over IMAP was sent to a setup screen telling it

@@ -195,6 +195,9 @@ type InstanceStatus struct {
 	// every hosted visitor to a setup screen telling them to create a Google
 	// Cloud project, which that edition can never use.
 	MailboxSignIn bool `json:"mailboxSignIn"`
+	// PasswordReset says whether "Mot de passe oublié ?" is offered: the
+	// instance has a sending server of its own (SMTP_* env vars).
+	PasswordReset bool `json:"passwordReset"`
 	BillingOn     bool `json:"billingOn"`
 	// Edition is "self-hosted" or "hosted". The SPA needs it at boot, before
 	// any login, because it decides which mailbox providers exist and whether
@@ -754,4 +757,29 @@ type AIProviderSettings struct {
 	BaseURL   string    `json:"baseUrl" bson:"baseUrl"`
 	CreatedAt time.Time `json:"createdAt" bson:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt" bson:"updatedAt"`
+}
+
+// PasswordReset is one forgotten-password link (api/password_reset.go). Only
+// the SHA-256 of its token is stored; UsedAt is set when it is spent.
+type PasswordReset struct {
+	ID        string     `json:"id" bson:"_id,omitempty"`
+	UserID    string     `json:"userId" bson:"userId"`
+	TokenHash string     `json:"-" bson:"tokenHash"`
+	ExpiresAt time.Time  `json:"expiresAt" bson:"expiresAt"`
+	UsedAt    *time.Time `json:"usedAt,omitempty" bson:"usedAt,omitempty"`
+	CreatedAt time.Time  `json:"createdAt" bson:"createdAt"`
+	// PurgeAt is when the row goes (TTL): an hour after it was made, used or
+	// not, so the hourly cap on reset mails counts what it says.
+	PurgeAt time.Time `json:"-" bson:"purgeAt"`
+}
+
+// ForgotPasswordRequest asks for a reset link.
+type ForgotPasswordRequest struct {
+	Email string `json:"email"`
+}
+
+// ResetPasswordRequest sets a new password from a link.
+type ResetPasswordRequest struct {
+	Token    string `json:"token"`
+	Password string `json:"password"`
 }

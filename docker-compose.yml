@@ -38,6 +38,14 @@ services:
       STRIPE_PRICE_ID: ${STRIPE_PRICE_ID}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET}
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3000}
+      # The forgotten-password link's sending server. Left empty, the link is
+      # not offered (see .env.example).
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_TLS: ${SMTP_TLS:-}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
       # Decides which mailbox providers this instance offers. Without this line
       # the container always fell back to the default, whatever the .env said.

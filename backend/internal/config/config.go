@@ -89,6 +89,15 @@ type Config struct {
 	Edition provider.Edition
 	// UITheme picks the landing the SPA renders on /. See UITheme.
 	UITheme UITheme
+	// The instance's own sending server, for the forgotten-password link. Left
+	// empty, the link is not offered. SMTPTLS is "implicit" or "starttls";
+	// empty means implicit on port 465, STARTTLS otherwise.
+	SMTPHost     string
+	SMTPPort     int
+	SMTPUsername string
+	SMTPPassword string
+	SMTPFrom     string
+	SMTPTLS      string
 }
 
 func Load() *Config {
@@ -113,7 +122,13 @@ func Load() *Config {
 		StripeSecretKey:     getEnv("STRIPE_SECRET_KEY", ""),
 		StripePriceID:       getEnv("STRIPE_PRICE_ID", ""),
 		StripeWebhookSecret: getEnv("STRIPE_WEBHOOK_SECRET", ""),
-		AppBaseURL:          getEnv("APP_BASE_URL", "http://localhost:3000"),
+		AppBaseURL:          getEnv("APP_BASE_URL", defaultAppBaseURL),
+		SMTPHost:            getEnv("SMTP_HOST", ""),
+		SMTPPort:            getEnvInt("SMTP_PORT", 587),
+		SMTPUsername:        getEnv("SMTP_USERNAME", ""),
+		SMTPPassword:        getEnv("SMTP_PASSWORD", ""),
+		SMTPFrom:            getEnv("SMTP_FROM", ""),
+		SMTPTLS:             getEnv("SMTP_TLS", ""),
 		BuildVersion:        getEnv("BUILD_VERSION", "dev"),
 		DigestHourUTC:       getEnvInt("DIGEST_HOUR_UTC", 7),
 		AllowedOrigins:      getEnvList("ALLOWED_ORIGINS", defaultAllowedOrigins),
@@ -129,8 +144,15 @@ func Load() *Config {
 }
 
 // Warnings lists what boot accepts but the operator should fix.
+// defaultAppBaseURL is the address of the app when APP_BASE_URL is not set: a
+// local development one, never right for a link sent by mail.
+const defaultAppBaseURL = "http://localhost:3000"
+
 func (c *Config) Warnings() []string {
 	var w []string
+	if c.SMTPHost != "" && c.AppBaseURL == defaultAppBaseURL {
+		w = append(w, "SMTP_HOST is set but APP_BASE_URL is still "+defaultAppBaseURL+": every password reset mail will link to that address. Set APP_BASE_URL to the address people open the app at")
+	}
 	if publishedEncryptionKeys[c.EncryptionKey] {
 		w = append(w, "ENCRYPTION_KEY is an example published in an earlier README: anyone who reads it can decrypt the secrets stored here. Changing it logs everyone out and makes the stored secrets unreadable (mailbox passwords, Google tokens, personal AI keys), so plan it: reconnect the mailboxes and re-enter the keys afterwards")
 	}
@@ -167,7 +189,35 @@ func (c *Config) Validate() error {
 	default:
 		return fmt.Errorf("UI_THEME is %q; use %q or %q", c.UITheme, UIThemeHotel, UIThemeClassic)
 	}
+	// A sending server half configured would offer a link that never leaves.
+	if c.SMTPHost != "" {
+		if c.SMTPFrom == "" {
+			return errors.New("SMTP_HOST is set but SMTP_FROM is empty: the reset mail needs a sender address")
+		}
+		switch c.SMTPTLS {
+		case "", "implicit", "starttls":
+		default:
+			return fmt.Errorf("SMTP_TLS is %q; use \"implicit\", \"starttls\" or leave it empty", c.SMTPTLS)
+		}
+	}
 	return nil
+}
+
+// SMTPEndpoint is where the reset mail is sent through: SMTP_TLS when set,
+// else implicit TLS on 465 and STARTTLS on any other port. Never cleartext.
+func (c *Config) SMTPEndpoint() provider.Endpoint {
+	mode := provider.TLSSTARTTLS
+	switch c.SMTPTLS {
+	case "implicit":
+		mode = provider.TLSImplicit
+	case "starttls":
+		mode = provider.TLSSTARTTLS
+	default:
+		if c.SMTPPort == 465 {
+			mode = provider.TLSImplicit
+		}
+	}
+	return provider.Endpoint{Host: c.SMTPHost, Port: c.SMTPPort, TLS: mode}
 }
 
 func getEnv(key, defaultValue string) string {

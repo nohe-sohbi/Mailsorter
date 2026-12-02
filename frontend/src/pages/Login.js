@@ -215,6 +215,7 @@ function faq({ selfHosted, billingOn, isConfigured, undo, rules, autopilot }) {
 }
 
 function AuthBox({ isConfigured, onSignedIn }) {
+  const { passwordReset } = useInstance();
   const {
     mode,
     setMode,
@@ -319,6 +320,14 @@ function AuthBox({ isConfigured, onSignedIn }) {
             }
             className="input mt-1 w-full text-sm"
           />
+          {mode === "login" && passwordReset && (
+            <Link
+              to="/reinitialiser"
+              className="mt-1.5 inline-block text-xs text-muted underline underline-offset-2 hover:text-ink-700"
+            >
+              Mot de passe oublié ?
+            </Link>
+          )}
         </div>
 
         <button

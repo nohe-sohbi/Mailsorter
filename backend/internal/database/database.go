@@ -141,6 +141,11 @@ func (d *Database) AISettings() *mongo.Collection {
 	return d.DB.Collection("ai_settings")
 }
 
+// PasswordResets holds the forgotten-password links, hashed (api/password_reset.go).
+func (d *Database) PasswordResets() *mongo.Collection {
+	return d.DB.Collection("password_resets")
+}
+
 // SessionRevocations holds one tombstone per account whose sessions were
 // revoked (logout, account deletion): the instant from which previously issued
 // session tokens stop verifying. Keyed by a hash of the email, not the email
@@ -255,6 +260,12 @@ func (d *Database) EnsureIndexes(ctx context.Context) error {
 		// every time the account is read.
 		{d.MailAccounts(), mongo.IndexModel{Keys: bson.D{{Key: "userId", Value: 1}}, Options: options.Index().SetUnique(true)}},
 		{d.AISettings(), mongo.IndexModel{Keys: bson.D{{Key: "userId", Value: 1}}, Options: options.Index().SetUnique(true)}},
+		// A link is found by its hash, and the collection empties itself: a
+		// TTL of 0 drops each row at its purgeAt, an hour after it was made
+		// (not at its 30-minute expiresAt: the hourly cap counts these rows).
+		{d.PasswordResets(), mongo.IndexModel{Keys: bson.D{{Key: "tokenHash", Value: 1}}, Options: options.Index().SetUnique(true)}},
+		{d.PasswordResets(), mongo.IndexModel{Keys: bson.D{{Key: "purgeAt", Value: 1}}, Options: options.Index().SetExpireAfterSeconds(0)}},
+		{d.PasswordResets(), mongo.IndexModel{Keys: bson.D{{Key: "userId", Value: 1}, {Key: "createdAt", Value: -1}}}},
 	}
 
 	for _, s := range specs {

@@ -16,6 +16,10 @@ let injected = false;
 // point, never from a route or a component that can remount.
 export function initAnalytics() {
   if (!WEBSITE_ID || injected || typeof document === "undefined") return;
+  // A page opened from a password reset link carries its one-time token in
+  // the address. The tracker is not loaded at all on that page load: an older
+  // Umami ignores data-exclude-search below, and would record the token.
+  if (new URLSearchParams(window.location.search).has("jeton")) return;
   injected = true;
 
   const script = document.createElement("script");
@@ -25,6 +29,10 @@ export function initAnalytics() {
   // Restricts collection to the production host, so `npm start` and any preview
   // build stay out of the stats without needing a separate site.
   script.dataset.domains = DOMAINS;
+  // Pageviews are recorded without their query string. The forgotten-password
+  // link carries its one-time token as ?jeton=, and a page that records the
+  // full address would hand a live token to the analytics server.
+  script.dataset.excludeSearch = "true";
   // Auto-track hooks the History API, so react-router navigations are counted
   // on their own. Never add a manual pageview call: it would double-count.
   document.head.appendChild(script);

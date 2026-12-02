@@ -58,6 +58,11 @@ const (
 	// stays out of reach, keyed by an address with no account behind it; a
 	// member's must leave with the account, as the deletion screen promises.
 	DatasetWaitlist Dataset = "waitlist"
+	// DatasetPasswordResets is the forgotten-password links of the account:
+	// erasure must take them. Not a secret for SecretFields: a row holds the
+	// SHA-256 of a random token, spent once and dead in 30 minutes, which
+	// opens nothing in an export.
+	DatasetPasswordResets Dataset = "passwordResets"
 )
 
 // Datasets returns the canonical, stable list of user-owned data categories. The
@@ -80,6 +85,7 @@ func Datasets() []Dataset {
 		DatasetMailAccounts,
 		DatasetAISettings,
 		DatasetWaitlist,
+		DatasetPasswordResets,
 		// Last, because they are the bulkiest: the settings a user recognizes
 		// should come first in an export they open themselves.
 		DatasetLabels,

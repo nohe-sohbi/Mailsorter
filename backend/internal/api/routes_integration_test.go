@@ -205,11 +205,12 @@ func TestConfigStatusIsPublicAndMinimal(t *testing.T) {
 	if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
 		t.Fatalf("decode /api/config/status: %v", err)
 	}
-	if len(body) != 5 {
-		t.Errorf("status payload = %#v, want only isConfigured, mailboxSignIn, billingOn, edition and uiTheme", body)
+	if len(body) != 6 {
+		t.Errorf("status payload = %#v, want only isConfigured, mailboxSignIn, passwordReset, billingOn, edition and uiTheme", body)
 	}
-	// The test server has neither credentials nor Stripe, so both are false.
-	for _, key := range []string{"isConfigured", "billingOn"} {
+	// The test server has neither credentials, nor Stripe, nor a sending
+	// server, so all three are false.
+	for _, key := range []string{"isConfigured", "billingOn", "passwordReset"} {
 		if v, ok := body[key].(bool); !ok || v {
 			t.Errorf("%s = %#v, want false on a bare instance", key, body[key])
 		}

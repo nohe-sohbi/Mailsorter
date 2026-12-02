@@ -168,6 +168,7 @@ function lazyWithReload(load) {
 // instance serves, fonts included.
 const ClassicLanding = lazyWithReload(() => import("./pages/Login"));
 const HotelLanding = lazyWithReload(() => import("./pages/HotelLanding"));
+const ResetPassword = lazyWithReload(() => import("./pages/ResetPassword"));
 
 // The only class component in the app: React catches a render error only in a
 // class. It holds the landing chunk that still fails after the one reload, so
@@ -521,6 +522,16 @@ function App() {
                         page, so it cannot depend on the instance being wired. */}
                     <Route path="/confidentialite" element={<Privacy />} />
                     <Route path="/conditions" element={<Terms />} />
+                    {/* The forgotten-password page, public: whoever needs it
+                        is by definition not signed in. */}
+                    <Route
+                      path="/reinitialiser"
+                      element={
+                        <Suspense fallback={null}>
+                          <ResetPassword />
+                        </Suspense>
+                      }
+                    />
                     {/* Redirects for legacy routes */}
                     <Route
                       path="/emails"

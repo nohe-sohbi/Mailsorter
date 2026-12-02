@@ -132,6 +132,14 @@ func main() {
 
 	// Initialize API handler
 	handler := api.NewHandler(db, gmailService, encryptor, aiRegistry, billingCfg, authManager)
+	if cfg.SMTPHost != "" {
+		handler.EnableResetMail(&api.ResetMailConfig{
+			Endpoint: cfg.SMTPEndpoint(),
+			Username: cfg.SMTPUsername,
+			Password: cfg.SMTPPassword,
+			From:     cfg.SMTPFrom,
+		})
+	}
 
 	// Setup routes
 	router := handler.SetupRoutes()
