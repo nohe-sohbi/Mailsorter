@@ -298,6 +298,10 @@ export const senderService = {
   // Turn a sender into a permanent deterministic rule (learn once, apply forever).
   createRule: (senderEmail, action, labelName = "") =>
     apiClient.post("/api/senders/rule", { senderEmail, action, labelName }),
+  // "Toujours pour cet expéditeur" in the reader: show (or stop showing) the
+  // remote images of the sender of `from` without asking.
+  setRemoteImages: (from, allowed) =>
+    apiClient.put("/api/senders/images", { sender: from, allowed }),
 };
 
 export const accountService = {
