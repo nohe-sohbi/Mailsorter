@@ -3,7 +3,7 @@ module github.com/nohe-sohbi/mailsorter/backend
 go 1.26.11
 
 require (
-	github.com/emersion/go-imap/v2 v2.0.0-beta.8
+	github.com/emersion/go-imap/v2 v2.0.0-beta.9
 	github.com/emersion/go-message v0.18.2
 	github.com/gorilla/mux v1.8.1
 	github.com/rs/cors v1.11.1
