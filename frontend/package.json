@@ -35,7 +35,8 @@
     ]
   },
   "overrides": {
-    "cross-spawn": "7.1.0"
+    "cross-spawn": "7.1.0",
+    "websocket-driver": "^0.8.0"
   },
   "devDependencies": {
     "autoprefixer": "^10.4.17",
