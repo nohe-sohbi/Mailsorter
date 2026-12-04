@@ -131,7 +131,9 @@ func TestMain(m *testing.M) {
 	// the system roots once, so a CA trusted later is never seen and every
 	// IMAP scenario fails to reach its server.
 	cleanup := trustIMAPTestCertificate()
+	stopIntranet := intranetSetup()
 	code := m.Run()
+	stopIntranet()
 	cleanup()
 	if path := os.Getenv("SCENARIO_REPORT"); path != "" {
 		if err := writeScenarioReport(path); err != nil {
@@ -463,17 +465,19 @@ func (a *testApp) receive(mails ...incoming) []string {
 		if body == "" {
 			body = "Bonjour, ceci est le message " + subject + "."
 		}
-		// The fake Gmail keeps one text per message and no MIME parts. A mail
-		// delivered without its HTML version or its attachment would make a
-		// sentence about either pass or fail for a reason it does not name.
-		if m.HTML != "" || m.Attachment != nil {
-			a.fatalf("le faux Gmail ne sait pas déposer le mail %q avec sa version HTML ou sa pièce jointe : à ajouter dans acceptance_fakegmail_test.go avant d'écrire ce scénario", subject)
+		// The fake Gmail keeps a text per message, and its HTML version when
+		// it has one, but no other MIME part. A mail delivered without its
+		// attachment would make a sentence about it pass or fail for a reason
+		// it does not name.
+		if m.Attachment != nil {
+			a.fatalf("le faux Gmail ne sait pas déposer le mail %q avec sa pièce jointe : à ajouter dans acceptance_fakegmail_test.go avant d'écrire ce scénario", subject)
 		}
 		ids = append(ids, a.gmail.add(&fakeMessage{
 			from:                m.From,
 			to:                  scenarioUser,
 			subject:             subject,
 			body:                body,
+			html:                m.HTML,
 			date:                base.Add(time.Duration(i) * time.Minute),
 			listUnsubscribe:     m.Unsubscribe,
 			listUnsubscribePost: m.UnsubscribePost,
@@ -1345,5 +1349,161 @@ func (a *testApp) expectTooManyAttempts(what string, got answer) {
 	a.t.Helper()
 	if got.code != http.StatusTooManyRequests || got.said() != tooManyAttempts {
 		a.failf("%s devrait être refusé avec %q, le serveur a répondu %s", what, tooManyAttempts, got)
+	}
+}
+
+// --- helpers added by the personal-AI-key scenarios (kept from the branch) ---
+func (a *testApp) callRaw(method, path string, body interface{}) (int, string) {
+	a.t.Helper()
+	var reader io.Reader
+	if body != nil {
+		raw, err := json.Marshal(body)
+		if err != nil {
+			a.fatalf("encodage de la requête %s %s : %v", method, path, err)
+		}
+		reader = bytes.NewReader(raw)
+	}
+	req, err := http.NewRequest(method, a.server.URL+path, reader)
+	if err != nil {
+		a.fatalf("requête %s %s : %v", method, path, err)
+	}
+	req.Header.Set("Authorization", "Bearer "+a.token)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		a.fatalf("appel %s %s : %v", method, path, err)
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		a.fatalf("lecture de la réponse à %s %s : %v", method, path, err)
+	}
+	return resp.StatusCode, string(raw)
+}
+
+// mustCall is call with an expected status; any other status fails the
+// scenario with the response body, which usually says why.
+
+type ownAIKey struct {
+	Provider string `json:"provider"`
+	APIKey   string `json:"apiKey"`
+	Model    string `json:"model"`
+	BaseURL  string `json:"baseUrl"`
+}
+
+// testOwnAIKey is "Tester la connexion" on that card. It returns the status and
+// the body exactly as received: the card shows the "error" field of a refusal
+// as is, so a sentence about what that message contains reads the whole body.
+func (a *testApp) testOwnAIKey(key ownAIKey) (int, string) {
+	a.t.Helper()
+	return a.callRaw(http.MethodPost, "/api/ai/settings/test", key)
+}
+
+// saveOwnAIKey is "Enregistrer" on that card. It returns the status and the
+// decoded body, whatever they are: a sentence about a refusal checks them.
+func (a *testApp) saveOwnAIKey(key ownAIKey) (int, map[string]interface{}) {
+	a.t.Helper()
+	return a.call(http.MethodPut, "/api/ai/settings", key)
+}
+
+// ownAIKeyShown is what the card shows after a reload: GET /api/ai/settings.
+func (a *testApp) ownAIKeyShown() map[string]interface{} {
+	a.t.Helper()
+	return a.mustCall(http.MethodGet, "/api/ai/settings", nil, http.StatusOK)
+}
+
+// ownAIKeyPage is the same answer as ownAIKeyShown, undecoded: a sentence
+// about what the card must never show reads every byte the screen receives,
+// not only the fields it knows about.
+func (a *testApp) ownAIKeyPage() string {
+	a.t.Helper()
+	code, raw := a.callRaw(http.MethodGet, "/api/ai/settings", nil)
+	if code != http.StatusOK {
+		a.fatalf("GET /api/ai/settings a répondu %d : %s", code, raw)
+	}
+	return raw
+}
+
+// ownAIKeyAlreadySaved stores a personal AI key the way "Enregistrer" leaves it
+// (the key sealed, the rest as typed), straight in the datastore. A sentence
+// about a key ALREADY saved must not depend on the save accepting that address
+// today: the address a name leads to can change after it was saved, so what
+// matters is what the app does with the key it holds.
+func (a *testApp) ownAIKeyAlreadySaved(key ownAIKey) {
+	a.t.Helper()
+	sealed, err := a.h.encryptor.Encrypt(key.APIKey)
+	if err != nil {
+		a.fatalf("chiffrement de la clé IA personnelle : %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	now := time.Now()
+	if _, err := a.h.db.AISettings().InsertOne(ctx, models.AIProviderSettings{
+		UserID:    scenarioUser,
+		Provider:  key.Provider,
+		APIKey:    sealed,
+		Model:     key.Model,
+		BaseURL:   key.BaseURL,
+		CreatedAt: now,
+		UpdatedAt: now,
+	}); err != nil {
+		a.fatalf("enregistrement de la clé IA personnelle : %v", err)
+	}
+}
+
+// deleteOwnAIKey is "Rétablir l'IA de l'instance" on that card, once
+// confirmed: DELETE /api/ai/settings. It returns the status and the body
+// exactly as received. The card says "Fournisseur d'IA de l'instance rétabli."
+// on any 2xx, whatever the body, so the status is what the user is told.
+func (a *testApp) deleteOwnAIKey() (int, string) {
+	a.t.Helper()
+	return a.callRaw(http.MethodDelete, "/api/ai/settings", nil)
+}
+
+// ownAIKeyStoreFails makes the datastore fail every delete of a personal AI
+// key, and returns what makes it accept them again. No seam in the
+// production code: the collection the app keeps them in is set aside under
+// another name, and a view on it takes its name. The app reads through the
+// view as before (the key is still there, and Réglages still shows it), and
+// MongoDB itself refuses any write to a view, which is the error the app's
+// DeleteOne gets back.
+//
+// Before handing back, it proves the failure with the delete the app sends,
+// on an address that has no key: a trick that let the delete through would
+// make a sentence about a failing datastore pass without proving anything.
+func (a *testApp) ownAIKeyStoreFails() (restore func()) {
+	a.t.Helper()
+	coll := a.h.db.AISettings()
+	db := coll.Database().Name()
+	aside := coll.Name() + "_hors_service"
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := a.h.db.Client.Database("admin").RunCommand(ctx, bson.D{
+		{Key: "renameCollection", Value: db + "." + coll.Name()},
+		{Key: "to", Value: db + "." + aside},
+	}).Err(); err != nil {
+		a.fatalf("le banc d'essai ne peut pas mettre de côté les clés IA personnelles : %v", err)
+	}
+	if err := coll.Database().CreateView(ctx, coll.Name(), aside, mongo.Pipeline{}); err != nil {
+		a.fatalf("le banc d'essai ne peut pas rendre la base indisponible pour les clés IA personnelles : %v", err)
+	}
+	if _, err := coll.DeleteOne(ctx, bson.M{"userId": "personne@banc-d-essai.test"}); err == nil {
+		a.fatalf("le banc d'essai n'a pas rendu la base indisponible : elle accepte encore de supprimer une clé IA personnelle, le scénario ne prouverait rien (à corriger dans acceptance_harness_test.go)")
+	}
+	return func() {
+		a.t.Helper()
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := coll.Drop(ctx); err != nil {
+			a.fatalf("le banc d'essai ne peut pas retirer la vue qui rend la base indisponible : %v", err)
+		}
+		if err := a.h.db.Client.Database("admin").RunCommand(ctx, bson.D{
+			{Key: "renameCollection", Value: db + "." + aside},
+			{Key: "to", Value: db + "." + coll.Name()},
+		}).Err(); err != nil {
+			a.fatalf("le banc d'essai ne peut pas remettre en place les clés IA personnelles : %v", err)
+		}
 	}
 }
