@@ -465,17 +465,19 @@ func (a *testApp) receive(mails ...incoming) []string {
 		if body == "" {
 			body = "Bonjour, ceci est le message " + subject + "."
 		}
-		// The fake Gmail keeps one text per message and no MIME parts. A mail
-		// delivered without its HTML version or its attachment would make a
-		// sentence about either pass or fail for a reason it does not name.
-		if m.HTML != "" || m.Attachment != nil {
-			a.fatalf("le faux Gmail ne sait pas déposer le mail %q avec sa version HTML ou sa pièce jointe : à ajouter dans acceptance_fakegmail_test.go avant d'écrire ce scénario", subject)
+		// The fake Gmail keeps a text per message, and its HTML version when
+		// it has one, but no other MIME part. A mail delivered without its
+		// attachment would make a sentence about it pass or fail for a reason
+		// it does not name.
+		if m.Attachment != nil {
+			a.fatalf("le faux Gmail ne sait pas déposer le mail %q avec sa pièce jointe : à ajouter dans acceptance_fakegmail_test.go avant d'écrire ce scénario", subject)
 		}
 		ids = append(ids, a.gmail.add(&fakeMessage{
 			from:                m.From,
 			to:                  scenarioUser,
 			subject:             subject,
 			body:                body,
+			html:                m.HTML,
 			date:                base.Add(time.Duration(i) * time.Minute),
 			listUnsubscribe:     m.Unsubscribe,
 			listUnsubscribePost: m.UnsubscribePost,
