@@ -78,7 +78,7 @@ doit être propagée au conteneur `backend` par `docker-compose.yml`
 | `ANTHROPIC_API_KEY` | `AnthropicAPIKey` | (vide = désactivé) |
 | `ANTHROPIC_MODEL` | `AnthropicModel` | `claude-sonnet-4-20250514` |
 | `OLLAMA_MODEL` | `OllamaModel` | (vide = désactivé) |
-| `OLLAMA_BASE_URL` | `OllamaBaseURL` | `http://ollama:11434` — **adresse du serveur Compose**, pas du poste de l'opérateur |
+| `OLLAMA_BASE_URL` | `OllamaBaseURL` | `http://ollama:11434` - **adresse du serveur Compose**, pas du poste de l'opérateur |
 | `AI_FALLBACK_PROVIDER` | `AIFallbackProvider` | (vide) |
 
 Un fournisseur vide est silencieusement désactivé, sauf `OLLAMA_BASE_URL` qui
