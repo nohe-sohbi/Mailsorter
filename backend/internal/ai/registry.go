@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -15,12 +16,12 @@ import (
 
 // ProviderConfig describes how to reach one AI backend.
 type ProviderConfig struct {
-	Name       string `json:"name" bson:"name"`           // "mistral", "openai", "anthropic", "ollama", "openai-compatible"
-	APIKey     string `json:"apiKey" bson:"apiKey"`        // encrypted at rest when stored in DB
-	Model      string `json:"model" bson:"model"`          // e.g. "gpt-4o-mini"
-	BaseURL    string `json:"baseUrl" bson:"baseUrl"`      // custom endpoint (Ollama, Azure, etc.)
+	Name       string `json:"name" bson:"name"`             // "mistral", "openai", "anthropic", "ollama", "openai-compatible"
+	APIKey     string `json:"apiKey" bson:"apiKey"`         // encrypted at rest when stored in DB
+	Model      string `json:"model" bson:"model"`           // e.g. "gpt-4o-mini"
+	BaseURL    string `json:"baseUrl" bson:"baseUrl"`       // custom endpoint (Ollama, Azure, etc.)
 	MaxRetries int    `json:"maxRetries" bson:"maxRetries"` // extra attempts on transient failures
-	Priority   int    `json:"priority" bson:"priority"`    // lower = tried first
+	Priority   int    `json:"priority" bson:"priority"`     // lower = tried first
 	Enabled    bool   `json:"enabled" bson:"enabled"`
 
 	// UserSupplied marks a provider a USER configured (bring your own key), as
@@ -75,8 +76,10 @@ type providerEntry struct {
 // into a concrete Analyzer via newAnalyzer. Configs with Enabled=false or
 // missing credentials are silently skipped.
 func NewRegistry(configs []ProviderConfig) *Registry {
+	ordered := append([]ProviderConfig(nil), configs...)
+	sort.SliceStable(ordered, func(i, j int) bool { return ordered[i].Priority < ordered[j].Priority })
 	r := &Registry{}
-	for _, cfg := range configs {
+	for _, cfg := range ordered {
 		if !cfg.Enabled {
 			continue
 		}
@@ -147,7 +150,7 @@ func (r *Registry) ProviderNames() []string {
 
 // AnalyzeEmail tries each provider in priority order, falling back on transient
 // errors. Permanent errors (auth, bad request) fail immediately.
-func (r *Registry) AnalyzeEmail(email models.Email, existingLabels []string) (*EmailAnalysis, error) {
+func (r *Registry) AnalyzeEmail(email models.Email) (*EmailAnalysis, error) {
 	r.mu.RLock()
 	providers := r.providers
 	r.mu.RUnlock()
@@ -158,7 +161,7 @@ func (r *Registry) AnalyzeEmail(email models.Email, existingLabels []string) (*E
 
 	var lastErr error
 	for _, p := range providers {
-		result, err := p.analyzer.AnalyzeEmail(email, existingLabels)
+		result, err := p.analyzer.AnalyzeEmail(email)
 		if err == nil {
 			return result, nil
 		}
@@ -172,7 +175,7 @@ func (r *Registry) AnalyzeEmail(email models.Email, existingLabels []string) (*E
 }
 
 // AnalyzeBatch tries each provider in priority order with fallback.
-func (r *Registry) AnalyzeBatch(emails []models.Email, existingLabels []string) ([]EmailAnalysis, error) {
+func (r *Registry) AnalyzeBatch(emails []models.Email) ([]EmailAnalysis, error) {
 	r.mu.RLock()
 	providers := r.providers
 	r.mu.RUnlock()
@@ -183,7 +186,7 @@ func (r *Registry) AnalyzeBatch(emails []models.Email, existingLabels []string) 
 
 	var lastErr error
 	for _, p := range providers {
-		result, err := p.analyzer.AnalyzeBatch(emails, existingLabels)
+		result, err := p.analyzer.AnalyzeBatch(emails)
 		if err == nil {
 			return result, nil
 		}
@@ -197,7 +200,7 @@ func (r *Registry) AnalyzeBatch(emails []models.Email, existingLabels []string) 
 }
 
 // AnalyzeSender tries each provider in priority order with fallback.
-func (r *Registry) AnalyzeSender(senderEmail string, emails []models.Email, existingLabels []string) (*SenderAnalysis, error) {
+func (r *Registry) AnalyzeSender(senderEmail string, emails []models.Email) (*SenderAnalysis, error) {
 	r.mu.RLock()
 	providers := r.providers
 	r.mu.RUnlock()
@@ -208,7 +211,7 @@ func (r *Registry) AnalyzeSender(senderEmail string, emails []models.Email, exis
 
 	var lastErr error
 	for _, p := range providers {
-		result, err := p.analyzer.AnalyzeSender(senderEmail, emails, existingLabels)
+		result, err := p.analyzer.AnalyzeSender(senderEmail, emails)
 		if err == nil {
 			return result, nil
 		}

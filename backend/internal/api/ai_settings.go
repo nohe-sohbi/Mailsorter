@@ -258,7 +258,7 @@ func (h *Handler) TestAISettings(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	_ = ctx // The AI call doesn't use context yet, but we bound the handler.
 
-	result, err := testRegistry.AnalyzeEmail(testEmail, nil)
+	result, err := testRegistry.AnalyzeEmail(testEmail)
 	if err != nil {
 		errMsg := err.Error()
 		// Provide user-friendly messages for common errors
@@ -309,7 +309,6 @@ func (h *Handler) DeleteAISettings(w http.ResponseWriter, r *http.Request) {
 
 	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }
-
 
 // resolveAnalyzer returns a Registry configured for the given user:
 // if the user has custom BYOK settings saved, they take precedence over
