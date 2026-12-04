@@ -120,6 +120,11 @@ jobs:
         # The lockfile is committed: CI installs exactly what it pins.
         run: npm ci --no-audit --no-fund
 
+      - name: Test
+        # The reader's HTML cleaning (src/components/emailHtml.js): what it
+        # lets through is what the browser fetches, so it is tested here.
+        run: CI=true npm test -- --watchAll=false
+
       - name: Build
         run: CI=false npm run build
 
