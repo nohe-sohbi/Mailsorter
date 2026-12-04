@@ -174,6 +174,7 @@ const History = lazyWithReload(() => import("./pages/History"));
 const Pricing = lazyWithReload(() => import("./pages/Pricing"));
 const Privacy = lazyWithReload(() => import("./pages/Privacy"));
 const Terms = lazyWithReload(() => import("./pages/Terms"));
+const ResetPassword = lazyWithReload(() => import("./pages/ResetPassword"));
 
 // The only class component in the app: React catches a render error only in a
 // class. It holds a screen's chunk that still fails after the one reload (the
