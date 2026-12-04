@@ -1,6 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import DOMPurify from "dompurify";
-import { emailService, labelService, apiError } from "../services/api";
+import { cidKey, renderHtml } from "./emailHtml";
+import {
+  emailService,
+  labelService,
+  senderService,
+  apiError,
+} from "../services/api";
 import {
   X,
   Archive,
@@ -72,17 +77,7 @@ const formatBytes = (n) => {
 // The pictures a mail's HTML draws through cid: URLs name a part of the mail,
 // which no browser resolves. The server says which part each cid is
 // (inlineImages); the reader downloads them through the authenticated route
-// and puts object URLs in their place. cidKey keys a cid: reference the way
-// the server keys it: unescaped, without angle brackets, in lower case.
-const cidKey = (ref) => {
-  let id = ref;
-  try {
-    id = decodeURIComponent(ref);
-  } catch {
-    id = ref;
-  }
-  return id.trim().replace(/^</, "").replace(/>$/, "").trim().toLowerCase();
-};
+// and puts object URLs in their place (cidKey and renderHtml, in emailHtml.js).
 
 // Only pictures a browser shows without running anything, the types the
 // server serves for this: anything else is not put in the text, an SVG least
@@ -114,61 +109,6 @@ const drawnOrder = (html) => {
 // reached over IMAP a connection to it: a thread full of signature logos must
 // not open them all together.
 const DRAWING_AT_ONCE = 3;
-
-// Sanitising is not optional here: the body is attacker-controlled HTML. On top
-// of DOMPurify's default stripping, every surviving link is forced to open in a
-// new tab with rel="noopener" so a marketing email can never navigate the app
-// away from itself or reach back through window.opener. drawn maps a cid to
-// the object URL of the picture downloaded for it, put in place after the
-// sanitising, so nothing the sender wrote decides what URL an image gets.
-// A Map, not an object: a cid: named "constructor" or "__proto__" must find
-// nothing rather than the object's prototype. served holds the cids the
-// server serves (inlineImages): an image naming another one (past the 30 the
-// server draws, an SVG, a part the mail does not have) would only ever be a
-// broken picture, so it is taken out, and counted in hidden for the line
-// that says so.
-function renderHtml(html, drawn = new Map(), served = new Set()) {
-  const clean = DOMPurify.sanitize(html, {
-    USE_PROFILES: { html: true },
-    FORBID_TAGS: [
-      "style",
-      "form",
-      "input",
-      "button",
-      "iframe",
-      "object",
-      "embed",
-    ],
-    FORBID_ATTR: ["srcset", "formaction", "ping"],
-  });
-  const doc = new DOMParser().parseFromString(
-    `<div>${clean}</div>`,
-    "text/html",
-  );
-  doc.querySelectorAll("a[href]").forEach((a) => {
-    a.setAttribute("target", "_blank");
-    a.setAttribute("rel", "noopener noreferrer nofollow");
-  });
-  // Remote images are the classic read-receipt beacon. They still load (blocking
-  // them silently breaks most newsletters) but never get to carry credentials.
-  let hidden = 0;
-  doc.querySelectorAll("img").forEach((img) => {
-    img.setAttribute("loading", "lazy");
-    img.setAttribute("referrerpolicy", "no-referrer");
-    const src = (img.getAttribute("src") || "").trim();
-    if (/^cid:/i.test(src)) {
-      const key = cidKey(src.slice(4));
-      const url = drawn.get(key);
-      if (url) {
-        img.setAttribute("src", url);
-      } else if (!served.has(key)) {
-        img.remove();
-        hidden += 1;
-      }
-    }
-  });
-  return { html: doc.body.firstChild?.innerHTML || "", hidden };
-}
 
 function EmailReader({
   email,
@@ -210,6 +150,9 @@ function EmailReader({
   const [downloading, setDownloading] = useState(null);
   const [labelsById, setLabelsById] = useState(null);
   const [drawn, setDrawn] = useState(() => new Map());
+  // "Afficher les images" for this mail only: never stored, reset on the next.
+  const [showRemote, setShowRemote] = useState(false);
+  const [savingTrust, setSavingTrust] = useState(false);
   const loadSeqRef = useRef(0);
   // Held in a ref so loadMessage can stay a stable callback.
   const onReadRef = useRef(onRead);
@@ -231,6 +174,7 @@ function EmailReader({
       const run = ++loadSeqRef.current;
       const stale = () => run !== loadSeqRef.current;
       setFull(null);
+      setShowRemote(false);
       setLoadError("");
       setLoading(true);
       emailService
@@ -423,15 +367,42 @@ function EmailReader({
   // write and may hold another address. The address shown under it is the
   // server's too (`senderAddressShown`).
   const name = merged.senderLabel || "Expéditeur illisible";
+  // Shown when the person chose "always" for this sender (the server says so
+  // in remoteImagesAllowed) or asked for this mail.
+  const trusted = Boolean(full?.remoteImagesAllowed);
+  const allowRemote = trusted || showRemote;
   const rendered = full?.bodyHtml
     ? renderHtml(
         full.bodyHtml,
         drawn,
         new Set(Object.keys(full.inlineImages || {})),
+        allowRemote,
       )
     : null;
   const html = rendered?.html || null;
   const hiddenPictures = rendered?.hidden || 0;
+  const remotePictures = rendered?.remote || 0;
+
+  // "Toujours pour cet expéditeur", and its undo. The server keys the choice
+  // on the bare address of the From, which is why the From is what is sent.
+  const trustSender = async (allowed) => {
+    if (!full?.from || savingTrust) return;
+    setSavingTrust(true);
+    try {
+      await senderService.setRemoteImages(full.from, allowed);
+      setFull((f) => (f ? { ...f, remoteImagesAllowed: allowed } : f));
+      if (!allowed) setShowRemote(false);
+      toast.success(
+        allowed
+          ? "Les images de cet expéditeur s'afficheront désormais."
+          : "Les images de cet expéditeur seront de nouveau masquées.",
+      );
+    } catch (err) {
+      toast.error(apiError(err, "Le choix n'a pas pu être enregistré."));
+    } finally {
+      setSavingTrust(false);
+    }
+  };
   const text = full?.body || "";
   const visibleLabels = (merged.labelIds || []).filter(
     (l) => !SYSTEM_LABELS.has(l),
@@ -965,6 +936,42 @@ function EmailReader({
                 Cet email ne contient pas de texte affichable.
               </div>
             </div>
+          )}
+          {!loading && !loadError && remotePictures > 0 && !allowRemote && (
+            <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-surface-sunken px-4 py-3 text-xs text-muted">
+              <span className="mr-auto">
+                Images distantes masquées : les afficher préviendrait
+                l'expéditeur que vous avez ouvert ce mail.
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowRemote(true)}
+                className="btn-secondary btn-sm"
+              >
+                Afficher les images
+              </button>
+              <button
+                type="button"
+                onClick={() => trustSender(true)}
+                disabled={savingTrust}
+                className="btn-ghost btn-sm"
+              >
+                Toujours pour cet expéditeur
+              </button>
+            </div>
+          )}
+          {!loading && !loadError && trusted && (
+            <p className="mt-3 text-xs text-muted">
+              Images toujours affichées pour cet expéditeur.{" "}
+              <button
+                type="button"
+                onClick={() => trustSender(false)}
+                disabled={savingTrust}
+                className="underline underline-offset-2 hover:text-ink-700"
+              >
+                Ne plus les afficher d'office
+              </button>
+            </p>
           )}
           {/* Said whatever is left to show: a mail made only of pictures that
               are not drawn still says so, under its plain text or the notice. */}

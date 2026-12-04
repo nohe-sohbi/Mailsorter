@@ -37,6 +37,10 @@ type messageView struct {
 	// them and puts them in place of the cid: URLs, which no browser
 	// resolves.
 	InlineImages map[string]string `json:"inlineImages,omitempty"`
+	// RemoteImagesAllowed says whether the person chose to always see the
+	// remote images of this sender (remote_images.go). False by default: the
+	// reader then hides them behind "Afficher les images".
+	RemoteImagesAllowed bool `json:"remoteImagesAllowed"`
 }
 
 // attachmentView describes a file carried by the message. AttachmentID is what
@@ -194,6 +198,7 @@ func (h *Handler) GetEmail(w http.ResponseWriter, r *http.Request) {
 	)
 
 	readSender(&view.Email)
+	view.RemoteImagesAllowed = h.remoteImagesAllowed(ctx, userEmail, view.From)
 	writeJSON(w, http.StatusOK, view)
 }
 
@@ -377,6 +382,7 @@ func (h *Handler) getEmailIMAP(ctx context.Context, w http.ResponseWriter, sessi
 		InlineImages: msg.InlineImages,
 	}
 	readSender(&view.Email)
+	view.RemoteImagesAllowed = h.remoteImagesAllowed(ctx, userEmail, view.From)
 	writeJSON(w, http.StatusOK, view)
 }
 
