@@ -2662,9 +2662,11 @@ function Inbox() {
                         <span
                           className={cn(
                             "block truncate text-sm",
+                            // The bar marks an unread mail without relying on
+                            // color alone (WCAG 1.4.1).
                             email.isRead
-                              ? "font-bold text-ink-900 border-l-2 border-brand-500 pl-3"
-                              : "font-semibold text-ink-800",
+                              ? "text-ink-600"
+                              : "border-l-2 border-brand-500 pl-3 font-semibold text-ink-800",
                           )}
                         >
                           {email.subject || "(Sans sujet)"}
