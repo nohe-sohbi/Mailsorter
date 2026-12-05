@@ -51,6 +51,9 @@
     "tailwindcss": "^3.4.1"
   },
   "jest": {
-    "globalSetup": "./jest.globalSetup.js"
+    "globalSetup": "./jest.globalSetup.js",
+    "moduleNameMapper": {
+      "^react-router/dom$": "<rootDir>/node_modules/react-router/dist/development/dom-export.js"
+    }
   }
 }
