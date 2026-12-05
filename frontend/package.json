@@ -9,7 +9,7 @@
     "dompurify": "^3.0.8",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
-    "react-router-dom": "^6.21.1"
+    "react-router-dom": "^7.18.3"
   },
   "scripts": {
     "start": "react-scripts start",
@@ -41,6 +41,9 @@
     "tailwindcss": "^3.4.1"
   },
   "jest": {
-    "globalSetup": "./jest.globalSetup.js"
+    "globalSetup": "./jest.globalSetup.js",
+    "moduleNameMapper": {
+      "^react-router/dom$": "react-router/dist/development/dom-export.js"
+    }
   }
 }

@@ -12,12 +12,8 @@ const SCROLL_THRESHOLD = 400;
 export default function BackToTop({ className = "" }) {
   const hotel = useHotel();
   const [shown, setShown] = useState(false);
-  const [dark, setDark] = useState(false);
 
   useEffect(() => {
-    const html = document.documentElement;
-    setDark(html.classList.contains("dark"));
-
     const reconcile = () => {
       setShown(window.scrollY > SCROLL_THRESHOLD);
     };
@@ -32,10 +28,6 @@ export default function BackToTop({ className = "" }) {
   }, []);
 
   if (!shown) return null;
-
-  const bg = hotel || dark ? "var(--h-surface)" : "rgb(var(--surface))";
-  const textColor = hotel || dark ? "var(--h-text)" : "rgb(var(--ink-900))";
-  const borderColor = hotel ? "var(--h-hair)" : "rgb(var(--hairline))";
 
   return (
     <button
