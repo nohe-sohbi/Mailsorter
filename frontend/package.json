@@ -45,5 +45,10 @@
     "moduleNameMapper": {
       "^react-router/dom$": "react-router/dist/development/dom-export.js"
     }
+  },
+  "overrides": {
+    "sockjs": {
+      "websocket-driver": "0.8.3"
+    }
   }
 }
