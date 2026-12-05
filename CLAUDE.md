@@ -185,6 +185,12 @@ Notes that will bite you:
   runs the `*.test.js` files: today `src/components/emailHtml.test.js` and
   `src/components/EmailReader.test.js`, which prove what the reader lets the browser fetch. Frontend verification is otherwise a real
   build plus browser navigation, never a unit test claim.
+  The Jest of react-scripts 5 predates react-router 7, so two shims let a test
+  load a component that uses the router: `jest.moduleNameMapper` in
+  `package.json` points `react-router/dom` at its CommonJS file (Jest 27 does
+  not read package `exports`; a react-router update that moves that file breaks
+  every such test with "Cannot find module"), and `src/setupTests.js` gives
+  jsdom Node's `TextEncoder`.
 - CI (`.github/workflows/ci.yml`) runs, on every push to `main` and every PR: backend
   `go mod download`, a `gofmt -l .` gate (any listed file fails the job), `go vet ./...`,
   `go build ./...`, `go test -v -race ./...`; the acceptance scenarios
