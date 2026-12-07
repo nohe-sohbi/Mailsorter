@@ -189,9 +189,12 @@ func (h *Handler) SetupRoutes() http.Handler {
 
 	// Setup CORS (allow-list configurable via ALLOWED_ORIGINS at startup)
 	c := cors.New(cors.Options{
-		AllowedOrigins:   AllowedOrigins,
-		AllowedMethods:   []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
-		AllowedHeaders:   []string{"Content-Type", "Authorization", "X-User-Email", mailboxGenerationHeader},
+		AllowedOrigins: AllowedOrigins,
+		AllowedMethods: []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
+		// X-User-Email is deliberately absent: authMiddleware strips it from
+		// every request and only re-sets it from a verified bearer token, so a
+		// browser should never have to send it cross-origin at all.
+		AllowedHeaders:   []string{"Content-Type", "Authorization", mailboxGenerationHeader},
 		AllowCredentials: true,
 	})
 

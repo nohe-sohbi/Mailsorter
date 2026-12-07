@@ -67,16 +67,6 @@ func inGeneration(gen string) interface{} {
 	return gen
 }
 
-// notGeneration is what a filter matches every other generation with: over
-// the Gmail API ("") the rows that carry one, otherwise the rows that carry
-// another or none.
-func notGeneration(gen string) bson.M {
-	if gen == "" {
-		return bson.M{"$exists": true}
-	}
-	return bson.M{"$ne": gen}
-}
-
 // currentGeneration is the generation connected now, for a read that opens no
 // session: "" over the Gmail API and with no mailbox connected, where no row
 // of an IMAP mailbox is read.
@@ -292,16 +282,6 @@ func otherGenerations(gens []interface{}, current string) []string {
 		}
 	}
 	return out
-}
-
-// withoutScreen is ctx without the mailbox the screen loaded: what the server
-// does for itself (erasing what is not connected now) is not refused for a
-// screen loaded on another mailbox.
-func withoutScreen(ctx context.Context) context.Context {
-	if _, ok := ctx.Value(screenMailboxKey{}).(string); !ok {
-		return ctx
-	}
-	return context.WithValue(ctx, screenMailboxKey{}, nil)
 }
 
 // clearOtherGenerations is clearMailboxCopy at the start of a sync: a failure

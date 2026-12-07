@@ -19,15 +19,25 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=linux go build -o /mailsorter ./cmd/server
 
 # Final stage
-FROM alpine:latest
+# alpine:3 (major tag) rather than alpine:latest: the runtime image should not
+# silently move under a deployment because a new minor was published.
+FROM alpine:3
 
-WORKDIR /root/
+# The server never needs root: no port below 1024, no writes outside its
+# working directory. Running as an unprivileged user means a handler-level
+# compromise does not start as root inside the container.
+RUN addgroup -S mailsorter && adduser -S -G mailsorter mailsorter
+
+WORKDIR /app
 
 # Copy ca-certificates from builder
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 
 # Copy the binary from builder
 COPY --from=builder /mailsorter .
+
+RUN chown -R mailsorter:mailsorter /app
+USER mailsorter
 
 EXPOSE 8080
 
