@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
 
+# Least privilege for the workflow's GITHUB_TOKEN: the jobs only check out
+# code and read the PR, they never write to the repo or call other APIs.
+permissions:
+  contents: read
+
 jobs:
   backend:
     name: Backend (Go)
