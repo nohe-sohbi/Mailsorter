@@ -18,7 +18,7 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up Go
         uses: actions/setup-go@v7
@@ -53,7 +53,7 @@ jobs:
     name: Conventions
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Plain ASCII punctuation
         run: python3 scripts/check-punctuation.py
@@ -81,7 +81,7 @@ jobs:
       MAILSORTER_TEST_MONGO_URI: mongodb://localhost:27017
       SCENARIO_REPORT: ${{ github.workspace }}/scenarios-report.md
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up Go
         uses: actions/setup-go@v7
@@ -112,7 +112,7 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up Node
         uses: actions/setup-node@v6
@@ -141,7 +141,7 @@ jobs:
     name: Images Docker
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Build the backend image
         run: docker build -t mailsorter-backend:ci backend
