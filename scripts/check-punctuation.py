@@ -7,6 +7,7 @@ came back, 44 of them in the front end alone, so the rule is now checked. A raw
 NUL byte is refused too: it made grep treat a source file as binary, which is
 how a file escaped every check written as a grep.
 """
+
 import pathlib
 import sys
 
@@ -20,10 +21,39 @@ FORBIDDEN = {
     chr(0x201D): "curly quote",
     chr(0): "NUL byte",
 }
-ROOTS = ["backend", "frontend/src", "frontend/public", "docs", ".github", "mongo-init", "scripts"]
-FILES = ["CLAUDE.md", "README.md", "BACKLOG.md", ".env.example", "docker-compose.yml", "Makefile"]
-SUFFIXES = {".go", ".js", ".css", ".html", ".md", ".yml", ".yaml", ".json", ".sh", ".py", ".txt", ".xml"}
+ROOTS = [
+    "backend",
+    "frontend/src",
+    "frontend/public",
+    "docs",
+    ".github",
+    "mongo-init",
+    "scripts",
+]
+FILES = [
+    "CLAUDE.md",
+    "README.md",
+    "BACKLOG.md",
+    ".env.example",
+    "docker-compose.yml",
+    "Makefile",
+]
+SUFFIXES = {
+    ".go",
+    ".js",
+    ".css",
+    ".html",
+    ".md",
+    ".yml",
+    ".yaml",
+    ".json",
+    ".sh",
+    ".py",
+    ".txt",
+    ".xml",
+}
 SKIP = {"node_modules", "build", ".git"}
+
 
 def candidates():
     for root in ROOTS:
@@ -37,6 +67,7 @@ def candidates():
         if pathlib.Path(f).is_file():
             yield pathlib.Path(f)
 
+
 def main():
     found = 0
     for path in candidates():
@@ -47,9 +78,12 @@ def main():
                     found += 1
                     print(f"{path}:{lineno}: {name}: {line.strip()[:100]}")
     if found:
-        print(f"\n{found} forbidden character(s). Use plain ASCII punctuation (CLAUDE.md, rule 6).")
+        print(
+            f"\n{found} forbidden character(s). Use plain ASCII punctuation (CLAUDE.md, rule 6)."
+        )
         return 1
     return 0
+
 
 if __name__ == "__main__":
     sys.exit(main())
