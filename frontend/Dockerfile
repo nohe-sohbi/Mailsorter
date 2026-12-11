@@ -1,6 +1,6 @@
 # Build stage
 # Same Node major as CI (.github/workflows/ci.yml).
-FROM node:25-alpine AS build
+FROM node:26-alpine AS build
 
 WORKDIR /app
 
