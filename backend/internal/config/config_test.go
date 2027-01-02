@@ -118,7 +118,7 @@ func TestValidateRejectsAnUnknownUITheme(t *testing.T) {
 		return &Config{EncryptionKey: strings.Repeat("k", minEncryptionKeyLen), Edition: provider.EditionSelfHosted}
 	}
 
-	for _, good := range []UITheme{UIThemeHotel, UIThemeClassic} {
+	for _, good := range []UITheme{UIThemeHotel, UIThemeClassic, "riviera"} {
 		c := base()
 		c.UITheme = good
 		if err := c.Validate(); err != nil {
@@ -148,6 +148,7 @@ func TestLoadUITheme(t *testing.T) {
 	}{
 		{"unset defaults to hotel", "", UIThemeHotel},
 		{"hotel", "hotel", UIThemeHotel},
+		{"riviera", "  Riviera ", "riviera"},
 		{"classic", "classic", UIThemeClassic},
 		{"case and spaces are normalized", "  Classic ", UIThemeClassic},
 		{"an unknown value is kept for Validate to refuse", "retro", UITheme("retro")},

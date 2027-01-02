@@ -309,6 +309,7 @@ export default function Door({
         width="92"
         height="196"
         fill={color}
+        className="hf-door-panel"
         stroke={INK}
         strokeWidth="1.6"
       />

@@ -1961,7 +1961,7 @@ answers on both transports; delivery goes through the user's own Gmail API grant
 it. A background loop emails opted-in users once a day at their chosen UTC hour.
 
 The HTML body is drawn in the instance's look (`UI_THEME`): the plain recap
-under `classic`, the Grand Hotel one under `hotel` (email-safe tables and
+under `classic`, the Grand Hotel one under `hotel` and `riviera` (email-safe tables and
 inline styles, web-safe font fallbacks). `subject` and `text` are the same in
 both. This route returns exactly what the scheduler sends, theme included.
 
@@ -3568,12 +3568,12 @@ they can be neither read nor written over the API, and both former
 It decides which mailbox providers exist (see `GET /api/providers`), hence
 `mailboxSignIn`, and whether there is anything to bill at all.
 
-`uiTheme` is `hotel` or `classic`, from the `UI_THEME` environment variable
-(default `hotel`). The SPA wears the Grand Hotel theme or the classic one, on
+`uiTheme` is `hotel`, `riviera` or `classic`, from the `UI_THEME` environment variable
+(default `hotel`). The SPA uses the selected theme on
 the landing and on every screen of the dashboard, chosen at runtime: switching
 needs a backend restart, never a rebuild. The same variable decides the look of
 the daily digest email (see `GET /api/stats/digest`). A
-visitor can preview the other one for their tab with `?ui=hotel` or
+visitor can preview a theme for their tab with `?ui=riviera`, `?ui=hotel` or
 `?ui=classic` (`?ui=default` clears it).
 
 ---

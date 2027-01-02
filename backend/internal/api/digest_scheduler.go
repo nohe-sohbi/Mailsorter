@@ -184,7 +184,7 @@ func (h *Handler) sendOneDigest(ctx context.Context, userEmail string) {
 // so the email a user receives each morning wears the same clothes as the app
 // it comes from. Switched by the same UI_THEME, at the same restart.
 func digestStyle() digest.Style {
-	if UITheme == config.UIThemeHotel {
+	if UITheme == config.UIThemeHotel || UITheme == config.UIThemeRiviera {
 		return digest.StyleHotel
 	}
 	return digest.StyleClassic

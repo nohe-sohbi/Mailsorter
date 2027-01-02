@@ -17,3 +17,11 @@ test("the remembered preview wins over the server, until ?ui=default", () => {
   expect(resolveUiTheme("classic", "", "hotel")).toBe("hotel");
   expect(resolveUiTheme("classic", "?ui=default", "hotel")).toBe("classic");
 });
+
+test("Riviera can be served, previewed, remembered and reset independently", () => {
+  expect(serverUiTheme("riviera")).toBe("riviera");
+  expect(resolveUiTheme("hotel", "?ui=riviera", "classic")).toBe("riviera");
+  expect(resolveUiTheme("classic", "", "riviera")).toBe("riviera");
+  expect(resolveUiTheme("hotel", "?ui=default", "riviera")).toBe("hotel");
+  expect(resolveUiTheme("riviera", "?ui=classic")).toBe("classic");
+});

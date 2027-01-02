@@ -7,13 +7,17 @@ import React, {
 } from "react";
 import { useLocation } from "react-router-dom";
 import { useInstance } from "../../contexts/InstanceContext";
-import { effectiveUiTheme, rememberUiTheme } from "../../lib/uiTheme";
+import {
+  effectiveUiTheme,
+  isHotelTheme,
+  rememberUiTheme,
+} from "../../lib/uiTheme";
 import { useHotelFonts } from "./useHotelFonts";
 
 // Whether the dashboard wears the Grand Hotel theme. Same switch as the
 // landing (UI_THEME, served by GET /api/config/status, with the per-tab ?ui=
 // preview on top), read once here so every screen agrees with every other.
-const HotelContext = createContext(false);
+const HotelContext = createContext("classic");
 
 // The dashboard skin is its own CSS chunk, fetched only when the theme is on:
 // a classic instance downloads none of it, fonts included. hotel.css holds the
@@ -27,6 +31,7 @@ export function loadHotelStyles() {
     stylesPromise = Promise.all([
       import("../../styles/hotel.css"),
       import("../../styles/hotel-app.css"),
+      import("../../styles/riviera.css"),
     ]).then(
       () => {
         stylesReady = true;
@@ -49,7 +54,16 @@ export function loadHotelStyles() {
 // ht-app, the dashboard skin, stays off the landing: that page was validated
 // as drawn, on its own .theme-hotel root, and must not inherit a rule written
 // for the app.
-function useBodyTheme(on, landing) {
+function useBodyTheme(on, landing, riviera) {
+  useEffect(() => {
+    if (!riviera) return undefined;
+    document.body.classList.add("theme-riviera");
+    document.documentElement.classList.add("rv-html");
+    return () => {
+      document.body.classList.remove("theme-riviera");
+      document.documentElement.classList.remove("rv-html");
+    };
+  }, [riviera]);
   useEffect(() => {
     if (!on) return undefined;
     const { body, documentElement: html } = document;
@@ -70,10 +84,11 @@ function useBodyTheme(on, landing) {
 export function HotelThemeProvider({ fallback = null, children }) {
   const { uiTheme } = useInstance();
   const { search, pathname } = useLocation();
-  const wanted = useMemo(
-    () => effectiveUiTheme(uiTheme, search) === "hotel",
+  const theme = useMemo(
+    () => effectiveUiTheme(uiTheme, search),
     [uiTheme, search],
   );
+  const wanted = isHotelTheme(theme);
   const [ready, setReady] = useState(stylesReady);
   const [failed, setFailed] = useState(false);
 
@@ -98,13 +113,21 @@ export function HotelThemeProvider({ fallback = null, children }) {
   }, [wanted, ready]);
 
   const on = wanted && ready && !failed;
-  useBodyTheme(on, pathname === "/");
+  useBodyTheme(on, pathname === "/", on && theme === "riviera");
   useHotelFonts(on);
 
   if (wanted && !ready && !failed) return fallback;
-  return <HotelContext.Provider value={on}>{children}</HotelContext.Provider>;
+  return (
+    <HotelContext.Provider value={on ? theme : "classic"}>
+      {children}
+    </HotelContext.Provider>
+  );
 }
 
 export function useHotel() {
-  return useContext(HotelContext);
+  return isHotelTheme(useContext(HotelContext));
+}
+
+export function useRiviera() {
+  return useContext(HotelContext) === "riviera";
 }

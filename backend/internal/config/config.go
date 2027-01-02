@@ -52,6 +52,8 @@ const (
 	// UIThemeHotel is the "Grand Hotel" design system: landing, dashboard and
 	// digest email.
 	UIThemeHotel UITheme = "hotel"
+	// UIThemeRiviera uses the seaside illustration and the Grand Hotel digest.
+	UIThemeRiviera UITheme = "riviera"
 	// UIThemeClassic is the look that predates it, kept so the opinionated
 	// theme can be unplugged without touching the code.
 	UIThemeClassic UITheme = "classic"
@@ -185,9 +187,9 @@ func (c *Config) Validate() error {
 	// operator asked for something, and serving the other landing would look
 	// like the switch simply does not work.
 	switch c.UITheme {
-	case UIThemeHotel, UIThemeClassic:
+	case UIThemeHotel, UIThemeClassic, UIThemeRiviera:
 	default:
-		return fmt.Errorf("UI_THEME is %q; use %q or %q", c.UITheme, UIThemeHotel, UIThemeClassic)
+		return fmt.Errorf("UI_THEME is %q; use %q, %q or %q", c.UITheme, UIThemeHotel, UIThemeClassic, UIThemeRiviera)
 	}
 	// A sending server half configured would offer a link that never leaves.
 	if c.SMTPHost != "" {

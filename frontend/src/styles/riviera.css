@@ -1,0 +1,638 @@
+/* Riviera shares Grand Hotel's controls and layout. Never recolour an
+   unscoped element: imported chunks stay loaded when the preview changes. */
+html.ht-html.rv-html {
+  background: #fffaef;
+}
+html.dark.ht-html.rv-html {
+  background: #102535;
+}
+
+.theme-hotel.theme-riviera {
+  --h-bg: #fffaef;
+  --h-bg-alt: #f2efdf;
+  --h-surface: #fffdf6;
+  --h-sunk: #e2efe9;
+  --h-pink: #ffb09a;
+  --h-pile-1: #e1e9dd;
+  --h-pile-2: #c9ded1;
+  --h-text: #103f43;
+  --h-muted: #446364;
+  --h-line: #164b4c;
+  --h-hair: #163f4333;
+  --h-plum: #105756;
+  --h-on-plum: #fffdf3;
+  --h-accent: #bb4726;
+  --h-offset: #b6d2c7;
+  --h-stripe: transparent;
+  --h-mustard: #ffb956;
+  --rv-sun: #f07146;
+  --rv-primary: #124e4e;
+  --rv-on-primary: #fffdf4;
+  --rv-line: #17494940;
+  background: var(--h-bg);
+}
+
+.dark .theme-hotel.theme-riviera {
+  --h-bg: #102535;
+  --h-bg-alt: #162e3e;
+  --h-surface: #1d384b;
+  --h-sunk: #244356;
+  --h-pink: #904833;
+  --h-pile-1: #274655;
+  --h-pile-2: #365764;
+  --h-text: #fff3d9;
+  --h-muted: #c3d9d8;
+  --h-line: #0a1a28;
+  --h-hair: #d2e5e639;
+  --h-plum: #176568;
+  --h-accent: #ffae83;
+  --h-offset: #081c2c;
+  --rv-sun: #ffc082;
+  --rv-primary: #ffd092;
+  --rv-on-primary: #132d37;
+  --rv-line: #fff4d73b;
+}
+
+.theme-riviera .hl-top,
+.theme-riviera .hd-bar {
+  border-bottom: 1px solid var(--rv-line);
+  background: var(--h-bg);
+}
+.theme-riviera .hl-wrap {
+  max-width: 1330px;
+  padding-inline: clamp(24px, 5vw, 72px);
+}
+.theme-riviera .hl-top__row {
+  grid-template-columns: auto 1fr auto auto;
+  height: 85px;
+}
+.theme-riviera :is(.hl-brand, .hd-brand) b {
+  font-size: 28px;
+  font-style: normal;
+  font-weight: 650;
+  letter-spacing: -0.055em;
+}
+.theme-riviera .hl-top .ht-panel {
+  justify-self: center;
+  border: none;
+  padding: 0;
+  background: none;
+  gap: clamp(22px, 2.6vw, 46px);
+}
+.theme-riviera .hl-top .ht-panel i {
+  display: none;
+}
+.theme-riviera .hl-top .ht-panel span {
+  color: var(--h-text);
+  font-size: 15px;
+  letter-spacing: 0;
+  font-weight: 500;
+  text-transform: none;
+}
+.theme-riviera .hl-top .ht-panel :is(a:hover, a.is-on) span {
+  color: var(--h-accent);
+}
+.rv-toggle {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: 16px;
+  border-radius: 50%;
+}
+.rv-toggle:hover {
+  background: var(--h-sunk);
+}
+.theme-riviera .hl-top__login {
+  font: 500 15px var(--h-font-ui);
+  border: 1.25px solid currentColor;
+  padding: 10px 24px;
+  border-radius: 40px;
+}
+.theme-riviera .hl-top__login:hover {
+  background: var(--h-sunk);
+}
+.theme-riviera :focus-visible {
+  outline: 3px solid var(--h-accent);
+}
+.hl-wrap.rv-intro {
+  display: grid;
+  grid-template-columns: 1fr 1.04fr;
+  align-items: center;
+  gap: 2%;
+  padding-block: clamp(40px, 4vw, 68px);
+}
+.rv-lead {
+  padding-bottom: 10px;
+}
+.rv-kicker {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  color: var(--h-accent);
+  text-transform: uppercase;
+  letter-spacing: 0.19em;
+  font-weight: 600;
+  font-size: 12px;
+}
+.rv-kicker::before {
+  content: "";
+  height: 1px;
+  width: 38px;
+  background: currentColor;
+}
+.rv-lead h1 {
+  margin: 24px 0;
+  font-family: var(--h-font-display);
+  font-variation-settings: "opsz" 28;
+  font-size: clamp(47px, 5.36vw, 79px);
+  letter-spacing: -0.064em;
+  font-weight: 500;
+  line-height: 1.1;
+}
+.rv-lead h1 em {
+  color: var(--h-accent);
+  font-size: 1.12em;
+  line-height: 1.1;
+  font-weight: 450;
+}
+.rv-copy {
+  max-width: 39ch;
+  font-size: clamp(17px, 1.4vw, 21px);
+  color: var(--h-muted);
+  line-height: 1.55;
+}
+.rv-actions {
+  display: flex;
+  gap: 10px 26px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 32px;
+}
+.rv-start,
+.rv-demo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 48px;
+  font-size: 16px;
+  font-weight: 500;
+}
+.rv-start {
+  padding: 16px 25px;
+  border-radius: 40px;
+  color: var(--rv-on-primary);
+  background: var(--rv-primary);
+}
+.rv-start:hover {
+  filter: brightness(1.12);
+}
+.rv-demo:hover {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.rv-fine {
+  margin-top: 14px;
+  font-size: 14px;
+  color: var(--h-muted);
+}
+.rv-poster {
+  width: 100%;
+  height: auto;
+}
+.rv-postmark {
+  color: var(--h-accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rv-sail {
+    animation: rv-drift 9s ease-in-out infinite alternate;
+  }
+  @keyframes rv-drift {
+    to {
+      transform: translate(22px, -2px);
+    }
+  }
+}
+.rv-band {
+  background: #11494b;
+  color: #fff9e9;
+}
+.dark .rv-band {
+  background: #09202c;
+}
+.hl-wrap.rv-steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding-block: 36px;
+}
+.rv-steps li {
+  display: flex;
+  gap: 18px;
+  font-size: 15px;
+  line-height: 1.45;
+  color: #dae8df;
+}
+.rv-steps li + li {
+  border-left: 1px solid #fff8cc47;
+  padding-left: 3.2vw;
+}
+.rv-steps strong {
+  display: block;
+  margin-bottom: 6px;
+  font: 500 23px/1.2 var(--h-font-display);
+  letter-spacing: -0.025em;
+  color: #fff9e9;
+}
+.rv-steps li div {
+  max-width: 27ch;
+}
+.rv-steps svg {
+  flex: none;
+  color: #ffbe76;
+  margin-top: 1px;
+}
+.hl-wrap.rv-access {
+  display: grid;
+  grid-template-columns: 1fr minmax(330px, 430px);
+  align-items: center;
+  gap: 56px;
+  padding-block: 80px;
+  border-bottom: 1px solid var(--rv-line);
+}
+.rv-access .rv-copy {
+  margin-top: 24px;
+}
+.rv-access .hl-fiche {
+  width: 100%;
+  transform: none;
+  scroll-margin-top: 110px;
+  border-radius: 22px;
+  padding: 30px;
+  border: 1px solid var(--rv-line);
+  box-shadow: 0 9px 0 var(--h-bg-alt);
+}
+.rv-access .ht-field {
+  height: 44px;
+  padding-inline: 12px;
+  font: 400 16px var(--h-font-ui);
+  border: 1px solid var(--rv-line);
+  border-radius: 9px;
+  background: var(--h-bg);
+}
+.rv-access .ht-label {
+  font-size: 11px;
+  margin-bottom: 5px;
+  color: var(--h-text);
+}
+.theme-riviera .ht-btn {
+  border-radius: 100px;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  border: 1px solid var(--rv-line);
+  box-shadow: none;
+}
+.theme-riviera .ht-btn-primary {
+  background: var(--rv-primary);
+  color: var(--rv-on-primary);
+}
+.theme-riviera .ht-btn:not(:disabled):hover {
+  box-shadow: 0 2px 0 var(--rv-line);
+}
+.theme-riviera .hl-fh__k b {
+  background: var(--h-sunk);
+  color: var(--h-text);
+  border-color: var(--rv-line);
+}
+.theme-riviera .hl-fh__title {
+  letter-spacing: -0.045em;
+}
+.theme-riviera :is(.hl-corr, .hl-mail, .ht-card, .hl-board) {
+  border: 1px solid var(--rv-line);
+  border-radius: 18px;
+  box-shadow: none;
+}
+.theme-riviera .hl-corr {
+  overflow: hidden;
+}
+.theme-riviera .hl-room {
+  border-color: var(--rv-line);
+}
+.theme-riviera .hl-room__wall {
+  background: var(--h-sunk);
+}
+.theme-riviera .hl-room__wall::after {
+  background: var(--h-offset);
+  border: none;
+}
+.theme-riviera .hl-room__floor {
+  background: repeating-linear-gradient(
+    90deg,
+    #d66342 0 16px,
+    #fff4da 16px 32px
+  );
+  border: none;
+  height: 9px;
+}
+.theme-riviera .hl-lb {
+  border-color: #166466;
+  background: #103d40;
+  box-shadow: none;
+}
+.theme-riviera .hl-exit {
+  background: #102535;
+}
+.theme-riviera .hl-exit__facade {
+  max-width: 480px;
+  margin-bottom: 48px;
+  --h-bg: #102535;
+  --h-accent: #ffae83;
+}
+.theme-riviera .hl-walk {
+  background: #09202c;
+  border-color: var(--rv-line);
+}
+.theme-riviera .hl-walk__theme button.is-on {
+  color: #11494b;
+}
+
+@media (max-width: 1000px) {
+  .theme-riviera .hl-top__row {
+    grid-template-columns: 1fr auto auto;
+    height: 72px;
+  }
+  .rv-steps li {
+    gap: 10px;
+    padding-right: 16px;
+  }
+  .rv-steps li + li {
+    padding-left: 16px;
+  }
+  .rv-steps strong {
+    font-size: 20px;
+  }
+  .rv-actions {
+    gap: 4px 14px;
+  }
+  .rv-start {
+    padding: 13px 15px;
+  }
+  .rv-start,
+  .rv-demo {
+    font-size: 15px;
+    gap: 6px;
+  }
+  .hl-wrap.rv-access {
+    gap: 32px;
+  }
+}
+@media (max-width: 800px) {
+  .hl-wrap.rv-intro,
+  .hl-wrap.rv-access {
+    grid-template-columns: 1fr;
+    gap: 32px;
+  }
+  .rv-lead,
+  .rv-access > div {
+    text-align: center;
+    padding-bottom: 0;
+  }
+  .rv-actions,
+  .rv-kicker {
+    justify-content: center;
+  }
+  .rv-kicker::after {
+    content: "";
+    height: 1px;
+    width: 38px;
+    background: currentColor;
+  }
+  .rv-copy {
+    margin-inline: auto;
+  }
+  .rv-lead h1 {
+    font-size: clamp(36px, 10.7vw, 68px);
+    margin-block: 15px;
+  }
+  .rv-actions {
+    margin-top: 21px;
+  }
+  .hl-wrap.rv-steps {
+    grid-template-columns: 1fr;
+    gap: 22px;
+  }
+  .rv-steps li,
+  .rv-steps li + li {
+    border: none;
+    padding: 0;
+    gap: 22px;
+  }
+  .rv-steps li div {
+    max-width: none;
+  }
+  .rv-poster {
+    max-width: 480px;
+    margin: auto;
+  }
+  .hl-wrap.rv-access {
+    padding-block: 50px;
+  }
+  .rv-access .hl-fiche {
+    padding: 22px;
+  }
+  .theme-riviera .hl-brand {
+    gap: 5px;
+  }
+  .theme-riviera .hl-brand b {
+    font-size: 22px;
+  }
+  .theme-riviera .hl-top__login {
+    font-size: 14px;
+    padding: 8px 13px;
+  }
+  .rv-toggle {
+    margin-right: 4px;
+  }
+}
+@media (max-width: 480px) {
+  .theme-riviera .hl-wrap {
+    padding-inline: 18px;
+  }
+  .rv-kicker {
+    font-size: 11px;
+  }
+  .rv-fine {
+    font-size: 13px;
+    margin-top: 6px;
+  }
+  .hl-wrap.rv-intro {
+    padding-block: 32px;
+    gap: 24px;
+  }
+  .rv-copy {
+    font-size: 16px;
+  }
+}
+
+.theme-riviera .hl-board {
+  background: #124e4e;
+  border: 6px solid #236663;
+}
+.theme-riviera .hl-mdoors {
+  border-bottom-color: var(--h-plum);
+}
+.theme-riviera .hl-ans {
+  border: 1px solid var(--rv-line);
+  border-radius: 16px;
+}
+.theme-riviera .hf-door-panel {
+  fill: #217470;
+}
+.theme-riviera :is(.hl-room, .hl-md):nth-child(3n + 2) .hf-door-panel {
+  fill: #c75939;
+}
+.theme-riviera :is(.hl-room, .hl-md):nth-child(3n) .hf-door-panel {
+  fill: #f6aa5c;
+}
+.theme-riviera .hd-stats {
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--rv-line);
+  border-radius: 16px;
+  background: var(--h-hair);
+  box-shadow: none;
+}
+.theme-riviera .hd-stats button {
+  background: var(--h-surface);
+  box-shadow: none;
+}
+.theme-riviera .hd-stats button:hover,
+.theme-riviera .hd-stats button[aria-pressed="true"] {
+  background: var(--h-sunk);
+}
+.theme-riviera .hd-stats button[aria-pressed="true"]::after {
+  background: var(--rv-sun);
+}
+.theme-riviera .hd-stats button:focus-visible {
+  outline-offset: -4px;
+}
+.theme-riviera .ht-plq b {
+  background: var(--h-sunk);
+  color: var(--h-text);
+  border-color: var(--rv-line);
+}
+
+/* The app shell, reader and portals consume the same RGB ramps. Keep the
+   warning and destructive controls on the original semantic status colours. */
+body.ht-app.theme-riviera {
+  --ink-50: 255 250 239;
+  --ink-100: 244 240 225;
+  --ink-200: 222 229 214;
+  --ink-300: 182 205 194;
+  --ink-400: 113 150 142;
+  --ink-500: 87 121 116;
+  --ink-600: 68 99 100;
+  --ink-700: 43 78 79;
+  --ink-800: 27 68 70;
+  --ink-900: 16 63 67;
+  --ink-950: 9 44 45;
+  --brand-50: 233 247 243;
+  --brand-100: 208 234 224;
+  --brand-200: 164 215 200;
+  --brand-300: 104 181 174;
+  --brand-400: 70 153 149;
+  --brand-500: 25 126 124;
+  --brand-600: 16 87 86;
+  --brand-700: 14 74 75;
+  --brand-800: 12 61 63;
+  --brand-900: 10 54 54;
+  --brand-950: 9 43 44;
+  --brand-fill: 16 87 86;
+  --brand-fill-strong: 14 74 75;
+  --brand-fill-deep: 10 54 54;
+  --surface: 255 253 246;
+  --surface-raised: 255 253 246;
+  --surface-sunken: 242 239 223;
+  --muted: 68 99 100;
+  --subtle: 81 110 107;
+  --hairline: 206 217 201;
+  --shadow: 12 55 60;
+  --overlay: 9 40 48;
+}
+.dark body.ht-app.theme-riviera {
+  --ink-50: 16 37 53;
+  --ink-100: 22 46 62;
+  --ink-200: 36 67 86;
+  --ink-300: 49 84 100;
+  --ink-400: 84 115 124;
+  --ink-500: 131 166 171;
+  --ink-600: 181 203 206;
+  --ink-700: 212 225 220;
+  --ink-800: 235 239 223;
+  --ink-900: 255 243 217;
+  --ink-950: 255 252 241;
+  --brand-50: 22 50 66;
+  --brand-100: 29 66 78;
+  --brand-200: 32 91 102;
+  --brand-300: 57 124 126;
+  --brand-400: 81 169 161;
+  --brand-500: 110 202 189;
+  --brand-600: 147 222 210;
+  --brand-700: 176 233 223;
+  --brand-800: 204 243 234;
+  --brand-900: 218 247 244;
+  --brand-950: 242 251 247;
+  --brand-fill: 23 101 104;
+  --surface: 29 56 75;
+  --surface-raised: 34 64 82;
+  --surface-sunken: 22 46 62;
+  --muted: 195 217 216;
+  --subtle: 155 186 190;
+  --hairline: 56 86 98;
+}
+.theme-riviera.ht-app
+  :is(
+    .card,
+    .input,
+    .select,
+    .textarea,
+    .skeleton,
+    .btn,
+    .btn-primary,
+    .btn-secondary,
+    .btn-danger,
+    .btn-ghost,
+    .chip
+  ) {
+  border-radius: 10px;
+  border-color: var(--rv-line);
+  box-shadow: none;
+}
+.theme-riviera.ht-app .card {
+  border-radius: 16px;
+}
+.theme-riviera .hd-panel {
+  border: none;
+  background: transparent;
+}
+.theme-riviera .hd-panel span {
+  color: var(--h-text);
+}
+.theme-riviera .hd-panel a i {
+  background: var(--h-sunk);
+  color: var(--h-text);
+  border-color: var(--rv-line);
+}
+.theme-riviera .hd-panel a.is-on i {
+  background: var(--rv-primary);
+  color: var(--rv-on-primary);
+  box-shadow: none;
+}
+.theme-riviera .hl-rate,
+.theme-riviera .hl-vplq {
+  border: 1px solid var(--rv-line);
+  border-radius: 16px;
+  box-shadow: 0 6px var(--h-offset);
+}

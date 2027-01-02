@@ -2,11 +2,16 @@
 //
 // The server decides (UI_THEME, served by GET /api/config/status), so the
 // opinionated Grand Hotel theme can be unplugged by changing one variable and
-// restarting the backend, without a rebuild. `?ui=hotel` or `?ui=classic`
+// restarting the backend, without a rebuild. `?ui=riviera`, `?ui=hotel` or `?ui=classic`
 // overrides it for this browser tab only, to compare both on a live instance
 // before flipping the switch for everyone; `?ui=default` drops the override.
 
-export const UI_THEMES = ["hotel", "classic"];
+export const UI_THEMES = ["hotel", "riviera", "classic"];
+
+// Both illustrated themes share the landing interactions and dashboard shell.
+export function isHotelTheme(value) {
+  return value === "hotel" || value === "riviera";
+}
 
 const PREVIEW_KEY = "mailsorter_ui_preview";
 
