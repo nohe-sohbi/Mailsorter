@@ -1,4 +1,7 @@
 import React from "react";
+import { useTheme } from "../../ui/theme";
+import { useRiviera } from "../../ui/hotel/HotelTheme";
+import { Moon, Sun } from "../../ui/icons";
 import Emblem from "../../ui/hotel/Emblem";
 import ElevatorPanel from "../../ui/hotel/ElevatorPanel";
 import { scrollToId } from "./scroll";
@@ -16,6 +19,8 @@ export function floorsFor(selfHosted) {
 }
 
 export default function HotelHeader({ floors, active, onSignIn }) {
+  const riviera = useRiviera();
+  const { isDark, setTheme } = useTheme();
   const go = (event, id) => {
     event.preventDefault();
     scrollToId(id);
@@ -32,6 +37,16 @@ export default function HotelHeader({ floors, active, onSignIn }) {
           <b>Mailsorter</b>
         </a>
         <ElevatorPanel items={floors} active={active} onGo={go} />
+        {riviera && (
+          <button
+            type="button"
+            className="rv-toggle"
+            onClick={() => setTheme(isDark ? "light" : "dark")}
+            aria-label={isDark ? "Passer en mode jour" : "Passer en mode nuit"}
+          >
+            {isDark ? <Sun size={20} /> : <Moon size={20} />}
+          </button>
+        )}
         <button type="button" className="hl-top__login" onClick={onSignIn}>
           Se connecter
         </button>

@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useMemo } from "react";
+import React, { Suspense, lazy, useEffect } from "react";
 import {
   BrowserRouter as Router,
   Routes,
@@ -18,7 +18,7 @@ import { Logo, Alert, Inbox as InboxIcon, Mail } from "./ui/icons";
 import { CONTACT_EMAIL } from "./components/PublicFooter";
 import Spinner from "./ui/Spinner";
 import { isAuthed, sessionOwner } from "./lib/session";
-import { effectiveUiTheme, bootUiTheme } from "./lib/uiTheme";
+import { isHotelTheme, bootUiTheme } from "./lib/uiTheme";
 import BackToTop from "./ui/BackToTop";
 import {
   HotelThemeProvider,
@@ -33,9 +33,9 @@ import LiftDoors from "./components/hotel/LiftDoors";
 // The theme the boot screen is drawn in, decided before the instance has
 // answered (see bootUiTheme). Read once: the URL and storage it reads from do
 // not change while the app boots.
-const BOOT_HOTEL =
-  typeof window !== "undefined" &&
-  bootUiTheme(window.location.search) === "hotel";
+const BOOT_THEME =
+  typeof window !== "undefined" && bootUiTheme(window.location.search);
+const BOOT_HOTEL = isHotelTheme(BOOT_THEME);
 // Start the skin and its fonts now rather than after GET /api/config/status:
 // the two requests then run side by side. If the server ends up saying
 // classic, the chunk is simply never applied.
@@ -44,6 +44,7 @@ if (BOOT_HOTEL) loadHotelStyles().catch(() => {});
 // The hotel splash is styled inline: it is on screen before the hotel
 // stylesheet has arrived, which is the whole point of it.
 function HotelBoot({ label }) {
+  const riviera = BOOT_THEME === "riviera";
   const night =
     typeof document !== "undefined" &&
     document.documentElement.classList.contains("dark");
@@ -51,12 +52,16 @@ function HotelBoot({ label }) {
     <div
       className="flex min-h-screen flex-col items-center justify-center gap-4 px-6 text-center"
       style={{
-        background: night ? "#1C1220" : "#F6E3D9",
-        color: night ? "#F3E6DA" : "#2B1B1E",
+        background: riviera
+          ? night ? "#102535" : "#FFFAEF"
+          : night ? "#1C1220" : "#F6E3D9",
+        color: riviera
+          ? night ? "#FFF3D9" : "#103F43"
+          : night ? "#F3E6DA" : "#2B1B1E",
       }}
     >
       <div className="animate-fade-up">
-        <Emblem size={64} />
+        <Emblem size={64} seaside={riviera} />
       </div>
       <span
         style={{
@@ -70,7 +75,7 @@ function HotelBoot({ label }) {
       </span>
       <span
         className="flex items-center gap-2 text-sm"
-        style={{ color: night ? "#BFA6A8" : "#6E4B52" }}
+        style={{ color: riviera ? "inherit" : night ? "#BFA6A8" : "#6E4B52" }}
       >
         <Spinner size={16} /> {label}
       </span>
@@ -217,13 +222,7 @@ class ChunkErrorBoundary extends React.Component {
 // The landing on /, chosen at runtime from UI_THEME (see lib/uiTheme.js), so
 // the Grand Hotel theme can be unplugged without a rebuild.
 function Landing() {
-  const { uiTheme } = useInstance();
-  const { search } = useLocation();
-  const theme = useMemo(
-    () => effectiveUiTheme(uiTheme, search),
-    [uiTheme, search],
-  );
-  const Page = theme === "hotel" ? HotelLanding : ClassicLanding;
+  const Page = useHotel() ? HotelLanding : ClassicLanding;
   return (
     <ChunkErrorBoundary>
       <Suspense

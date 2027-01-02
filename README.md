@@ -39,6 +39,19 @@ Mailsorter lit l'expéditeur, l'objet et un court extrait de chaque email, propo
 
 <sub>Captures de décembre 2026, prises sur une boîte de démonstration.</sub>
 
+<details>
+<summary>Riviera, le nouveau thème en option (jour, nuit et mobile)</summary>
+
+| Jour | Nuit |
+| --- | --- |
+| ![Accueil Riviera de jour](docs/assets/screens/riviera.png) | ![Accueil Riviera de nuit](docs/assets/screens/riviera-night.png) |
+
+<img src="docs/assets/screens/riviera-mobile.png" width="300" alt="Accueil Riviera sur téléphone">
+
+Ces captures utilisent des données fictives. Pour essayer le thème sur votre instance, ajoutez `?ui=riviera` à l'URL.
+
+</details>
+
 ## Ce qu'elle fait
 
 - **Trier.** L'IA propose une action par email : archiver, classer, supprimer ou garder. Les propositions sont regroupées par expéditeur : vous validez une ligne, un expéditeur entier, ou d'un seul geste tout ce dont l'IA est sûre.
@@ -92,7 +105,7 @@ Bon à savoir :
 
 - **Un port déjà pris ?** `FRONTEND_PORT=3300`, `BACKEND_PORT=8181` ou `MONGO_PORT` dans le `.env`. Ils ne déplacent que le côté hôte, et `make up` affiche les adresses réellement publiées.
 - **`make up` et pas `docker compose up`.** `make up` empile `docker-compose.yml` et `compose.local.yml`, qui publie les ports. Le premier seul est celui du déploiement, derrière un proxy : il n'expose rien.
-- **Deux habillages.** Le thème Grand Hôtel des captures est celui par défaut ; `UI_THEME=classic` rend l'interface sobre d'origine, récap quotidien compris. Le changer ne demande qu'un redémarrage du backend.
+- **Trois habillages.** Grand Hôtel reste le thème par défaut. Ajoutez `?ui=riviera` à l'URL pour essayer la côte méditerranéenne, de jour comme de nuit, dans cet onglet. `?ui=hotel` et `?ui=classic` permettent de comparer, `?ui=default` rétablit le choix du serveur. Pour activer Riviera sur toute l'instance, définissez `UI_THEME=riviera` et redémarrez le backend. Le récapitulatif quotidien conserve le modèle Grand Hôtel pour Riviera.
 
 ## Brancher sa boîte
 

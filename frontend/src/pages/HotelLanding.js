@@ -6,6 +6,8 @@ import { useTheme } from "../ui/theme";
 import { isAuthed } from "../lib/session";
 import { useAuthForm } from "../lib/useAuthForm";
 import { useHotelFonts } from "../ui/hotel/useHotelFonts";
+import { useRiviera } from "../ui/hotel/HotelTheme";
+import RivieraHall from "../components/landing/RivieraHall";
 import HotelHeader, { floorsFor } from "../components/landing/HotelHeader";
 import ElevatorRail from "../components/landing/ElevatorRail";
 import HotelFooter from "../components/landing/HotelFooter";
@@ -27,6 +29,7 @@ import "../components/landing/landing.css";
 // It owns the auth form state so the header, the hall, the demo and the night
 // exit all open the same form, in the right mode.
 export default function HotelLanding() {
+  const riviera = useRiviera();
   const navigate = useNavigate();
   const { isConfigured, selfHosted, billingOn } = useInstance();
   const { isDark } = useTheme();
@@ -71,30 +74,45 @@ export default function HotelLanding() {
   const openAuth = useCallback(
     (mode) => {
       setMode(mode);
-      scrollToId("hall");
+      scrollToId(riviera ? "auth-card" : "hall");
       window.setTimeout(() => {
         const field = document.getElementById("auth-email");
         if (field) field.focus({ preventScroll: true });
       }, 350);
     },
-    [setMode],
+    [setMode, riviera],
   );
 
   return (
-    <div className="theme-hotel hl-page" data-landing="hotel">
+    <div
+      className={
+        riviera ? "theme-hotel theme-riviera hl-page" : "theme-hotel hl-page"
+      }
+      data-landing={riviera ? "riviera" : "hotel"}
+    >
       <HotelHeader
         floors={floors}
         active={active}
         onSignIn={() => openAuth("login")}
       />
-      <ElevatorRail />
+      {!riviera && <ElevatorRail />}
       <div className="hl-floors">
-        <HallHero
-          count={count}
-          auth={auth}
-          isConfigured={isConfigured}
-          night={isDark}
-        />
+        {riviera ? (
+          <RivieraHall
+            count={count}
+            auth={auth}
+            isConfigured={isConfigured}
+            night={isDark}
+            onStart={() => openAuth("register")}
+          />
+        ) : (
+          <HallHero
+            count={count}
+            auth={auth}
+            isConfigured={isConfigured}
+            night={isDark}
+          />
+        )}
         <TriageDemo
           count={count}
           isConfigured={isConfigured}
